@@ -16,9 +16,9 @@
 </style>
 <h1>Cue sheet · {{ production.title }}</h1>
 <div class="screen-only">
-<p><a href="{% url 'production-detail' production.pk %}">Back to production</a></p>
-{% if can_edit_cues %}<p><a href="{% url 'cue-create' production.pk %}">Add cue</a></p>{% endif %}
-<button type="button" id="print-cues">Print cue sheet</button>
+<p class="back"><a href="{% url 'production-detail' production.pk %}"><span class="icon icon-back" aria-hidden="true"></span>Back to production</a></p>
+{% if can_edit_cues %}<p class="actions"><a href="{% url 'cue-create' production.pk %}"><span class="icon icon-add" aria-hidden="true"></span>Add cue</a></p>{% endif %}
+<button type="button" id="print-cues"><span class="icon icon-print" aria-hidden="true"></span>Print cue sheet</button>
 <p>Cues appear in scene and line order. Use your browser’s print dialog to print or save a PDF.</p>
 </div>
 {% if cues %}

@@ -2,10 +2,10 @@
 {% block title %}My productions{% endblock %}
 {% block content %}
   <h1>My productions</h1>
-  <p><a href="{% url 'production-create' %}">New production</a></p>
-  <ul>
+  <p class="actions"><a href="{% url 'production-create' %}"><span class="icon icon-add" aria-hidden="true"></span>New production</a></p>
+  <ul class="board">
     {% for m in memberships %}
-      <li><a href="{% url 'production-detail' m.production.pk %}">{{ m.production.title }}</a> ({{ m.get_role_display }})</li>
+      <li><a href="{% url 'production-detail' m.production.pk %}">{{ m.production.title }}</a> <span class="tape">{{ m.get_role_display }}</span></li>
     {% empty %}
       <li>No productions yet.</li>
     {% endfor %}

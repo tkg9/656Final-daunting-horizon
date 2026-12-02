@@ -2,7 +2,7 @@
 {% block title %}Rehearsals · {{ production.title }}{% endblock %}
 {% block content %}
 <h1>Rehearsals · {{ production.title }}</h1>
-<p><a href="{% url 'production-detail' production.pk %}">Back to production</a></p>
+<p class="back"><a href="{% url 'production-detail' production.pk %}"><span class="icon icon-back" aria-hidden="true"></span>Back to production</a></p>
 <ul>
 {% for rehearsal in rehearsals %}
 <li><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{{ rehearsal.title }}</a> — {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</li>

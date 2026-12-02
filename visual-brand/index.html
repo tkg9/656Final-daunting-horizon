@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StageCraft visual brand</title>
+<link rel="icon" href="logo/stagecraft-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px; background: var(--deck); color: var(--ink); font: 17px/1.35 var(--display); }
+  h1 { margin: 0 0 6px; font-weight: 800; font-size: 44px; line-height: .95; font-stretch: 75%; text-transform: uppercase; }
+  h2 { margin: 48px 0 16px; font: 400 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  p { margin: 0; color: var(--soft); }
+  code, .label { font: 12px var(--mono); color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-end; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+  .chip { height: 56px; border: 1px solid var(--line); }
+  .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+  .icon { display: grid; justify-items: center; gap: 8px; padding: 14px 6px; border: 1px solid var(--line); color: var(--ink); }
+  .icon img { width: 28px; height: 28px; filter: invert(95%) sepia(6%) saturate(200%) hue-rotate(10deg); }
+  .type > div { margin: 0 0 14px; }
+  .light { background: var(--ink); padding: 24px; }
+</style>
+</head>
+<body>
+  <h1>StageCraft visual brand</h1>
+  <p>Direction A · Glow Tape. Matte black deck, fluorescent tape, a label on everything.</p>
+
+  <h2>Logo</h2>
+  <div class="row">
+    <div><img src="logo/stagecraft-wordmark.svg" width="369" alt="StageCraft.stream wordmark"><div class="label">logo/stagecraft-wordmark.svg</div></div>
+    <div><img src="logo/stagecraft-wordmark-no-tag.svg" width="369" alt="StageCraft wordmark"><div class="label">logo/stagecraft-wordmark-no-tag.svg</div></div>
+    <div><img src="logo/stagecraft-mark.svg" width="120" alt="StageCraft app mark"><div class="label">logo/stagecraft-mark.svg</div></div>
+    <div><img src="logo/favicon-32.png" width="32" alt="Favicon"><div class="label">favicon-32.png</div></div>
+  </div>
+
+  <h2>Colour</h2>
+  <div class="swatches">
+    <div><div class="chip" style="background:var(--deck)"></div><code>deck #0E0E10</code></div>
+    <div><div class="chip" style="background:var(--ink)"></div><code>ink #F4F2EC</code></div>
+    <div><div class="chip" style="background:var(--tape)"></div><code>tape #FFD60A</code></div>
+    <div><div class="chip" style="background:var(--spike)"></div><code>spike #FF3D8B</code></div>
+    <div><div class="chip" style="background:var(--standby)"></div><code>standby #FF5A3C</code></div>
+    <div><div class="chip" style="background:var(--go)"></div><code>go #3DDC84</code></div>
+    <div><div class="chip" style="background:var(--cue)"></div><code>cue #22D3EE</code></div>
+    <div><div class="chip" style="background:var(--muted)"></div><code>muted #A3A1A8</code></div>
+    <div><div class="chip" style="background:var(--soft)"></div><code>soft #C9C7CE</code></div>
+    <div><div class="chip" style="background:var(--line)"></div><code>line #3A3A42</code></div>
+  </div>
+
+  <h2>Type</h2>
+  <div class="type">
+    <div style="font-weight:800;font-size:70px;line-height:.9;font-stretch:75%">STAGE LEFT</div>
+    <div style="font-weight:800;font-size:44px;line-height:.95;font-stretch:75%">HIT YOUR MARK.</div>
+    <div style="font-weight:500;font-size:18px">Bricolage Grotesque 500 · lead text for lines and summaries</div>
+    <div style="font-size:17px;color:var(--soft)">Bricolage Grotesque 400 · body copy on the deck</div>
+    <div style="font:12px var(--mono);letter-spacing:.12em;color:var(--muted)">DM MONO · YOUR NEXT ENTRANCE</div>
+    <div style="font:12px var(--mono);letter-spacing:.08em;color:var(--cue)">ON OLIVIA'S LINE · DSL WING</div>
+  </div>
+
+  <h2>Icons · 24px, 2px stroke, square caps</h2>
+  <div class="icons">
+    <div class="icon"><img src="icons/production.svg" alt=""><code>production</code></div>
+    <div class="icon"><img src="icons/script.svg" alt=""><code>script</code></div>
+    <div class="icon"><img src="icons/breakdown.svg" alt=""><code>breakdown</code></div>
+    <div class="icon"><img src="icons/cue.svg" alt=""><code>cue</code></div>
+    <div class="icon"><img src="icons/cue-sheet.svg" alt=""><code>cue-sheet</code></div>
+    <div class="icon"><img src="icons/rehearsal.svg" alt=""><code>rehearsal</code></div>
+    <div class="icon"><img src="icons/attendance.svg" alt=""><code>attendance</code></div>
+    <div class="icon"><img src="icons/company.svg" alt=""><code>company</code></div>
+    <div class="icon"><img src="icons/invite.svg" alt=""><code>invite</code></div>
+    <div class="icon"><img src="icons/add.svg" alt=""><code>add</code></div>
+    <div class="icon"><img src="icons/edit.svg" alt=""><code>edit</code></div>
+    <div class="icon"><img src="icons/delete.svg" alt=""><code>delete</code></div>
+    <div class="icon"><img src="icons/print.svg" alt=""><code>print</code></div>
+    <div class="icon"><img src="icons/back.svg" alt=""><code>back</code></div>
+    <div class="icon"><img src="icons/login.svg" alt=""><code>login</code></div>
+    <div class="icon"><img src="icons/logout.svg" alt=""><code>logout</code></div>
+    <div class="icon"><img src="icons/standby.svg" alt=""><code>standby</code></div>
+    <div class="icon"><img src="icons/go.svg" alt=""><code>go</code></div>
+    <div class="icon"><img src="icons/spike-mark.svg" alt=""><code>spike-mark</code></div>
+    <div class="icon"><img src="icons/check.svg" alt=""><code>check</code></div>
+    <div class="icon"><img src="icons/close.svg" alt=""><code>close</code></div>
+  </div>
+</body>
+</html>

@@ -12,5 +12,5 @@
       <li>{{ s.number }}. {{ s.heading }}: {{ s.characters|join:", "|default:"no speaking characters" }}</li>
     {% endfor %}
   </ul>
-  <p><a href="{% url 'production-detail' production.pk %}">Back to the production</a></p>
+  <p class="back"><a href="{% url 'production-detail' production.pk %}"><span class="icon icon-back" aria-hidden="true"></span>Back to the production</a></p>
 {% endblock %}
