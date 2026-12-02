@@ -2,7 +2,7 @@
 {% block title %}{% if cue %}Edit{% else %}Add{% endif %} cue · {{ production.title }}{% endblock %}
 {% block content %}
 <h1>{% if cue %}Edit{% else %}Add{% endif %} cue · {{ production.title }}</h1>
-<p class="back"><a href="{% url 'cue-sheet' production.pk %}"><span class="icon icon-back" aria-hidden="true"></span>Back to cue sheet</a></p>
+<p class="back"><a href="{% url 'cue-sheet' production.pk %}">{% icon "back" %}Back to cue sheet</a></p>
 <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save cue</button></form>
 {% if cue %}
 <h2>Remove cue</h2>

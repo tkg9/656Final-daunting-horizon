@@ -7,6 +7,7 @@ MGT 656 (Fall 2026) final project, team daunting-horizon.
 - [User stories](docs/user-stories.md)
 - [Progress log](PROGRESS.md)
 - [Prompts for the coding agent](prompts/README.md)
+- [Visual brand](visual-brand/README.md) and [building pages](docs/building-pages.md)
 
 ## Run locally
 

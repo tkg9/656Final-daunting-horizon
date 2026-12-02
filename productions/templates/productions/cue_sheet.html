@@ -4,7 +4,7 @@
 {% block content %}
 <style>
 .cue-table { width:100%; border-collapse:collapse; overflow-wrap:anywhere; }
-.cue-table th, .cue-table td { text-align:left; vertical-align:top; border-bottom:1px solid #bbb; padding:.5rem; }
+.cue-table th, .cue-table td { text-align:left; vertical-align:top; border-bottom:1px solid var(--line); padding:.5rem; }
 .cue-text { white-space:pre-wrap; }
 @media print {
   nav, .screen-only { display:none !important; }
@@ -16,9 +16,9 @@
 </style>
 <h1>Cue sheet · {{ production.title }}</h1>
 <div class="screen-only">
-<p class="back"><a href="{% url 'production-detail' production.pk %}"><span class="icon icon-back" aria-hidden="true"></span>Back to production</a></p>
-{% if can_edit_cues %}<p class="actions"><a href="{% url 'cue-create' production.pk %}"><span class="icon icon-add" aria-hidden="true"></span>Add cue</a></p>{% endif %}
-<button type="button" id="print-cues"><span class="icon icon-print" aria-hidden="true"></span>Print cue sheet</button>
+<p class="back"><a href="{% url 'production-detail' production.pk %}">{% icon "back" %}Back to production</a></p>
+{% if can_edit_cues %}<p class="actions"><a href="{% url 'cue-create' production.pk %}">{% icon "add" %}Add cue</a></p>{% endif %}
+<button type="button" id="print-cues">{% icon "print" %}Print cue sheet</button>
 <p>Cues appear in scene and line order. Use your browser’s print dialog to print or save a PDF.</p>
 </div>
 {% if cues %}
