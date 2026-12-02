@@ -47,3 +47,18 @@ Run `python manage.py migrate` before using this feature. It adds the minimal
 rehearsal/roster foundation for attendance; scene selection and the full US-5
 scheduling workflow remain separate. Assign production roles through the
 Membership model using the existing team setup.
+
+## Script-line cues (US-8)
+
+Open a production's **Cue sheet**. Stage managers can add, edit, and delete
+lighting, sound, and set cues by selecting a stored scene/line reference and
+entering a label and instruction. All company members can read the sheet;
+only stage managers can edit it. Cues are ordered by scene number, line
+number, then creation ID for cues on the same line.
+
+Select **Print cue sheet** to open the browser print dialog (including Save as
+PDF). Print styling hides navigation and editing controls and repeats table
+headers. Run `python manage.py migrate` to create the cue tables and backfill
+line references for existing scenes. Lines include scene headings and blank
+lines, numbered from 1 within each scene. Replacing a script is blocked while
+it has cues, protecting existing references; remove cues explicitly first.

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{% if cue %}Edit{% else %}Add{% endif %} cue · {{ production.title }}{% endblock %}
+{% block content %}
+<h1>{% if cue %}Edit{% else %}Add{% endif %} cue · {{ production.title }}</h1>
+<p><a href="{% url 'cue-sheet' production.pk %}">Back to cue sheet</a></p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save cue</button></form>
+{% if cue %}
+<h2>Remove cue</h2>
+<p>Removing this cue takes it off the crew’s cue sheet.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><button type="submit">Delete {{ cue.label }}</button></form>
+{% endif %}
+{% endblock %}

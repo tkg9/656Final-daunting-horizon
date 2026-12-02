@@ -7,8 +7,8 @@ from django.utils import timezone
 
 from . import script
 from .breakdown import draft_breakdown
-from .forms import AttendanceForm, ProductionForm, RehearsalForm, ScriptForm
-from .models import Attendance, Membership, Production, Scene
+from .forms import AttendanceForm, CueForm, ProductionForm, RehearsalForm, ScriptForm
+from .models import Attendance, Cue, Membership, Production, Scene
 
 EDITORS = ("director", "stage_manager")
 
@@ -60,10 +60,14 @@ def script_upload(request, pk):
     form = ScriptForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
+            # Serialize script replacement and cue writes for this production.
+            Production.objects.select_for_update().get(pk=pk)
+            if Cue.objects.filter(line__scene__production=production).exists():
+                form.add_error(None, "This script has cues. Remove its cues before replacing the script.")
+                return render(request, "productions/script.html", {"production": production, "form": form})
             production.scenes.all().delete()
-            Scene.objects.bulk_create(
-                Scene(production=production, **s) for s in script.split_scenes(form.cleaned_data["script"])
-            )
+            for scene in script.split_scenes(form.cleaned_data["script"]):
+                Scene.objects.create(production=production, **scene)
         return redirect("production-detail", pk=production.pk)
     return render(request, "productions/script.html", {"production": production, "form": form})
 
@@ -130,3 +134,31 @@ def rehearsal_attendance(request, pk, rehearsal_pk):
         "production": production, "rehearsal": rehearsal,
         "records": records, "form": form, "can_record": can_record,
     })
+
+
+@login_required
+def cue_sheet(request, pk):
+    production, membership = _membership(request, pk)
+    cues = Cue.objects.filter(line__scene__production=production).select_related("line__scene")
+    return render(request, "productions/cue_sheet.html", {
+        "production": production, "cues": cues,
+        "can_edit_cues": membership.role == "stage_manager",
+    })
+
+
+@login_required
+@transaction.atomic
+def cue_edit(request, pk, cue_pk=None):
+    production, membership = _membership(request, pk)
+    if membership.role != "stage_manager":
+        raise Http404
+    Production.objects.select_for_update().get(pk=pk)
+    cue = get_object_or_404(Cue, pk=cue_pk, line__scene__production=production) if cue_pk else None
+    if request.method == "POST" and request.POST.get("action") == "delete" and cue:
+        cue.delete()
+        return redirect("cue-sheet", pk=pk)
+    form = CueForm(request.POST if request.method == "POST" else None, instance=cue, production=production)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return redirect("cue-sheet", pk=pk)
+    return render(request, "productions/cue_form.html", {"production": production, "form": form, "cue": cue})

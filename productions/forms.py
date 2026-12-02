@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
 
-from .models import Production, Rehearsal
+from .models import Cue, Production, Rehearsal, ScriptLine
 
 
 class ProductionForm(forms.ModelForm):
@@ -44,3 +44,16 @@ class AttendanceForm(forms.Form):
                 required=False,
                 initial=record.status,
             )
+
+
+class CueForm(forms.ModelForm):
+    class Meta:
+        model = Cue
+        fields = ["line", "kind", "label", "instruction"]
+        widgets = {"instruction": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, production, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["line"].queryset = ScriptLine.objects.filter(
+            scene__production=production
+        ).select_related("scene")

@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-02, Hrishikesh / Codex, US-8 (#15): stored script lines, lighting/sound/set cues, stage-manager editing, ordered printable cue sheets, migration for existing scripts and permission tests.
+
 - 2026-12-02, Hrishikesh / Codex, US-6 (#13): rehearsal roster and attendance, stage-manager recording, director read access, permission tests. Direct main push requested by Hrishikesh.
 
 Newest first: date, who, what, PR.

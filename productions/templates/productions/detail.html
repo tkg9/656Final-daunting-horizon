@@ -11,6 +11,7 @@
     {% for m in members %}<li>{{ m.user.username }}: {{ m.get_role_display }}</li>{% endfor %}
   </ul>
 
+  <p><a href="{% url 'cue-sheet' production.pk %}">Cue sheet</a></p>
   <h2>Script</h2>
   {% if can_edit %}<p><a href="{% url 'script-upload' production.pk %}">{% if scenes %}Replace{% else %}Paste in{% endif %} the script</a></p>{% endif %}
   {% if scenes %}

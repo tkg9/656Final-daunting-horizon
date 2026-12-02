@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 
 
 class Production(models.Model):
@@ -33,6 +33,16 @@ class Scene(models.Model):
     heading = models.CharField(max_length=200)
     text = models.TextField()
 
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        creating = self._state.adding
+        super().save(*args, **kwargs)
+        if creating:
+            ScriptLine.objects.bulk_create([
+                ScriptLine(scene=self, number=i, text=text)
+                for i, text in enumerate(self.text.splitlines(), 1)
+            ])
+
     class Meta:
         ordering = ["number"]
         constraints = [models.UniqueConstraint(fields=["production", "number"], name="unique_scene_number")]
@@ -64,3 +74,27 @@ class Attendance(models.Model):
             models.UniqueConstraint(fields=["rehearsal", "actor"], name="unique_rehearsal_actor"),
             models.CheckConstraint(condition=models.Q(status__in=["", "present", "absent"]), name="valid_attendance_status"),
         ]
+
+
+class ScriptLine(models.Model):
+    scene = models.ForeignKey(Scene, on_delete=models.CASCADE, related_name="lines")
+    number = models.PositiveIntegerField()
+    text = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["scene__number", "number", "pk"]
+        constraints = [models.UniqueConstraint(fields=["scene", "number"], name="unique_script_line")]
+
+    def __str__(self):
+        return f"Scene {self.scene.number}, line {self.number}: {self.text[:100]}"
+
+
+class Cue(models.Model):
+    line = models.ForeignKey(ScriptLine, on_delete=models.PROTECT, related_name="cues")
+    kind = models.CharField(max_length=10, choices=[("lighting", "Lighting"), ("sound", "Sound"), ("set", "Set")])
+    label = models.CharField(max_length=80, help_text="For example: LX 12 or Sound 4")
+    instruction = models.TextField(max_length=4000)
+
+    class Meta:
+        ordering = ["line__scene__number", "line__number", "pk"]
+        constraints = [models.CheckConstraint(condition=models.Q(kind__in=["lighting", "sound", "set"]), name="valid_cue_kind")]

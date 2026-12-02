@@ -47,5 +47,6 @@ class Command(BaseCommand):
         Membership.objects.get_or_create(production=production, user=admin, defaults={"role": "director"})
         Membership.objects.get_or_create(production=production, user=member, defaults={"role": "actor"})
         if created:
-            Scene.objects.bulk_create(Scene(production=production, **s) for s in script.split_scenes(DEMO_SCRIPT))
+            for scene in script.split_scenes(DEMO_SCRIPT):
+                Scene.objects.create(production=production, **scene)
         self.stdout.write(f"{'created' if created else 'kept'} Demo production")

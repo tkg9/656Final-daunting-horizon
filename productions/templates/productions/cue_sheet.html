@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Cue sheet · {{ production.title }}{% endblock %}
+{% block content %}
+<style>
+.cue-table { width:100%; border-collapse:collapse; overflow-wrap:anywhere; }
+.cue-table th, .cue-table td { text-align:left; vertical-align:top; border-bottom:1px solid #bbb; padding:.5rem; }
+.cue-text { white-space:pre-wrap; }
+@media print {
+  nav, .screen-only { display:none !important; }
+  body { max-width:none; padding:0; font-size:11pt; }
+  thead { display:table-header-group; }
+  tr { break-inside:avoid; }
+  @page { margin:15mm; }
+}
+</style>
+<h1>Cue sheet · {{ production.title }}</h1>
+<div class="screen-only">
+<p><a href="{% url 'production-detail' production.pk %}">Back to production</a></p>
+{% if can_edit_cues %}<p><a href="{% url 'cue-create' production.pk %}">Add cue</a></p>{% endif %}
+<button type="button" id="print-cues">Print cue sheet</button>
+<p>Cues appear in scene and line order. Use your browser’s print dialog to print or save a PDF.</p>
+</div>
+{% if cues %}
+<table class="cue-table">
+<thead><tr><th scope="col">Reference</th><th scope="col">Cue</th><th scope="col">Instruction</th>{% if can_edit_cues %}<th class="screen-only" scope="col">Actions</th>{% endif %}</tr></thead>
+<tbody>{% for cue in cues %}<tr>
+<td>Scene {{ cue.line.scene.number }}: {{ cue.line.scene.heading }}<br>Line {{ cue.line.number }}<div class="cue-text">{{ cue.line.text }}</div></td>
+<td>{{ cue.get_kind_display }}<br><strong>{{ cue.label }}</strong></td>
+<td class="cue-text">{{ cue.instruction }}</td>
+{% if can_edit_cues %}<td class="screen-only"><a href="{% url 'cue-edit' production.pk cue.pk %}">Edit {{ cue.label }}</a></td>{% endif %}
+</tr>{% endfor %}</tbody>
+</table>
+{% else %}<p>No cues yet. A stage manager can attach cues after a script is added.</p>{% endif %}
+<script src="{% static 'productions/cue_sheet.js' %}" defer></script>
+{% endblock %}

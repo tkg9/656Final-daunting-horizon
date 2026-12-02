@@ -2,7 +2,7 @@
 {% block title %}Script · {{ production.title }}{% endblock %}
 {% block content %}
   <h1>Script for {{ production.title }}</h1>
-  <p>Paste the full script. Lines starting with ACT or SCENE begin a new scene. Saving replaces any existing scenes.</p>
+  <p>Paste the full script. Lines starting with ACT or SCENE begin a new scene. Saving replaces any existing scenes. If the script has cues, remove those cues before replacing it.</p>
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
