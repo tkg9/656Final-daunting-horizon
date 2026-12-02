@@ -62,3 +62,13 @@ headers. Run `python manage.py migrate` to create the cue tables and backfill
 line references for existing scenes. Lines include scene headings and blank
 lines, numbered from 1 within each scene. Replacing a script is blocked while
 it has cues, protecting existing references; remove cues explicitly first.
+
+## Invite company members (US-1 / issue #7)
+
+As a production director, open the production and choose **Invite company
+member**. Enter an existing active account's email and select director, stage
+manager, actor, or crew. The member gets immediate access from **My productions**;
+this flow does not send email or create accounts. Email matching ignores case.
+Unknown, inactive, or ambiguous accounts are rejected. Existing members keep
+their current role if invited again. Only directors can open or submit the
+invitation form; production roles do not grant Django admin privileges.

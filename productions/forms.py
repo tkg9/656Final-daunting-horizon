@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
 
-from .models import Cue, Production, Rehearsal, ScriptLine
+from .models import Cue, Membership, Production, Rehearsal, ScriptLine
 
 
 class ProductionForm(forms.ModelForm):
@@ -57,3 +57,17 @@ class CueForm(forms.ModelForm):
         self.fields["line"].queryset = ScriptLine.objects.filter(
             scene__production=production
         ).select_related("scene")
+
+
+class CompanyInviteForm(forms.Form):
+    email = forms.EmailField(label="Account email")
+    role = forms.ChoiceField(choices=Membership.ROLES)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"]
+        # Email is not unique on Django's default User model. Never guess an account.
+        users = list(get_user_model().objects.filter(email__iexact=email)[:2])
+        if len(users) != 1 or not users[0].is_active:
+            raise forms.ValidationError("Enter the email of one existing active account. Contact the account owner if it cannot be found uniquely.")
+        self.invited_user = users[0]
+        return email

@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from . import script
 from .breakdown import draft_breakdown
-from .forms import AttendanceForm, CueForm, ProductionForm, RehearsalForm, ScriptForm
+from .forms import AttendanceForm, CompanyInviteForm, CueForm, ProductionForm, RehearsalForm, ScriptForm
 from .models import Attendance, Cue, Membership, Production, Scene
 
 EDITORS = ("director", "stage_manager")
@@ -162,3 +162,21 @@ def cue_edit(request, pk, cue_pk=None):
         form.save()
         return redirect("cue-sheet", pk=pk)
     return render(request, "productions/cue_form.html", {"production": production, "form": form, "cue": cue})
+
+
+@login_required
+def company_invite(request, pk):
+    production, membership = _membership(request, pk)
+    if membership.role != "director":
+        raise Http404
+    form = CompanyInviteForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        _, created = Membership.objects.get_or_create(
+            production=production, user=form.invited_user,
+            defaults={"role": form.cleaned_data["role"]},
+        )
+        if created:
+            messages.success(request, "Company member added. They can now open this production from My productions.")
+            return redirect("production-detail", pk=pk)
+        form.add_error("email", "This account is already in the company. Its role has not been changed.")
+    return render(request, "productions/invite.html", {"production": production, "form": form})

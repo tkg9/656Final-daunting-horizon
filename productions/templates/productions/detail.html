@@ -6,7 +6,9 @@
 
   {% if can_edit %}<p><a href="{% url 'rehearsal-list' production.pk %}">Rehearsals and attendance</a></p>{% endif %}
 
+  {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
   <h2>Company</h2>
+  {% if membership.role == 'director' %}<p><a href="{% url 'company-invite' production.pk %}">Invite company member</a></p>{% endif %}
   <ul>
     {% for m in members %}<li>{{ m.user.username }}: {{ m.get_role_display }}</li>{% endfor %}
   </ul>

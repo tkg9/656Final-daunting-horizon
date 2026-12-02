@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Invite company member · {{ production.title }}{% endblock %}
+{% block content %}
+<h1>Invite company member · {{ production.title }}</h1>
+<p>Enter an existing account’s email and choose their role. They will gain access immediately through My productions. No email is sent.</p>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Add to company</button>
+</form>
+<p><a href="{% url 'production-detail' production.pk %}">Back to production</a></p>
+{% endblock %}

@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-02, Hrishikesh / Codex, US-1 part 2 (#7): director-only invitations for existing accounts by email, immediate production access with assigned roles, duplicate protection; 62 tests pass. Direct main push requested by Hrishikesh.
+
 - 2026-12-02, Hrishikesh / Codex, US-8 (#15): stored script lines, lighting/sound/set cues, stage-manager editing, ordered printable cue sheets, migration for existing scripts and permission tests.
 
 - 2026-12-02, Hrishikesh / Codex, US-6 (#13): rehearsal roster and attendance, stage-manager recording, director read access, permission tests. Direct main push requested by Hrishikesh.
