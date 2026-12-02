@@ -1,10 +1,22 @@
 {% extends "base.html" %}
+{% load static %}
 {% block content %}
-  <h1>StageCraft</h1>
-  <p>Theater production management from script to stage.</p>
-  {% if user.is_authenticated %}
-    <p>Signed in as {{ user.username }}. <a href="{% url 'production-list' %}">Go to your productions</a>.</p>
-  {% else %}
-    <p><a href="{% url 'login' %}">Log in</a> to manage your productions.</p>
-  {% endif %}
+  <section class="hero">
+    <img class="hero-logo" src="{% static 'brand/logo/stagecraft-wordmark.svg' %}" alt="" width="554" height="224">
+    <div>
+      <h1>Hit your mark.</h1>
+      <p>Theater production management from script to stage.</p>
+    </div>
+    {% if user.is_authenticated %}
+      <div class="spiked">
+        <h2>Signed in</h2>
+        <p>Signed in as {{ user.username }}. <a href="{% url 'production-list' %}">Go to your productions</a>.</p>
+      </div>
+    {% else %}
+      <div class="spiked">
+        <h2>Get started</h2>
+        <p><a href="{% url 'login' %}">Log in</a> to manage your productions.</p>
+      </div>
+    {% endif %}
+  </section>
 {% endblock %}

@@ -8,5 +8,5 @@
   {{ form.as_p }}
   <button type="submit">Add to company</button>
 </form>
-<p><a href="{% url 'production-detail' production.pk %}">Back to production</a></p>
+<p class="back"><a href="{% url 'production-detail' production.pk %}"><span class="icon icon-back" aria-hidden="true"></span>Back to production</a></p>
 {% endblock %}
