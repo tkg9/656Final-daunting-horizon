@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Attendance · {{ rehearsal.title }}</h1>
 <p>{{ production.title }} · {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</p>
-<p class="back"><a href="{% url 'rehearsal-list' production.pk %}"><span class="icon icon-back" aria-hidden="true"></span>Back to rehearsals</a></p>
+<p class="back"><a href="{% url 'rehearsal-list' production.pk %}">{% icon "back" %}Back to rehearsals</a></p>
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
 {% if can_record %}
 <h2>Record attendance</h2>

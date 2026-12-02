@@ -17,7 +17,7 @@ Open [`index.html`](index.html) in a browser for a sheet of every asset.
 | `tokens.json` | The same values as data, with a note on what each colour is for. |
 | `logo/stagecraft-wordmark.svg` | Primary logo: STAGECRAFT on yellow tape with the pink `.stream` tag. Text is outlined, so no font is needed. |
 | `logo/stagecraft-wordmark-no-tag.svg` | Logo without the `.stream` tag. |
-| `logo/stagecraft-mark.svg` | Square app mark for favicons and app icons. |
+| `logo/stagecraft-mark.svg` | Square app mark (SC on tape) for favicons and app icons. |
 | `logo/favicon-32.png`, `logo/apple-touch-icon.png`, `logo/icon-512.png` | PNG renders of the mark. |
 | `icons/*.svg` | 21 line icons, 24px grid, 2px stroke, square caps, `currentColor`. |
 | `fonts/` | Bricolage Grotesque (variable) and DM Mono, subset to Latin, WOFF2, with their OFL licences. |
@@ -68,17 +68,22 @@ Body text and form fields are never rotated.
 
 ## Icons
 
-Use them as CSS masks so they take the text colour:
+In Django templates use `{% icon "cue" %}`. It renders a CSS mask that takes the
+text colour; adding an SVG to `icons/` is all a new icon needs. Icons sit beside a
+text label and are hidden from screen readers. Elsewhere:
 
 ```css
 .icon { width: 1.15em; height: 1.15em; background: currentColor;
-        mask: var(--icon) center / contain no-repeat; }
-.icon-cue { --icon: url(/static/brand/icons/cue.svg); }
+        mask: url(/static/brand/icons/cue.svg) center / contain no-repeat; }
 ```
 
-The site defines `.icon-<name>` for every file in `icons/`
-(see `static/stagecraft/site.css`). Icons sit beside a text label and are hidden from
-screen readers (`aria-hidden="true"`).
+Drawing rules for new icons are in [docs/building-pages.md](../docs/building-pages.md).
+
+## Building with it
+
+Page recipes, template tags and the rules tests enforce:
+[docs/building-pages.md](../docs/building-pages.md). Other front ends can link
+`https://stagecraft.stream/static/brand/tokens.css` directly (served with CORS).
 
 ## How the site uses this folder
 

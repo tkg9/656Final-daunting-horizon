@@ -17,11 +17,11 @@
     <a class="wordmark" href="{% url 'home' %}"><img src="{% static 'brand/logo/stagecraft-wordmark.svg' %}" alt="StageCraft home" width="185" height="75"></a>
     <nav class="site-nav" aria-label="Main">
       {% if user.is_authenticated %}
-        <a href="{% url 'production-list' %}"><span class="icon icon-production" aria-hidden="true"></span>My productions</a>
+        <a href="{% url 'production-list' %}">{% icon "production" %}My productions</a>
         <span class="who">{{ user.username }}</span>
-        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span class="icon icon-logout" aria-hidden="true"></span>Log out</button></form>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">{% icon "logout" %}Log out</button></form>
       {% else %}
-        <a href="{% url 'login' %}"><span class="icon icon-login" aria-hidden="true"></span>Log in</a>
+        <a href="{% url 'login' %}">{% icon "login" %}Log in</a>
       {% endif %}
     </nav>
   </header>
