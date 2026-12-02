@@ -1,11 +1,33 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Script · {{ production.title }}{% endblock %}
 {% block content %}
-  <h1>Script for {{ production.title }}</h1>
-  <p>Paste the full script. Lines starting with ACT or SCENE begin a new scene. Saving replaces any existing scenes. If the script has cues, remove those cues before replacing it.</p>
+  {% url 'production-detail' production.pk as back %}
+  {% page_header "Script for "|add:production.title back_url=back back_label="Back to production" %}
+  <p>Lines starting with ACT or SCENE begin a new scene. Saving replaces any existing scenes. If the script has cues, remove those cues before replacing it.</p>
+
+  <h2>Import a file</h2>
+  <form method="post" enctype="multipart/form-data" id="script-import">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="import">
+    {{ upload_form.as_p }}
+    <p class="actions">
+      <button type="submit">{% icon "script" %}Import file</button>
+      {% if drive %}<button type="button" class="ghost" id="drive-pick" hidden>{% icon "add" %}Choose from Google Drive</button>{% endif %}
+    </p>
+    <p id="drive-status" role="status" hidden></p>
+  </form>
+
+  <h2>Script text</h2>
+  {% if imported %}<p role="status">Imported {{ imported }}. Check the text, then save.</p>{% endif %}
   <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
     <button type="submit">Save script</button>
   </form>
+
+  {% if drive %}
+    {{ drive|json_script:"drive-config" }}
+    <script src="{% static 'productions/drive_picker.js' %}" defer></script>
+  {% endif %}
 {% endblock %}

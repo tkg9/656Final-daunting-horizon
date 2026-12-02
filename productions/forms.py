@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
 
+from .importers import ACCEPT
 from .models import Cue, Membership, Production, Rehearsal, ScriptLine
 
 
@@ -12,6 +13,14 @@ class ProductionForm(forms.ModelForm):
 
 class ScriptForm(forms.Form):
     script = forms.CharField(widget=forms.Textarea(attrs={"rows": 16}), max_length=500_000)
+
+
+class ScriptFileForm(forms.Form):
+    file = forms.FileField(
+        label="Script file",
+        help_text=".txt, .fountain, .docx or .pdf, up to 5 MB",
+        widget=forms.ClearableFileInput(attrs={"accept": ACCEPT}),
+    )
 
 
 class RehearsalForm(forms.ModelForm):

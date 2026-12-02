@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -7,7 +8,8 @@ from django.utils import timezone
 
 from . import script
 from .breakdown import draft_breakdown
-from .forms import AttendanceForm, CompanyInviteForm, CueForm, ProductionForm, RehearsalForm, ScriptForm
+from .forms import AttendanceForm, CompanyInviteForm, CueForm, ProductionForm, RehearsalForm, ScriptFileForm, ScriptForm
+from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
 from .models import Attendance, Cue, Membership, Production, Scene
 
 EDITORS = ("director", "stage_manager")
@@ -57,6 +59,8 @@ def script_upload(request, pk):
     production, membership = _membership(request, pk)
     if membership.role not in EDITORS:
         raise Http404
+    if request.method == "POST" and request.POST.get("action") == "import":
+        return _import_script_file(request, production)
     form = ScriptForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
@@ -64,12 +68,40 @@ def script_upload(request, pk):
             Production.objects.select_for_update().get(pk=pk)
             if Cue.objects.filter(line__scene__production=production).exists():
                 form.add_error(None, "This script has cues. Remove its cues before replacing the script.")
-                return render(request, "productions/script.html", {"production": production, "form": form})
+                return _render_script(request, production, form)
             production.scenes.all().delete()
             for scene in script.split_scenes(form.cleaned_data["script"]):
                 Scene.objects.create(production=production, **scene)
         return redirect("production-detail", pk=production.pk)
-    return render(request, "productions/script.html", {"production": production, "form": form})
+    return _render_script(request, production, form)
+
+
+def _import_script_file(request, production):
+    """Read an uploaded (or Drive-downloaded) file into the script box for review. Nothing is saved."""
+    upload_form = ScriptFileForm(request.POST, request.FILES)
+    form = ScriptForm()
+    imported = ""
+    if upload_form.is_valid():
+        upload = upload_form.cleaned_data["file"]
+        try:
+            text = extract_text(upload.name, upload.read(MAX_UPLOAD_BYTES + 1))
+        except UnreadableScript as exc:
+            upload_form.add_error("file", str(exc))
+        else:
+            form = ScriptForm(initial={"script": text})
+            imported = upload.name
+    return _render_script(request, production, form, upload_form, imported)
+
+
+def _render_script(request, production, form, upload_form=None, imported=""):
+    drive = {"clientId": settings.GOOGLE_CLIENT_ID, "apiKey": settings.GOOGLE_API_KEY, "appId": settings.GOOGLE_APP_ID}
+    return render(request, "productions/script.html", {
+        "production": production,
+        "form": form,
+        "upload_form": upload_form or ScriptFileForm(),
+        "imported": imported,
+        "drive": drive if all(drive.values()) else None,
+    })
 
 
 @login_required
