@@ -36,3 +36,31 @@ class Scene(models.Model):
     class Meta:
         ordering = ["number"]
         constraints = [models.UniqueConstraint(fields=["production", "number"], name="unique_scene_number")]
+
+
+class Rehearsal(models.Model):
+    production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="rehearsals")
+    title = models.CharField(max_length=200)
+    starts_at = models.DateTimeField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-starts_at", "-pk"]
+
+    def __str__(self):
+        return self.title
+
+
+class Attendance(models.Model):
+    rehearsal = models.ForeignKey(Rehearsal, on_delete=models.CASCADE, related_name="attendance")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="rehearsal_attendance")
+    status = models.CharField(max_length=10, choices=[("", "Not recorded"), ("present", "Present"), ("absent", "Absent")], blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    recorded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["actor__username", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["rehearsal", "actor"], name="unique_rehearsal_actor"),
+            models.CheckConstraint(condition=models.Q(status__in=["", "present", "absent"]), name="valid_attendance_status"),
+        ]

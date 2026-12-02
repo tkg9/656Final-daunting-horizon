@@ -32,3 +32,18 @@ Tests also run on every pull request (GitHub Actions).
 ## Workflow
 
 Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
+
+## Rehearsal attendance (US-6)
+
+Directors and stage managers can open a production and select **Rehearsals and
+attendance**. Create a rehearsal with a title, UTC start time, and called actors
+selected from that production's actor memberships. Stage managers can mark each
+actor Present, Absent, or Not recorded and save corrections. Directors can view
+the saved record; actors and crew cannot access or change attendance. Records
+show the last recorder and timestamp. New rehearsals start with attendance
+unrecorded, so missing data is not counted as absence.
+
+Run `python manage.py migrate` before using this feature. It adds the minimal
+rehearsal/roster foundation for attendance; scene selection and the full US-5
+scheduling workflow remain separate. Assign production roles through the
+Membership model using the existing team setup.

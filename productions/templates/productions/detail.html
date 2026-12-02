@@ -4,6 +4,8 @@
   <h1>{{ production.title }}</h1>
   <p>Your role: {{ membership.get_role_display }}</p>
 
+  {% if can_edit %}<p><a href="{% url 'rehearsal-list' production.pk %}">Rehearsals and attendance</a></p>{% endif %}
+
   <h2>Company</h2>
   <ul>
     {% for m in members %}<li>{{ m.user.username }}: {{ m.get_role_display }}</li>{% endfor %}

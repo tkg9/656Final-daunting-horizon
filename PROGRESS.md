@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-02, Hrishikesh / Codex, US-6 (#13): rehearsal roster and attendance, stage-manager recording, director read access, permission tests. Direct main push requested by Hrishikesh.
+
 Newest first: date, who, what, PR.
 
 - 2026-11-27, tkg9, Sign in with Google on the login page
