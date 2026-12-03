@@ -158,6 +158,9 @@ GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET', '')
 GOOGLE_API_KEY = os.environ.get('GOOGLE_API_KEY', '')
 GOOGLE_APP_ID = os.environ.get('GOOGLE_APP_ID', '')
 
+# Largest program photo accepted; larger uploads stream to a temp file, then are cropped to 600x600.
+PROGRAM_PHOTO_MAX_BYTES = 48 * 1024 * 1024
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 

@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     buildCommand: ./build.sh
-    startCommand: gunicorn config.wsgi
+    startCommand: gunicorn config.wsgi --timeout 120
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.5

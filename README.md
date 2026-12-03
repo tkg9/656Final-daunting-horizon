@@ -98,3 +98,22 @@ One-time Google Cloud setup, in the project that holds the OAuth client:
    `https://stagecraft.stream` and `https://daunting-horizon-staging.onrender.com`.
 5. OAuth consent screen > Data access: add the
    `https://www.googleapis.com/auth/drive.file` scope.
+
+## Program entry
+
+Every company member sees a **Program entry** checklist item on the production
+page. It is open while the entry is incomplete and closes with a **Done** label
+once the member has both a photo and a bio. Each member sees and edits only their
+own entry; any member of the production can load any member's program photo
+(the data for a director-assembled program).
+
+- **Bio**: up to 500 characters, autosaved about 800 ms after typing stops and on
+  blur. Without JavaScript, the Save bio button submits the same endpoint.
+- **Photo**: JPEG, PNG, WebP or GIF up to 48 MB (`PROGRAM_PHOTO_MAX_BYTES`).
+  Members drag and zoom a square crop (arrow keys and +/- also work). The server
+  applies EXIF orientation, crops, resizes to 600x600, and stores a metadata-free
+  JPEG in the database, since Render's free filesystem is ephemeral. The original
+  upload is never kept.
+
+Run `python manage.py migrate` to create the `ProgramEntry` table. Pillow is a new
+dependency (`pip install -r requirements.txt`).

@@ -2,15 +2,18 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import Http404, HttpResponseForbidden
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from . import script
 from .breakdown import draft_breakdown
 from .forms import AttendanceForm, CompanyInviteForm, CueForm, ProductionForm, RehearsalForm, ScriptFileForm, ScriptForm
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
-from .models import Attendance, Cue, Membership, Production, Scene
+from .models import Attendance, Cue, Membership, ProgramEntry, Production, Scene
+from .program_photo import PhotoError, process_photo
 
 EDITORS = ("director", "stage_manager")
 
@@ -51,6 +54,8 @@ def production_detail(request, pk):
         "can_edit": membership.role in EDITORS,
         "members": production.memberships.select_related("user").order_by("role"),
         "scenes": production.scenes.all(),
+        "entry": ProgramEntry.objects.get_or_create(membership=membership)[0],
+        "photo_max_bytes": settings.PROGRAM_PHOTO_MAX_BYTES,
     })
 
 
@@ -212,3 +217,57 @@ def company_invite(request, pk):
             return redirect("production-detail", pk=pk)
         form.add_error("email", "This account is already in the company. Its role has not been changed.")
     return render(request, "productions/invite.html", {"production": production, "form": form})
+
+
+def _program_entry_redirect(production):
+    return redirect(reverse("production-detail", args=[production.pk]) + "#program-entry")
+
+
+@login_required
+@require_POST
+def program_entry_bio(request, pk):
+    production, membership = _membership(request, pk)
+    entry, _ = ProgramEntry.objects.get_or_create(membership=membership)
+    bio = request.POST.get("bio", "").replace("\r\n", "\n")
+    wants_json = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+    if len(bio) > ProgramEntry.BIO_MAX_LENGTH:
+        error = f"Keep your bio to {ProgramEntry.BIO_MAX_LENGTH} characters or fewer."
+        if wants_json:
+            return JsonResponse({"saved": False, "error": error}, status=400)
+        messages.error(request, error)
+        return _program_entry_redirect(production)
+    entry.bio = bio
+    entry.save(update_fields=["bio", "updated_at"])
+    if wants_json:
+        return JsonResponse({"saved": True, "complete": entry.is_complete, "length": len(bio)})
+    messages.success(request, "Bio saved.")
+    return _program_entry_redirect(production)
+
+
+@login_required
+@require_POST
+def program_entry_photo_upload(request, pk):
+    production, membership = _membership(request, pk)
+    entry, _ = ProgramEntry.objects.get_or_create(membership=membership)
+    upload = request.FILES.get("photo")
+    if upload is None:
+        messages.error(request, "Choose a photo to upload.")
+        return _program_entry_redirect(production)
+    try:
+        entry.set_photo(process_photo(upload, request.POST))
+    except PhotoError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Photo saved.")
+    return _program_entry_redirect(production)
+
+
+@login_required
+def program_entry_photo(request, pk, membership_pk):
+    production, _ = _membership(request, pk)
+    entry = get_object_or_404(ProgramEntry, membership__pk=membership_pk, membership__production=production)
+    if not entry.has_photo:
+        raise Http404
+    response = HttpResponse(bytes(entry.photo), content_type="image/jpeg")
+    response["Cache-Control"] = "private, max-age=86400"
+    return response

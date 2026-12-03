@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models, transaction
+from django.utils import timezone
 
 
 class Production(models.Model):
@@ -98,3 +99,26 @@ class Cue(models.Model):
     class Meta:
         ordering = ["line__scene__number", "line__number", "pk"]
         constraints = [models.CheckConstraint(condition=models.Q(kind__in=["lighting", "sound", "set"]), name="valid_cue_kind")]
+
+
+class ProgramEntry(models.Model):
+    BIO_MAX_LENGTH = 500
+
+    membership = models.OneToOneField(Membership, on_delete=models.CASCADE, related_name="program_entry")
+    bio = models.TextField(max_length=BIO_MAX_LENGTH, blank=True)
+    photo = models.BinaryField(null=True, blank=True)
+    photo_updated_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def has_photo(self):
+        return bool(self.photo)
+
+    @property
+    def is_complete(self):
+        return self.has_photo and bool(self.bio.strip())
+
+    def set_photo(self, jpeg_bytes):
+        self.photo = jpeg_bytes
+        self.photo_updated_at = timezone.now()
+        self.save(update_fields=["photo", "photo_updated_at", "updated_at"])

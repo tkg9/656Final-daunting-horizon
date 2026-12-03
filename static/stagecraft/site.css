@@ -90,6 +90,31 @@ button .icon { vertical-align: -0.18em; }
 .board a { color: var(--ink); text-decoration: none; font-weight: 800; font-size: 30px; line-height: 1; font-variation-settings: 'wdth' 75; text-transform: uppercase; overflow-wrap: anywhere; }
 .board a:hover { color: var(--tape); }
 
+/* Checklist items (program entry) */
+.checklist { border-top: 1px solid var(--line); }
+.checklist-item { border-bottom: 1px solid var(--line); }
+.checklist-item > summary { display: flex; align-items: center; gap: 12px; padding: 16px 4px; cursor: pointer; list-style: none; }
+.checklist-item > summary::-webkit-details-marker { display: none; }
+.checklist-item > summary::before { content: "+"; flex: none; width: 1ch; font: 500 20px var(--mono); color: var(--tape); }
+.checklist-item[open] > summary::before { content: "\2212"; }
+.checklist-title { flex: 1; font-weight: 800; font-size: 30px; line-height: 1; font-variation-settings: 'wdth' 75; text-transform: uppercase; }
+.entry-body { display: grid; gap: 24px; padding: 4px 4px 24px; }
+.entry-body p { margin: 0; }
+.entry-photo { display: flex; gap: 20px; align-items: flex-start; }
+.entry-photo-fields { display: grid; gap: 8px; flex: 1; min-width: 0; max-width: 480px; }
+.entry-thumb { flex: none; width: 96px; height: 96px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.entry-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.entry-thumb span { display: grid; place-items: center; width: 100%; height: 100%; border: 1px dashed var(--line); font: 12px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.cropper { display: grid; gap: 8px; margin-top: 8px; }
+.cropper[hidden] { display: none; }
+.cropper-frame { position: relative; width: min(320px, 100%); aspect-ratio: 1; overflow: hidden; border: 1px solid var(--tape); border-radius: var(--radius); background: var(--deck); cursor: grab; touch-action: none; user-select: none; }
+.cropper-frame:active { cursor: grabbing; }
+.cropper-frame img { position: absolute; top: 0; left: 0; max-width: none; pointer-events: none; -webkit-user-drag: none; }
+.cropper input[type=range] { padding: 0; border: 0; accent-color: var(--tape); max-width: 320px; }
+.entry-bio { display: grid; gap: 8px; max-width: 640px; }
+.entry-bio-meta { display: flex; gap: 16px; justify-content: space-between; }
+.entry-save-status { color: var(--muted); }
+
 /* Home */
 .hero { display: grid; gap: 28px; justify-items: start; padding: 20px 0; }
 .hero-logo { display: block; width: min(554px, 100%); height: auto; }
@@ -107,6 +132,8 @@ th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom
   main.page { padding: 24px 16px 40px; }
   h1 { font-size: 36px; }
   .board li { flex-direction: column; align-items: flex-start; }
+  .checklist-title { font-size: 24px; }
+  .entry-photo { flex-direction: column; }
 }
 
 @media print {
