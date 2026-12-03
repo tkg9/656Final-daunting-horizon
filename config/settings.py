@@ -154,6 +154,9 @@ OPENROUTER_MODEL = os.environ.get('OPENROUTER_MODEL', 'openai/gpt-4o-mini')
 # Sign in with Google. Empty client ID hides the button.
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
 GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET', '')
+# Script import from Google Drive (Picker). Unset hides the Drive button.
+GOOGLE_API_KEY = os.environ.get('GOOGLE_API_KEY', '')
+GOOGLE_APP_ID = os.environ.get('GOOGLE_APP_ID', '')
 
 # Largest program photo accepted; larger uploads stream to a temp file, then are cropped to 600x600.
 PROGRAM_PHOTO_MAX_BYTES = 48 * 1024 * 1024

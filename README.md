@@ -74,6 +74,31 @@ Unknown, inactive, or ambiguous accounts are rejected. Existing members keep
 their current role if invited again. Only directors can open or submit the
 invitation form; production roles do not grant Django admin privileges.
 
+## Script import
+
+On a production's script page, directors and stage managers can **Import file**
+(.txt, .fountain, .docx or .pdf, up to 5 MB) or **Choose from Google Drive** (a
+Google Doc, Word file, PDF or text file). The text appears in the script box to
+check before **Save script**; nothing is saved until then, and uploaded files are
+never stored. Scanned PDFs have no text to read.
+
+Google Drive uses the browser: Google's picker asks for access to the one chosen
+file (`drive.file` scope), the browser downloads it and submits it like a local
+upload, so the server never sees a Google token. The Drive button appears only when
+all three are set: `GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY` and `GOOGLE_APP_ID`.
+
+One-time Google Cloud setup, in the project that holds the OAuth client:
+
+1. APIs & Services > Library: enable **Google Drive API** and **Google Picker API**.
+2. Credentials > Create credentials > API key. Restrict it to the Google Picker API
+   and to HTTP referrers `https://stagecraft.stream/*` and
+   `https://daunting-horizon-staging.onrender.com/*`. This is `GOOGLE_API_KEY`.
+3. The project number (Cloud console home, Project info) is `GOOGLE_APP_ID`.
+4. Credentials > the OAuth client > Authorized JavaScript origins: add
+   `https://stagecraft.stream` and `https://daunting-horizon-staging.onrender.com`.
+5. OAuth consent screen > Data access: add the
+   `https://www.googleapis.com/auth/drive.file` scope.
+
 ## Program entry
 
 Every company member sees a **Program entry** checklist item on the production

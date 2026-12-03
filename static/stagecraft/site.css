@@ -1,6 +1,7 @@
 /* StageCraft site styles. Colours, fonts and clip-paths come from visual-brand/tokens.css. */
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--deck); color: var(--ink); font: 17px/1.35 var(--display); }
 a { color: var(--tape); text-underline-offset: 3px; }
 a:hover { color: var(--ink); }
