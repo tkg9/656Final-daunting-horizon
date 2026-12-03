@@ -1,13 +1,26 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}My productions{% endblock %}
 {% block content %}
   <h1>My productions</h1>
   <p class="actions"><a href="{% url 'production-create' %}">{% icon "add" %}New production</a></p>
-  <ul class="board">
-    {% for m in memberships %}
-      <li><a href="{% url 'production-detail' m.production.pk %}">{{ m.production.title }}</a> <span class="tape">{{ m.get_role_display }}</span></li>
-    {% empty %}
-      <li>No productions yet.</li>
-    {% endfor %}
-  </ul>
+  {% if memberships %}
+    <p id="production-search-field" hidden>
+      <label for="production-search">Search productions</label>
+      <input type="search" id="production-search" autocomplete="off">
+    </p>
+    <ul class="cards" id="production-cards">
+      {% for m in memberships %}
+        <li class="card" data-title="{{ m.production.title|lower }}">
+          <h2 class="card-title"><a href="{% url 'production-detail' m.production.pk %}">{{ m.production.title }}</a></h2>
+          <p><span class="tape">{{ m.get_role_display }}</span></p>
+          <p class="meta">{{ m.scene_count }} scene{{ m.scene_count|pluralize }} · {{ m.member_count }} member{{ m.member_count|pluralize }}</p>
+        </li>
+      {% endfor %}
+    </ul>
+    <div aria-live="polite"><p class="empty" id="production-no-match" hidden>No productions match your search.</p></div>
+    <script src="{% static 'productions/production_search.js' %}" defer></script>
+  {% else %}
+    <p class="empty">No productions yet. Create one and you become its director, or ask a director to add your account to theirs.</p>
+  {% endif %}
 {% endblock %}

@@ -11,6 +11,8 @@ from brand.headers import add_cors_headers
 BASE = Path(settings.BASE_DIR)
 TEMPLATE_ROOTS = [BASE / 'templates', *BASE.glob('*/templates')]
 STANDALONE_PAGES = {'abtest/page.html'}
+LAYOUTS = {'productions/_workspace.html'}
+PARTIALS = {'productions/_form_errors.html'}
 HEX = re.compile(r'#[0-9a-fA-F]{3,8}\b')
 
 
@@ -55,10 +57,11 @@ class BrandRuleTests(SimpleTestCase):
 
     def test_pages_extend_the_base_layout(self):
         for name, source in page_templates():
-            if name == 'base.html' or name in STANDALONE_PAGES:
+            if name == 'base.html' or name in STANDALONE_PAGES or name in PARTIALS:
                 continue
+            parents = ['base.html', *LAYOUTS]
             with self.subTest(template=name):
-                self.assertIn('{% extends "base.html" %}', source)
+                self.assertTrue(any(f'{{% extends "{parent}" %}}' in source for parent in parents))
 
     def test_templates_use_tokens_not_hex_colours(self):
         for name, source in page_templates():

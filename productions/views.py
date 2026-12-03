@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import Count
 from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -12,10 +13,10 @@ from . import script
 from .breakdown import draft_breakdown
 from .forms import AttendanceForm, CompanyInviteForm, CueForm, ProductionForm, RehearsalForm, ScriptFileForm, ScriptForm
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
-from .models import Attendance, Cue, Membership, ProgramEntry, Production, Scene
+from .models import EDITOR_ROLES, Attendance, Cue, Membership, ProgramEntry, Production, Scene
 from .program_photo import PhotoError, process_photo
 
-EDITORS = ("director", "stage_manager")
+EDITORS = EDITOR_ROLES
 
 
 def _membership(request, pk):
@@ -28,7 +29,14 @@ def _membership(request, pk):
 
 @login_required
 def production_list(request):
-    memberships = request.user.memberships.select_related("production").order_by("-production__created_at")
+    memberships = (
+        request.user.memberships.select_related("production")
+        .annotate(
+            scene_count=Count("production__scenes", distinct=True),
+            member_count=Count("production__memberships", distinct=True),
+        )
+        .order_by("-production__created_at")
+    )
     return render(request, "productions/list.html", {"memberships": memberships})
 
 
@@ -51,21 +59,33 @@ def production_detail(request, pk):
     return render(request, "productions/detail.html", {
         "production": production,
         "membership": membership,
-        "can_edit": membership.role in EDITORS,
-        "members": production.memberships.select_related("user").order_by("role"),
-        "scenes": production.scenes.all(),
+        "can_edit": membership.can_edit,
+        "members": production.memberships.select_related("user").order_by("role", "user__username"),
+        "scenes": production.scenes.only("production", "number", "heading"),
+        "cue_count": Cue.objects.filter(line__scene__production=production).count(),
+        "upcoming": _upcoming_rehearsals(production) if membership.can_edit else [],
         "entry": ProgramEntry.objects.get_or_create(membership=membership)[0],
         "photo_max_bytes": settings.PROGRAM_PHOTO_MAX_BYTES,
     })
+
+
+def _upcoming_rehearsals(production):
+    return list(
+        production.rehearsals.filter(starts_at__gte=timezone.now())
+        .annotate(called_count=Count("attendance"))
+        .order_by("starts_at")[:3]
+    )
 
 
 @login_required
 def script_upload(request, pk):
     production, membership = _membership(request, pk)
     if membership.role not in EDITORS:
-        raise Http404
+        if request.method != "GET":
+            raise Http404
+        return _render_script(request, production, membership)
     if request.method == "POST" and request.POST.get("action") == "import":
-        return _import_script_file(request, production)
+        return _import_script_file(request, production, membership)
     form = ScriptForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
@@ -73,15 +93,15 @@ def script_upload(request, pk):
             Production.objects.select_for_update().get(pk=pk)
             if Cue.objects.filter(line__scene__production=production).exists():
                 form.add_error(None, "This script has cues. Remove its cues before replacing the script.")
-                return _render_script(request, production, form)
+                return _render_script(request, production, membership, form)
             production.scenes.all().delete()
             for scene in script.split_scenes(form.cleaned_data["script"]):
                 Scene.objects.create(production=production, **scene)
         return redirect("production-detail", pk=production.pk)
-    return _render_script(request, production, form)
+    return _render_script(request, production, membership, form)
 
 
-def _import_script_file(request, production):
+def _import_script_file(request, production, membership):
     """Read an uploaded (or Drive-downloaded) file into the script box for review. Nothing is saved."""
     upload_form = ScriptFileForm(request.POST, request.FILES)
     form = ScriptForm()
@@ -95,14 +115,17 @@ def _import_script_file(request, production):
         else:
             form = ScriptForm(initial={"script": text})
             imported = upload.name
-    return _render_script(request, production, form, upload_form, imported)
+    return _render_script(request, production, membership, form, upload_form, imported)
 
 
-def _render_script(request, production, form, upload_form=None, imported=""):
+def _render_script(request, production, membership, form=None, upload_form=None, imported=""):
     drive = {"clientId": settings.GOOGLE_CLIENT_ID, "apiKey": settings.GOOGLE_API_KEY, "appId": settings.GOOGLE_APP_ID}
     return render(request, "productions/script.html", {
         "production": production,
-        "form": form,
+        "membership": membership,
+        "can_edit": membership.can_edit,
+        "scenes": production.scenes.all(),
+        "form": form or ScriptForm(),
         "upload_form": upload_form or ScriptFileForm(),
         "imported": imported,
         "drive": drive if all(drive.values()) else None,
@@ -111,9 +134,10 @@ def _render_script(request, production, form, upload_form=None, imported=""):
 
 @login_required
 def breakdown(request, pk):
-    production, _ = _membership(request, pk)
+    production, membership = _membership(request, pk)
     return render(request, "productions/breakdown.html", {
         "production": production,
+        "membership": membership,
         "breakdown": draft_breakdown(production),
     })
 
@@ -136,7 +160,9 @@ def rehearsal_list(request, pk):
             ])
         return redirect("rehearsal-attendance", pk=pk, rehearsal_pk=rehearsal.pk)
     return render(request, "productions/rehearsals.html", {
-        "production": production, "form": form, "rehearsals": production.rehearsals.all(),
+        "production": production, "membership": membership, "form": form,
+        "rehearsals": production.rehearsals.all(),
+        "has_actors": form.fields["called_actors"].queryset.exists(),
     })
 
 
@@ -168,7 +194,7 @@ def rehearsal_attendance(request, pk, rehearsal_pk):
             messages.success(request, "Attendance saved.")
             return redirect("rehearsal-attendance", pk=pk, rehearsal_pk=rehearsal.pk)
     return render(request, "productions/attendance.html", {
-        "production": production, "rehearsal": rehearsal,
+        "production": production, "membership": membership, "rehearsal": rehearsal,
         "records": records, "form": form, "can_record": can_record,
     })
 
@@ -178,7 +204,7 @@ def cue_sheet(request, pk):
     production, membership = _membership(request, pk)
     cues = Cue.objects.filter(line__scene__production=production).select_related("line__scene")
     return render(request, "productions/cue_sheet.html", {
-        "production": production, "cues": cues,
+        "production": production, "membership": membership, "cues": cues,
         "can_edit_cues": membership.role == "stage_manager",
     })
 
@@ -198,7 +224,7 @@ def cue_edit(request, pk, cue_pk=None):
     if request.method == "POST" and form.is_valid():
         form.save()
         return redirect("cue-sheet", pk=pk)
-    return render(request, "productions/cue_form.html", {"production": production, "form": form, "cue": cue})
+    return render(request, "productions/cue_form.html", {"production": production, "membership": membership, "form": form, "cue": cue})
 
 
 @login_required
@@ -216,7 +242,7 @@ def company_invite(request, pk):
             messages.success(request, "Company member added. They can now open this production from My productions.")
             return redirect("production-detail", pk=pk)
         form.add_error("email", "This account is already in the company. Its role has not been changed.")
-    return render(request, "productions/invite.html", {"production": production, "form": form})
+    return render(request, "productions/invite.html", {"production": production, "membership": membership, "form": form})
 
 
 def _program_entry_redirect(production):

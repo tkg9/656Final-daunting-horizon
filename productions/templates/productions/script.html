@@ -1,30 +1,43 @@
-{% extends "base.html" %}
+{% extends "productions/_workspace.html" %}
 {% load static %}
 {% block title %}Script · {{ production.title }}{% endblock %}
-{% block content %}
-  {% url 'production-detail' production.pk as back %}
-  {% page_header "Script for "|add:production.title back_url=back back_label="Back to production" %}
-  <p>Lines starting with ACT or SCENE begin a new scene. Saving replaces any existing scenes. If the script has cues, remove those cues before replacing it.</p>
+{% block workspace %}
+  {% page_header "Script for "|add:production.title %}
+  {% if can_edit %}
+    <p>Lines starting with ACT or SCENE begin a new scene. Saving replaces any existing scenes. If the script has cues, remove those cues before replacing it.</p>
 
-  <h2>Import a file</h2>
-  <form method="post" enctype="multipart/form-data" id="script-import">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="import">
-    {{ upload_form.as_p }}
-    <p class="actions">
-      <button type="submit">{% icon "script" %}Import file</button>
-      {% if drive %}<button type="button" class="ghost" id="drive-pick" hidden>{% icon "add" %}Choose from Google Drive</button>{% endif %}
-    </p>
-    <p id="drive-status" role="status" hidden></p>
-  </form>
+    <h2>Import a file</h2>
+    {% include "productions/_form_errors.html" with form=upload_form %}
+    <form method="post" enctype="multipart/form-data" id="script-import">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="import">
+      {{ upload_form.as_p }}
+      <p class="actions">
+        <button type="submit">{% icon "script" %}Import file</button>
+        {% if drive %}<button type="button" class="ghost" id="drive-pick" hidden>{% icon "add" %}Choose from Google Drive</button>{% endif %}
+      </p>
+      <p id="drive-status" role="status" hidden></p>
+    </form>
 
-  <h2>Script text</h2>
-  {% if imported %}<p role="status">Imported {{ imported }}. Check the text, then save.</p>{% endif %}
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">Save script</button>
-  </form>
+    <h2>Script text</h2>
+    {% if imported %}<p role="status">Imported {{ imported }}. Check the text, then save.</p>{% endif %}
+    {% include "productions/_form_errors.html" with form=form %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit">Save script</button>
+    </form>
+  {% else %}
+    <p class="note">Only directors and stage managers can edit the script. You can read the current scenes below.</p>
+  {% endif %}
+
+  <h2>Current script</h2>
+  {% for scene in scenes %}
+    <h3>{{ scene.number }}. {{ scene.heading }}</h3>
+    <pre>{{ scene.text }}</pre>
+  {% empty %}
+    <p class="empty">No script yet.{% if not can_edit %} A director or stage manager adds the script.{% endif %}</p>
+  {% endfor %}
 
   {% if drive %}
     {{ drive|json_script:"drive-config" }}

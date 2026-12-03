@@ -34,6 +34,17 @@ Tests also run on every pull request (GitHub Actions).
 
 Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
 
+## Production workspace (US-10)
+
+Inside a production, every page shares a section nav (Overview, Script, Rehearsals,
+Cue sheet) from `productions/templates/productions/_workspace.html`: a left sidebar
+on desktop and a tab row at 700px and below. Rehearsals appears only for directors
+and stage managers. The overview shows panels for scenes, company, upcoming
+rehearsals (editors only) and the cue sheet, under the Program entry checklist. The
+Script page shows the full scene text read-only to every member; only directors and
+stage managers see the import and edit forms. My productions is a card grid with a
+title search that needs JavaScript and otherwise shows every card.
+
 ## Rehearsal attendance (US-6)
 
 Directors and stage managers can open a production and select **Rehearsals and

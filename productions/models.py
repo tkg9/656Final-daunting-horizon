@@ -3,6 +3,9 @@ from django.db import models, transaction
 from django.utils import timezone
 
 
+EDITOR_ROLES = ("director", "stage_manager")
+
+
 class Production(models.Model):
     title = models.CharField(max_length=200)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
@@ -26,6 +29,10 @@ class Membership(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["production", "user"], name="one_role_per_member")]
+
+    @property
+    def can_edit(self):
+        return self.role in EDITOR_ROLES
 
 
 class Scene(models.Model):
