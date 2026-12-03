@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-03, Hrishikesh / Codex, script QA: normalized carriage-return-only pasted scripts before scene splitting and included accented uppercase names and typographic apostrophes in character breakdowns; regression tests cover stored scenes, lines and rendered breakdowns.
+
 - 2026-12-02, US-10 (#23): production workspace shell (section nav as sidebar or mobile tab row), overview panels, production cards with search, empty states and permission notes, read-only script page for all members, error summaries; query-count tests.
 
 - 2026-12-02, Hrishikesh / Codex: exported Replit US-10 prototype and handoff as review-only design artifacts on `codex/replit-design-review`; no deployed UI changes.

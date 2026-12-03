@@ -38,3 +38,24 @@ class CharactersTests(SimpleTestCase):
 
     def test_ignores_headings_and_lowercase_lines(self):
         self.assertEqual(script.characters("SCENE 3\nnot a name: hi\nMRS. GRAY: Hello."), ["MRS. GRAY"])
+
+
+class ScriptCompatibilityTests(SimpleTestCase):
+    def test_line_endings_produce_identical_scenes_and_characters(self):
+        from productions.script import characters, split_scenes
+        for separator in ["\n", "\r\n", "\r"]:
+            with self.subTest(separator=repr(separator)):
+                text = SAMPLE.replace("\n", separator)
+                self.assertEqual(split_scenes(text), split_scenes(SAMPLE))
+                self.assertEqual(characters(text), ["ANNA", "BEN"])
+
+    def test_uppercase_names_support_accents_and_typographic_apostrophes(self):
+        text = "SCENE 1. Dock.\nJOSÉ: Ready.\nO’NEILL: Stand by.\nÉLODIE\nHello.\nJOSÉ: Go."
+        self.assertEqual(script.characters(text), ["JOSÉ", "O’NEILL", "ÉLODIE"])
+
+    def test_decomposed_accents_are_normalized_without_duplicate_characters(self):
+        self.assertEqual(script.characters("JOSÉ: Ready.\nJOSE\u0301: Go."), ["JOSÉ"])
+
+    def test_single_letter_names_are_valid_but_directions_and_lowercase_are_not(self):
+        text = "A: Ready.\n[LIGHTS FADE]\nStage direction: Bell.\nSCENE II\nB: Go."
+        self.assertEqual(script.characters(text), ["A", "B"])
