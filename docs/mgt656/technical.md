@@ -4,15 +4,18 @@ Four items, each tested and working on staging and production.
 
 ## 1. Roles and permissions beyond logged-in
 
-Every production has its own company with four roles: director, stage manager,
-actor, crew. What you can do depends on your role in *that* production:
-directors invite members; directors and stage managers edit the script and create
-rehearsals; only stage managers record attendance and edit cues; everyone in the
-company can read the script, breakdown and cue sheet. Non-members get a 404, not
-a 403, so they can't learn a production exists. The navigation only shows what
-your role can use, and the server checks again on every request.
+Every production has its own company with five roles: director, executive
+producer, stage manager, actor, crew. What you can do depends on your role in
+*that* production: directors and executive producers are admins who add people to
+the company, assign and remove roles, and edit the production's info page and poster
+(a production always keeps at least one admin); directors and stage managers edit the
+script and create rehearsals; only stage managers record attendance and edit cues;
+everyone in the company can read the script, breakdown, cue sheet, company list and
+info page. Non-members get a 404, not a 403, so they can't learn a production exists;
+non-admins get the same 404 on every company or info write. The navigation only shows
+what your role can use, and the server checks again on every request.
 
-- Code: `productions/models.py` (`Membership.ROLES`, `can_edit`),
+- Code: `productions/models.py` (`Membership.ROLES`, `ADMIN_ROLES`, `can_edit`, `is_admin`),
   `productions/views.py` (`_membership`, `EDITORS`), `productions/templates/productions/_workspace.html`
 - PRs and commits: [#5](https://github.com/tkg9/656Final-daunting-horizon/pull/5),
   US-1 invites (`96e85a8`, closes [#7](https://github.com/tkg9/656Final-daunting-horizon/issues/7)),
@@ -85,4 +88,4 @@ icon. The productions list and production overview are covered by
   staging), and visual layout (checked from screenshots at desktop and phone
   widths before merging).
 
-145 tests, run with `python manage.py test`.
+212 tests, run with `python manage.py test`.

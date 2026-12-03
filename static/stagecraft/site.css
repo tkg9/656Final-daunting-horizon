@@ -115,6 +115,25 @@ button .icon { vertical-align: -0.18em; }
 .entry-bio-meta { display: flex; gap: 16px; justify-content: space-between; }
 .entry-save-status { color: var(--muted); }
 
+/* Production info */
+.info { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 32px; align-items: start; margin: 20px 0; }
+.info:not(:has(.info-poster)) { grid-template-columns: minmax(0, 1fr); }
+.info-poster { display: block; width: 100%; max-width: 360px; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.info-text > :first-child { margin-top: 0; }
+.info-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 20px; margin: 16px 0; }
+.info-facts dt { font: 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.info-facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.info-form { max-width: 640px; margin: 16px 0; }
+.panel-poster { display: block; width: 96px; margin-bottom: 12px; }
+.panel-poster img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* Company */
+.company { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.company li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 0; padding: 14px 4px; border-bottom: 1px solid var(--line); }
+.company-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.company-controls, .company-controls form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; }
+.company-controls select { width: auto; min-height: 44px; }
+
 /* Home */
 .hero { display: grid; gap: 28px; justify-items: start; padding: 20px 0; }
 .hero-logo { display: block; width: min(554px, 100%); height: auto; }
@@ -192,6 +211,8 @@ ol.panel-list li { justify-content: flex-start; }
   .board li { flex-direction: column; align-items: flex-start; }
   .checklist-title { font-size: 24px; }
   .entry-photo { flex-direction: column; }
+  .info { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .info-poster { max-width: 280px; }
   .card-title { font-size: 22px; }
 }
 

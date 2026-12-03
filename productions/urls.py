@@ -3,7 +3,15 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("productions/<int:pk>/company/", views.company, name="company"),
     path("productions/<int:pk>/invite/", views.company_invite, name="company-invite"),
+    path("productions/<int:pk>/company/<int:membership_pk>/role/", views.company_role, name="company-role"),
+    path("productions/<int:pk>/company/<int:membership_pk>/remove/", views.company_remove, name="company-remove"),
+    path("productions/<int:pk>/info/", views.production_info, name="production-info"),
+    path("productions/<int:pk>/info/edit/", views.production_info_edit, name="production-info-edit"),
+    path("productions/<int:pk>/info/poster/", views.production_poster_upload, name="production-poster-upload"),
+    path("productions/<int:pk>/info/poster/remove/", views.production_poster_remove, name="production-poster-remove"),
+    path("productions/<int:pk>/poster/", views.production_poster, name="production-poster"),
     path("productions/<int:pk>/cues/", views.cue_sheet, name="cue-sheet"),
     path("productions/<int:pk>/cues/new/", views.cue_edit, name="cue-create"),
     path("productions/<int:pk>/cues/<int:cue_pk>/", views.cue_edit, name="cue-edit"),

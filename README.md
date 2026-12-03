@@ -36,11 +36,11 @@ Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
 
 ## Production workspace (US-10)
 
-Inside a production, every page shares a section nav (Overview, Script, Rehearsals,
-Cue sheet) from `productions/templates/productions/_workspace.html`: a left sidebar
+Inside a production, every page shares a section nav (Overview, Info, Script, Rehearsals,
+Cue sheet, Company) from `productions/templates/productions/_workspace.html`: a left sidebar
 on desktop and a tab row at 700px and below. Rehearsals appears only for directors
 and stage managers. The overview shows panels for scenes, company, upcoming
-rehearsals (editors only) and the cue sheet, under the Program entry checklist. The
+rehearsals (editors only), the cue sheet and a production Info summary, under the Program entry checklist. The
 Script page shows the full scene text read-only to every member; only directors and
 stage managers see the import and edit forms. My productions is a card grid with a
 title search that needs JavaScript and otherwise shows every card.
@@ -75,15 +75,42 @@ line references for existing scenes. Lines include scene headings and blank
 lines, numbered from 1 within each scene. Replacing a script is blocked while
 it has cues, protecting existing references; remove cues explicitly first.
 
-## Invite company members (US-1 / issue #7)
+## Company and admins (US-1 / issue #7)
 
-As a production director, open the production and choose **Invite company
-member**. Enter an existing active account's email and select director, stage
-manager, actor, or crew. The member gets immediate access from **My productions**;
-this flow does not send email or create accounts. Email matching ignores case.
-Unknown, inactive, or ambiguous accounts are rejected. Existing members keep
-their current role if invited again. Only directors can open or submit the
-invitation form; production roles do not grant Django admin privileges.
+Directors and executive producers are a production's **admins**. Executive
+producer is a role with company powers only: it does not allow script, rehearsal
+or cue editing (those stay with directors and stage managers). Every member can open
+**Company** to see who is in the production; only admins see the controls.
+
+Admins can add an existing active account by email with a role (email matching
+ignores case; unknown, inactive or ambiguous accounts are rejected; no email is
+sent), change any member's role with the role list and **Save**, and **Remove** a
+member through a confirmation page. Existing members keep their role if invited
+again. A production must always keep at least one admin: removing or demoting the
+last director or executive producer is refused, so an admin can change their own
+role or leave only while another admin remains. Removing a member deletes their
+membership and program entry (photo and bio); rehearsal attendance and other
+records for that account are kept. Non-admins get a 404 on every change, and
+production roles do not grant Django admin privileges.
+
+Run `python manage.py migrate` to add the executive producer role.
+
+## Production info and poster
+
+**Info** (second in the production nav, readable by every member) holds the
+tagline, synopsis, venue, opening and closing dates, an optional ticket link
+(http or https) and a poster, with who last updated it and when. Admins use **Edit
+info** to change the details (closing date can't precede opening) and to upload,
+replace or remove the poster.
+
+- **Poster**: JPEG, PNG, WebP or GIF up to 48 MB (`POSTER_MAX_BYTES`). The server
+  applies EXIF orientation, flattens transparency to white, scales it down to fit
+  within 1200 by 1800 pixels (never enlarged, aspect ratio kept) and stores a
+  metadata-free JPEG in the database. The original is never kept. It is served only
+  to members of that production, as a private response with a version in the URL.
+
+Run `python manage.py migrate` to add the info and poster columns. `python manage.py seed`
+fills the Demo production's info once and leaves later edits alone.
 
 ## Script import
 

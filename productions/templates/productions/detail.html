@@ -69,11 +69,20 @@
       <ul class="panel-list">
         {% for m in members %}<li>{{ m.user.username }} <span class="tape spike">{{ m.get_role_display }}</span></li>{% endfor %}
       </ul>
-      {% if membership.role == 'director' %}
-        <p class="actions"><a href="{% url 'company-invite' production.pk %}">{% icon "invite" %}Invite company member</a></p>
+      {% if membership.is_admin %}
+        <p class="actions"><a href="{% url 'company' production.pk %}">{% icon "invite" %}Manage company</a></p>
       {% else %}
-        <p class="note">Only directors can add company members.</p>
+        <p class="note">Only directors and executive producers can change the company.</p>
+        <p class="actions"><a href="{% url 'company' production.pk %}">{% icon "company" %}View company</a></p>
       {% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="panel-info">
+      <div class="panel-head"><h2 id="panel-info">Info</h2></div>
+      {% if production.has_poster %}<a class="panel-poster" href="{% url 'production-info' production.pk %}"><img src="{% url 'production-poster' production.pk %}?v={{ production.poster_updated_at|date:'U' }}" alt="Poster for {{ production.title }}"></a>{% endif %}
+      {% if production.tagline %}<p>{{ production.tagline }}</p>{% endif %}
+      {% if not production.has_info %}<p class="empty">No production info yet.</p>{% endif %}
+      <p class="actions"><a href="{% url 'production-info' production.pk %}">{% icon "info" %}Production info</a></p>
     </section>
 
     <section class="panel" aria-labelledby="panel-next">

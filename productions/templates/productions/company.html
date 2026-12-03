@@ -1,0 +1,39 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Company · {{ production.title }}{% endblock %}
+{% block workspace %}
+<h1>Company · {{ production.title }}</h1>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% if not is_admin %}<p class="note">Only directors and executive producers can change the company.</p>{% endif %}
+
+<h2>Members</h2>
+<ul class="company">
+  {% for m in members %}
+  <li>
+    <span class="company-who">{{ m.user.username }} <span class="tape{% if m.is_admin %} spike{% endif %}">{{ m.get_role_display }}</span></span>
+    {% if is_admin %}
+    <div class="company-controls">
+      <form method="post" action="{% url 'company-role' production.pk m.pk %}">
+        {% csrf_token %}
+        <select name="role" aria-label="Role for {{ m.user.username }}">
+          {% for value, label in roles %}<option value="{{ value }}"{% if value == m.role %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button type="submit">Save</button>
+      </form>
+      <a class="action" href="{% url 'company-remove' production.pk m.pk %}">{% icon "delete" %}Remove</a>
+    </div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+
+{% if is_admin %}
+<h2>Add a member</h2>
+<p>Enter an existing account’s email and choose their role. They will gain access immediately through My productions. No email is sent.</p>
+{% include "productions/_form_errors.html" with form=invite_form %}
+<form method="post" action="{% url 'company-invite' production.pk %}">
+  {% csrf_token %}
+  {{ invite_form.as_p }}
+  <button type="submit">Add to company</button>
+</form>
+{% endif %}
+{% endblock %}

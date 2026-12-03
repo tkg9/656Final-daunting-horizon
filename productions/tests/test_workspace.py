@@ -54,7 +54,10 @@ class WorkspaceNavTests(WorkspaceTestCase):
         base = f"/productions/{self.pk}/"
         pages = [
             (("production-detail",), base, "page"),
-            (("company-invite",), base, "true"),
+            (("production-info",), base + "info/", "page"),
+            (("production-info-edit",), base + "info/", "true"),
+            (("company",), base + "company/", "page"),
+            (("company-remove", self.users["actor"].memberships.get().pk), base + "company/", "true"),
             (("script-upload",), base + "script/", "page"),
             (("breakdown",), base + "script/", "true"),
             (("rehearsal-list",), base + "rehearsals/", "page"),
@@ -65,9 +68,9 @@ class WorkspaceNavTests(WorkspaceTestCase):
         ]
         for args, section_href, value in pages:
             with self.subTest(page=args[0]):
-                role = "director" if args[0] == "company-invite" else "stage_manager"
+                role = "director" if args[0] in ("production-info-edit", "company-remove") else "stage_manager"
                 links = nav_links(self.get(role, *args))
-                self.assertEqual([label for _, label, _ in links], ["Overview", "Script", "Rehearsals", "Cue sheet"])
+                self.assertEqual([label for _, label, _ in links], ["Overview", "Info", "Script", "Rehearsals", "Cue sheet", "Company"])
                 current = [(href, mark) for href, _, mark in links if mark]
                 self.assertEqual(current, [(section_href, value)])
 
@@ -75,7 +78,7 @@ class WorkspaceNavTests(WorkspaceTestCase):
         for role in self.ROLES:
             with self.subTest(role=role):
                 labels = [label for _, label, _ in nav_links(self.get(role, "production-detail"))]
-                expected = ["Overview", "Script", "Rehearsals", "Cue sheet"] if role in ("director", "stage_manager") else ["Overview", "Script", "Cue sheet"]
+                expected = ["Overview", "Info", "Script", "Rehearsals", "Cue sheet", "Company"] if role in ("director", "stage_manager") else ["Overview", "Info", "Script", "Cue sheet", "Company"]
                 self.assertEqual(labels, expected)
 
     def test_non_editors_still_get_404_for_rehearsals(self):
@@ -108,7 +111,8 @@ class OverviewTests(WorkspaceTestCase):
     def test_director_panels(self):
         add_scenes(self.production)
         response = self.get("director", "production-detail")
-        self.assertContains(response, reverse("company-invite", args=[self.pk]))
+        self.assertContains(response, reverse("company", args=[self.pk]))
+        self.assertContains(response, "Manage company")
         self.assertContains(response, "Replace the script")
         self.assertContains(response, "Only stage managers can edit cues.")
         self.assertContains(response, "4 members")
@@ -117,8 +121,8 @@ class OverviewTests(WorkspaceTestCase):
         rehearsal = Rehearsal.objects.create(
             production=self.production, title="Table read", starts_at=timezone.now() + timedelta(days=1), created_by=self.users["director"])
         response = self.get("actor", "production-detail")
-        self.assertNotContains(response, reverse("company-invite", args=[self.pk]))
-        self.assertContains(response, "Only directors can add company members.")
+        self.assertNotContains(response, "Manage company")
+        self.assertContains(response, "Only directors and executive producers can change the company.")
         self.assertContains(response, "Rehearsal calls and attendance are visible to directors and stage managers only.")
         self.assertNotContains(response, rehearsal.title)
         self.assertContains(response, "Only stage managers can edit cues.")
@@ -221,7 +225,7 @@ class EmptyStateTests(WorkspaceTestCase):
         response = self.get("director", "rehearsal-list")
         self.assertContains(response, "No rehearsals yet.")
         self.assertContains(response, "No actors in the company yet")
-        self.assertContains(response, reverse("company-invite", args=[self.pk]))
+        self.assertContains(response, reverse("company", args=[self.pk]))
         self.assertNotContains(response, "Create rehearsal")
 
     def test_director_rehearsals_page_explains_attendance_permission(self):

@@ -11,6 +11,24 @@ class ProductionForm(forms.ModelForm):
         fields = ["title"]
 
 
+class ProductionInfoForm(forms.ModelForm):
+    class Meta:
+        model = Production
+        fields = ["tagline", "synopsis", "venue", "opening_date", "closing_date", "ticket_url"]
+        widgets = {
+            "synopsis": forms.Textarea(attrs={"rows": 8}),
+            "opening_date": forms.DateInput(attrs={"type": "date"}),
+            "closing_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        opening, closing = cleaned.get("opening_date"), cleaned.get("closing_date")
+        if opening and closing and closing < opening:
+            self.add_error("closing_date", "The closing date can't be before the opening date.")
+        return cleaned
+
+
 class ScriptForm(forms.Form):
     script = forms.CharField(widget=forms.Textarea(attrs={"rows": 16}), max_length=500_000)
 

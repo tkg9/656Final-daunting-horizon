@@ -4,9 +4,11 @@ Run: python manage.py seed
 Passwords come from SEED_ADMIN_PASSWORD / SEED_MEMBER_PASSWORD when set.
 """
 import os
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from productions import script
 from productions.models import Membership, Production, Scene
@@ -20,6 +22,15 @@ SCENE 2. The empty stage, later.
 THEO: The light on stage left keeps flickering.
 JUNE: I'll tell the crew before the run.
 """
+
+DEMO_INFO = {
+    "tagline": "A backstage comedy about the night everything goes wrong, on cue.",
+    "synopsis": (
+        "Maya is calling her first show as stage manager when the ladder arrives late, a light flickers on stage left "
+        "and the crew is one cue behind. Over one rehearsal night the company learns how a production holds together."
+    ),
+    "venue": "The Black Box Theatre, 12 Church Street",
+}
 
 ACCOUNTS = [
     ("admin@example.com", "SEED_ADMIN_PASSWORD", "stage-door-lantern", True),
@@ -49,4 +60,11 @@ class Command(BaseCommand):
         if created:
             for scene in script.split_scenes(DEMO_SCRIPT):
                 Scene.objects.create(production=production, **scene)
+        if not production.has_info:
+            opening = timezone.localdate() + timedelta(days=30)
+            for field, value in {**DEMO_INFO, "opening_date": opening, "closing_date": opening + timedelta(days=3)}.items():
+                setattr(production, field, value)
+            production.info_updated_at = timezone.now()
+            production.info_updated_by = admin
+            production.save()
         self.stdout.write(f"{'created' if created else 'kept'} Demo production")

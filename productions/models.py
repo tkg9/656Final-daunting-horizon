@@ -1,23 +1,51 @@
 from django.conf import settings
+from django.core.validators import URLValidator
 from django.db import models, transaction
 from django.utils import timezone
 
 
 EDITOR_ROLES = ("director", "stage_manager")
+ADMIN_ROLES = ("director", "executive_producer")
 
 
 class Production(models.Model):
     title = models.CharField(max_length=200)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    tagline = models.CharField(max_length=200, blank=True)
+    synopsis = models.TextField(max_length=3000, blank=True)
+    venue = models.CharField(max_length=200, blank=True)
+    opening_date = models.DateField(null=True, blank=True)
+    closing_date = models.DateField(null=True, blank=True)
+    ticket_url = models.URLField(max_length=200, blank=True, validators=[URLValidator(schemes=["http", "https"])])
+    poster = models.BinaryField(null=True, blank=True)
+    poster_updated_at = models.DateTimeField(null=True, blank=True)
+    info_updated_at = models.DateTimeField(null=True, blank=True)
+    info_updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
 
     def __str__(self):
         return self.title
+
+    @property
+    def has_poster(self):
+        return self.poster_updated_at is not None
+
+    @property
+    def has_info(self):
+        return any([self.tagline, self.synopsis, self.venue, self.opening_date, self.closing_date, self.ticket_url, self.has_poster])
+
+    def set_poster(self, jpeg_bytes, user):
+        self.poster = jpeg_bytes
+        self.poster_updated_at = None if jpeg_bytes is None else timezone.now()
+        self.info_updated_at = timezone.now()
+        self.info_updated_by = user
+        self.save(update_fields=["poster", "poster_updated_at", "info_updated_at", "info_updated_by"])
 
 
 class Membership(models.Model):
     ROLES = [
         ("director", "Director"),
+        ("executive_producer", "Executive producer"),
         ("stage_manager", "Stage manager"),
         ("actor", "Actor"),
         ("crew", "Crew"),
@@ -33,6 +61,10 @@ class Membership(models.Model):
     @property
     def can_edit(self):
         return self.role in EDITOR_ROLES
+
+    @property
+    def is_admin(self):
+        return self.role in ADMIN_ROLES
 
 
 class Scene(models.Model):
