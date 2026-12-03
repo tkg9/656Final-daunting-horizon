@@ -1,0 +1,26 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Items and tasks · {{ production.title }}{% endblock %}
+{% block workspace %}
+{% page_header "Items and tasks" lead="Props, costumes, set items and tasks for opening night." %}
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% if can_manage_items %}
+  {% url 'item-create' production.pk as create_url %}
+  <p class="actions">{% action create_url "Add item" "add" %}</p>
+{% else %}<p class="note">Only stage managers can add or edit items. All company members can view this list.</p>{% endif %}
+{% include "productions/_form_errors.html" %}
+<form method="get">{{ form.as_p }}<button type="submit">Filter items</button></form>
+<ul class="panel-list">
+{% for item in items %}
+  <li>
+    <div>
+      <h3>{{ item.name }}</h3>
+      <p class="meta">{{ item.get_kind_display }} · {% if item.responsible %}{{ item.responsible.user.username }}{% else %}Unassigned{% endif %}</p>
+      {% if item.status == 'ready' %}{% tape item.get_status_display "go" %}{% else %}{% tape item.get_status_display %}{% endif %}
+    </div>
+    {% if can_manage_items %}<p class="actions"><a href="{% url 'item-edit' production.pk item.pk %}" aria-label="Edit {{ item.name }}">{% icon "edit" %}Edit</a></p>{% endif %}
+  </li>
+{% empty %}
+  <li class="empty">No items match this list.{% if can_manage_items %} Add an item or choose another type.{% else %} A stage manager adds production items.{% endif %}</li>
+{% endfor %}
+</ul>
+{% endblock %}

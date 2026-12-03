@@ -7,11 +7,14 @@ from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonRespon
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from . import script
 from .breakdown import draft_breakdown
-from .forms import AttendanceForm, CompanyInviteForm, CueForm, ProductionForm, ProductionInfoForm, RehearsalForm, ScriptFileForm, ScriptForm
+from .forms import (
+    AttendanceForm, CompanyInviteForm, CueForm, ItemFilterForm, ProductionForm,
+    ProductionInfoForm, ProductionItemForm, RehearsalForm, ScriptFileForm, ScriptForm,
+)
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
 from .models import ADMIN_ROLES, EDITOR_ROLES, Attendance, Cue, Membership, ProgramEntry, Production, Scene
 from .poster import process_poster
@@ -436,3 +439,35 @@ def program_entry_photo(request, pk, membership_pk):
     response = HttpResponse(bytes(entry.photo), content_type="image/jpeg")
     response["Cache-Control"] = "private, max-age=86400"
     return response
+
+
+@login_required
+@require_GET
+def item_list(request, pk):
+    production, membership = _membership(request, pk)
+    form = ItemFilterForm(request.GET)
+    items = production.items.select_related("responsible__user")
+    if form.is_valid() and form.cleaned_data["kind"]:
+        items = items.filter(kind=form.cleaned_data["kind"])
+    return render(request, "productions/items.html", {
+        "production": production, "membership": membership,
+        "form": form, "items": items, "can_manage_items": membership.role == "stage_manager",
+    })
+
+
+@login_required
+def item_edit(request, pk, item_pk=None):
+    production, membership = _membership(request, pk)
+    if membership.role != "stage_manager":
+        raise Http404
+    item = get_object_or_404(production.items, pk=item_pk) if item_pk is not None else None
+    form = ProductionItemForm(
+        request.POST if request.method == "POST" else None, instance=item, production=production,
+    )
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Production item saved.")
+        return redirect("item-list", pk=pk)
+    return render(request, "productions/item_form.html", {
+        "production": production, "membership": membership, "form": form, "item": item,
+    })
