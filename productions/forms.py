@@ -88,7 +88,7 @@ class CueForm(forms.ModelForm):
 
 class CompanyInviteForm(forms.Form):
     email = forms.EmailField(label="Account email")
-    role = forms.ChoiceField(choices=Membership.ROLES)
+    role = forms.ChoiceField(choices=Membership.ROLES, initial="actor")
 
     def clean_email(self):
         email = self.cleaned_data["email"]

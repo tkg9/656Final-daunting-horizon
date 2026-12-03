@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.db import models
-from django.test import Client
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -255,3 +255,9 @@ class RemoveMemberTests(CompanyTestCase):
         response = self.client.post(reverse("company-invite", args=[self.pk]), {"email": "actor@example.com", "role": "crew"}, follow=True)
         self.assertContains(response, "Company member added")
         self.assertEqual(self.role_of("actor"), "crew")
+
+
+class InviteDefaultRoleTests(TestCase):
+    def test_invite_form_defaults_to_actor(self):
+        from productions.forms import CompanyInviteForm
+        self.assertEqual(CompanyInviteForm().fields["role"].initial, "actor")
