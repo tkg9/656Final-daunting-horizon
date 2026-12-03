@@ -101,7 +101,7 @@ class PhotoUploadTests(ProgramEntryTestCase):
         source.save(out, "PNG", exif=exif)
         self.post_photo(out.getvalue(), crop_x="300", crop_y="0", crop_size="300")
         photo = self.photo_image()
-        self.assertEqual((photo.format, photo.size), ("JPEG", (400, 400)))
+        self.assertEqual((photo.format, photo.size), ("JPEG", (600, 600)))
         self.assertEqual(len(photo.getexif()), 0)
         self.assertNotIn("exif", photo.info)
         r, g, b = photo.getpixel((200, 200))
@@ -114,7 +114,7 @@ class PhotoUploadTests(ProgramEntryTestCase):
         source.save(out, "PNG")
         self.post_photo(out.getvalue())
         photo = self.photo_image()
-        self.assertEqual(photo.size, (400, 400))
+        self.assertEqual(photo.size, (600, 600))
         r, g, b = photo.getpixel((200, 200))
         self.assertTrue(g > 200 and r < 60)
         r, g, b = photo.getpixel((5, 5))
@@ -122,7 +122,7 @@ class PhotoUploadTests(ProgramEntryTestCase):
 
     def test_crop_box_is_clamped_to_the_image(self):
         self.post_photo(image_bytes((600, 300)), crop_x="5000", crop_y="-40", crop_size="9999")
-        self.assertEqual(self.photo_image().size, (400, 400))
+        self.assertEqual(self.photo_image().size, (600, 600))
 
     def test_invalid_crop_is_rejected(self):
         r = self.post_photo(image_bytes(), crop_x="a", crop_y="0", crop_size="10")
@@ -146,9 +146,9 @@ class PhotoUploadTests(ProgramEntryTestCase):
 
     def test_webp_gif_and_transparent_png_are_accepted(self):
         self.post_photo(image_bytes(fmt="WEBP"))
-        self.assertEqual(self.photo_image().size, (400, 400))
+        self.assertEqual(self.photo_image().size, (600, 600))
         self.post_photo(image_bytes(fmt="GIF"))
-        self.assertEqual(self.photo_image().size, (400, 400))
+        self.assertEqual(self.photo_image().size, (600, 600))
         out = io.BytesIO()
         Image.new("RGBA", (50, 50), (0, 0, 0, 0)).save(out, "PNG")
         self.post_photo(out.getvalue())
@@ -159,12 +159,12 @@ class PhotoUploadTests(ProgramEntryTestCase):
         self.assertGreater(len(data), 15 * 1024 * 1024)
         self.assertLess(len(data), 20 * 1024 * 1024)
         self.post_photo(data)
-        self.assertEqual(self.photo_image().size, (400, 400))
+        self.assertEqual(self.photo_image().size, (600, 600))
         self.assertLess(len(self.entry().photo), 200 * 1024)
 
     def test_oversize_upload_is_rejected_with_a_clear_message(self):
-        r = self.post_photo(b"\0" * (20 * 1024 * 1024 + 1))
-        self.assertContains(r, "larger than 20 MB")
+        r = self.post_photo(b"\0" * (48 * 1024 * 1024 + 1))
+        self.assertContains(r, "larger than 48 MB")
         self.assertFalse(self.entry().has_photo)
 
     def test_non_image_is_rejected(self):
@@ -246,7 +246,7 @@ class PhotoServingTests(ProgramEntryTestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r["Content-Type"], "image/jpeg")
         self.assertIn("private", r["Cache-Control"])
-        self.assertEqual(Image.open(io.BytesIO(r.content)).size, (400, 400))
+        self.assertEqual(Image.open(io.BytesIO(r.content)).size, (600, 600))
 
     def test_no_photo_is_404(self):
         self.assertEqual(self.client.get(self.photo_get_url(self.ben_membership)).status_code, 404)
@@ -309,7 +309,7 @@ class LargeJpegDraftTests(TestCase):
         with mock.patch.object(Image.Image, "load", spy):
             data = process_photo(upload, {"crop_x": "3000", "crop_y": "1000", "crop_size": "2000"})
         result = Image.open(io.BytesIO(data))
-        self.assertEqual(result.size, (400, 400))
+        self.assertEqual(result.size, (600, 600))
         self.assertLess(max(w * h for w, h in opened), 6000 * 4000)
         r, g, b = result.convert("RGB").getpixel((200, 200))
         self.assertGreater(r, 200)

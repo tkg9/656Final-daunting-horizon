@@ -155,8 +155,8 @@ OPENROUTER_MODEL = os.environ.get('OPENROUTER_MODEL', 'openai/gpt-4o-mini')
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
 GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET', '')
 
-# Largest program photo accepted; larger uploads stream to a temp file, then are cropped to 400x400.
-PROGRAM_PHOTO_MAX_BYTES = 20 * 1024 * 1024
+# Largest program photo accepted; larger uploads stream to a temp file, then are cropped to 600x600.
+PROGRAM_PHOTO_MAX_BYTES = 48 * 1024 * 1024
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

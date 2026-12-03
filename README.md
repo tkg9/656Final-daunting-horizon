@@ -84,9 +84,9 @@ own entry; any member of the production can load any member's program photo
 
 - **Bio**: up to 500 characters, autosaved about 800 ms after typing stops and on
   blur. Without JavaScript, the Save bio button submits the same endpoint.
-- **Photo**: JPEG, PNG, WebP or GIF up to 20 MB (`PROGRAM_PHOTO_MAX_BYTES`).
+- **Photo**: JPEG, PNG, WebP or GIF up to 48 MB (`PROGRAM_PHOTO_MAX_BYTES`).
   Members drag and zoom a square crop (arrow keys and +/- also work). The server
-  applies EXIF orientation, crops, resizes to 400x400, and stores a metadata-free
+  applies EXIF orientation, crops, resizes to 600x600, and stores a metadata-free
   JPEG in the database, since Render's free filesystem is ephemeral. The original
   upload is never kept.
 

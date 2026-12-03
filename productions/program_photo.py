@@ -1,4 +1,4 @@
-"""Turn an uploaded program photo into a 400x400 JPEG.
+"""Turn an uploaded program photo into a 600x600 JPEG.
 
 Input: an uploaded file plus optional crop_x, crop_y, crop_size (source pixels, as displayed).
 Output: JPEG bytes with no metadata; raises PhotoError with a user-facing message.
@@ -9,7 +9,7 @@ import io
 from django.conf import settings
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-OUTPUT_SIZE = 400
+OUTPUT_SIZE = 600
 JPEG_QUALITY = 85
 # JPEGs decode at reduced scale, so they may be larger than formats decoded in full.
 MAX_PIXELS = 100_000_000
