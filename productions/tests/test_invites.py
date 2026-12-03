@@ -16,7 +16,7 @@ class CompanyInviteTests(TestCase):
         self.data = {"email": "actor@example.com", "role": "actor"}
         self.client.force_login(self.director)
 
-    def test_director_can_invite_all_four_roles_and_invitee_gains_access(self):
+    def test_director_can_invite_every_role_and_invitee_gains_access(self):
         for role, _ in Membership.ROLES:
             with self.subTest(role=role):
                 self.client.force_login(self.invitee)
@@ -45,7 +45,7 @@ class CompanyInviteTests(TestCase):
             self.client.force_login(member)
             self.assertEqual(self.client.get(self.url).status_code, 404)
             self.assertEqual(self.client.post(self.url, self.data).status_code, 404)
-            self.assertNotContains(self.client.get(self.detail), "Invite company member")
+            self.assertNotContains(self.client.get(self.detail), "Manage company")
         self.assertFalse(Membership.objects.filter(user=self.invitee).exists())
 
     def test_nonmember_including_another_productions_director_is_blocked(self):
@@ -97,7 +97,14 @@ class CompanyInviteTests(TestCase):
         self.assertContains(response, "already in the company")
         self.assertEqual(Membership.objects.get(user=self.director).role, "director")
 
-    def test_get_does_not_add_member_and_director_sees_link(self):
-        self.assertEqual(self.client.get(self.url).status_code, 200)
-        self.assertContains(self.client.get(self.detail), "Invite company member")
+    def test_get_redirects_to_company_page_without_adding_a_member(self):
+        self.assertRedirects(self.client.get(self.url), reverse("company", args=[self.production.pk]))
+        self.assertContains(self.client.get(self.detail), "Manage company")
         self.assertEqual(Membership.objects.count(), 1)
+
+    def test_executive_producer_can_invite(self):
+        producer = get_user_model().objects.create_user("producer", email="producer@example.com")
+        Membership.objects.create(production=self.production, user=producer, role="executive_producer")
+        self.client.force_login(producer)
+        self.client.post(self.url, self.data)
+        self.assertEqual(Membership.objects.get(user=self.invitee).role, "actor")

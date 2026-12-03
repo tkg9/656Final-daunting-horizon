@@ -1,0 +1,37 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Edit info · {{ production.title }}{% endblock %}
+{% block workspace %}
+<h1>Edit info · {{ production.title }}</h1>
+<p class="back"><a href="{% url 'production-info' production.pk %}">{% icon "back" %}Back to info</a></p>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+
+<h2>Details</h2>
+{% include "productions/_form_errors.html" %}
+<form method="post" class="info-form">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Save info</button>
+</form>
+
+<h2 id="poster">Poster</h2>
+{% if production.has_poster %}
+<img class="info-poster" src="{% url 'production-poster' production.pk %}?v={{ production.poster_updated_at|date:'U' }}" alt="Current poster for {{ production.title }}">
+{% else %}
+<p class="empty">No poster yet.</p>
+{% endif %}
+<form method="post" action="{% url 'production-poster-upload' production.pk %}" enctype="multipart/form-data" class="info-form">
+  {% csrf_token %}
+  <p>
+    <label for="poster-file">{% if production.has_poster %}Replace poster{% else %}Poster{% endif %}</label>
+    <input type="file" id="poster-file" name="poster" accept="image/jpeg,image/png,image/webp,image/gif" required>
+    <small>JPEG, PNG, WebP or GIF, up to 48 MB. Saved as a JPEG that fits within 1200 by 1800 pixels.</small>
+  </p>
+  <button type="submit">{% if production.has_poster %}Replace poster{% else %}Upload poster{% endif %}</button>
+</form>
+{% if production.has_poster %}
+<form method="post" action="{% url 'production-poster-remove' production.pk %}" class="info-form">
+  {% csrf_token %}
+  <button type="submit" class="danger">Remove poster</button>
+</form>
+{% endif %}
+{% endblock %}

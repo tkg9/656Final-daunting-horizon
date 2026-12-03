@@ -63,3 +63,17 @@ class SeedDemoTests(TestCase):
         production = Production.objects.get(title="Demo production")
         self.assertEqual(production.scenes.count(), 2)
         self.assertEqual(set(production.memberships.values_list("role", flat=True)), {"director", "actor"})
+
+    def test_seed_gives_the_demo_production_info_and_keeps_later_edits(self):
+        call_command("seed")
+        production = Production.objects.get(title="Demo production")
+        self.assertTrue(production.tagline and production.synopsis and production.venue)
+        self.assertLessEqual(production.opening_date, production.closing_date)
+        self.assertEqual(production.info_updated_by.username, "admin@example.com")
+        self.assertEqual(production.memberships.get(user__username="admin@example.com").role, "director")
+        production.tagline = "Edited by the company"
+        production.save()
+        call_command("seed")
+        production.refresh_from_db()
+        self.assertEqual(production.tagline, "Edited by the company")
+        self.assertEqual(production.memberships.count(), 2)

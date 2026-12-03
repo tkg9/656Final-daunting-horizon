@@ -1,0 +1,34 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Info · {{ production.title }}{% endblock %}
+{% block workspace %}
+<h1>Info · {{ production.title }}</h1>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% if is_admin %}{% url 'production-info-edit' production.pk as edit_url %}<p class="actions">{% action edit_url "Edit info" "edit" %}</p>{% endif %}
+{% if production.has_info %}
+<div class="info">
+  {% if production.has_poster %}
+  <img class="info-poster" src="{% url 'production-poster' production.pk %}?v={{ production.poster_updated_at|date:'U' }}" alt="Poster for {{ production.title }}">
+  {% endif %}
+  <div class="info-text">
+    {% if production.tagline %}<p class="lead">{{ production.tagline }}</p>{% endif %}
+    <dl class="info-facts">
+      {% if production.venue %}<dt>Venue</dt><dd>{{ production.venue }}</dd>{% endif %}
+      {% if production.opening_date or production.closing_date %}
+      <dt>Dates</dt>
+      <dd>{% if production.opening_date and production.closing_date %}{% if production.opening_date == production.closing_date %}{{ production.opening_date|date:"M j, Y" }}{% else %}{{ production.opening_date|date:"M j, Y" }} to {{ production.closing_date|date:"M j, Y" }}{% endif %}{% elif production.opening_date %}Opens {{ production.opening_date|date:"M j, Y" }}{% else %}Closes {{ production.closing_date|date:"M j, Y" }}{% endif %}</dd>
+      {% endif %}
+      {% if production.ticket_url %}<dt>Tickets</dt><dd><a href="{{ production.ticket_url }}" rel="noopener noreferrer">{{ production.ticket_url }}</a></dd>{% endif %}
+    </dl>
+    {% if production.synopsis %}
+    <h2>Synopsis</h2>
+    {{ production.synopsis|linebreaks }}
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<p class="empty">No production info yet.{% if not is_admin %} A director or executive producer adds it.{% endif %}</p>
+{% endif %}
+{% if production.info_updated_at %}
+<p><small>Last updated{% if updated_by %} by {{ updated_by.username }}{% endif %} on {{ production.info_updated_at|date:"M j, Y" }}</small></p>
+{% endif %}
+{% endblock %}

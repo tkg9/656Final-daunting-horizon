@@ -160,6 +160,8 @@ GOOGLE_APP_ID = os.environ.get('GOOGLE_APP_ID', '')
 
 # Largest program photo accepted; larger uploads stream to a temp file, then are cropped to 600x600.
 PROGRAM_PHOTO_MAX_BYTES = 48 * 1024 * 1024
+# Largest production poster accepted; it is scaled down to fit within 1200x1800.
+POSTER_MAX_BYTES = PROGRAM_PHOTO_MAX_BYTES
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

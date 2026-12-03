@@ -3,6 +3,7 @@
 {% block title %}My productions{% endblock %}
 {% block content %}
   <h1>My productions</h1>
+  {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
   <p class="actions"><a href="{% url 'production-create' %}">{% icon "add" %}New production</a></p>
   {% if memberships %}
     <p id="production-search-field" hidden>

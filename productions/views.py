@@ -11,18 +11,26 @@ from django.views.decorators.http import require_POST
 
 from . import script
 from .breakdown import draft_breakdown
-from .forms import AttendanceForm, CompanyInviteForm, CueForm, ProductionForm, RehearsalForm, ScriptFileForm, ScriptForm
+from .forms import AttendanceForm, CompanyInviteForm, CueForm, ProductionForm, ProductionInfoForm, RehearsalForm, ScriptFileForm, ScriptForm
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
-from .models import EDITOR_ROLES, Attendance, Cue, Membership, ProgramEntry, Production, Scene
+from .models import ADMIN_ROLES, EDITOR_ROLES, Attendance, Cue, Membership, ProgramEntry, Production, Scene
+from .poster import process_poster
 from .program_photo import PhotoError, process_photo
 
 EDITORS = EDITOR_ROLES
 
 
 def _membership(request, pk):
-    production = get_object_or_404(Production, pk=pk)
+    production = get_object_or_404(Production.objects.defer("poster"), pk=pk)
     membership = production.memberships.filter(user=request.user).first()
     if membership is None:
+        raise Http404
+    return production, membership
+
+
+def _admin(request, pk):
+    production, membership = _membership(request, pk)
+    if not membership.is_admin:
         raise Http404
     return production, membership
 
@@ -30,7 +38,7 @@ def _membership(request, pk):
 @login_required
 def production_list(request):
     memberships = (
-        request.user.memberships.select_related("production")
+        request.user.memberships.select_related("production").defer("production__poster")
         .annotate(
             scene_count=Count("production__scenes", distinct=True),
             member_count=Count("production__memberships", distinct=True),
@@ -90,7 +98,7 @@ def script_upload(request, pk):
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             # Serialize script replacement and cue writes for this production.
-            Production.objects.select_for_update().get(pk=pk)
+            Production.objects.select_for_update().only("pk").get(pk=pk)
             if Cue.objects.filter(line__scene__production=production).exists():
                 form.add_error(None, "This script has cues. Remove its cues before replacing the script.")
                 return _render_script(request, production, membership, form)
@@ -215,7 +223,7 @@ def cue_edit(request, pk, cue_pk=None):
     production, membership = _membership(request, pk)
     if membership.role != "stage_manager":
         raise Http404
-    Production.objects.select_for_update().get(pk=pk)
+    Production.objects.select_for_update().only("pk").get(pk=pk)
     cue = get_object_or_404(Cue, pk=cue_pk, line__scene__production=production) if cue_pk else None
     if request.method == "POST" and request.POST.get("action") == "delete" and cue:
         cue.delete()
@@ -228,21 +236,152 @@ def cue_edit(request, pk, cue_pk=None):
 
 
 @login_required
-def company_invite(request, pk):
+def company(request, pk):
     production, membership = _membership(request, pk)
-    if membership.role != "director":
-        raise Http404
-    form = CompanyInviteForm(request.POST if request.method == "POST" else None)
-    if request.method == "POST" and form.is_valid():
+    return _render_company(request, production, membership)
+
+
+def _render_company(request, production, membership, invite_form=None):
+    return render(request, "productions/company.html", {
+        "production": production,
+        "membership": membership,
+        "is_admin": membership.is_admin,
+        "members": production.memberships.select_related("user").order_by("role", "user__username"),
+        "roles": Membership.ROLES,
+        "invite_form": invite_form or CompanyInviteForm(),
+    })
+
+
+@login_required
+def company_invite(request, pk):
+    production, membership = _admin(request, pk)
+    if request.method != "POST":
+        return redirect("company", pk=pk)
+    form = CompanyInviteForm(request.POST)
+    if form.is_valid():
         _, created = Membership.objects.get_or_create(
             production=production, user=form.invited_user,
             defaults={"role": form.cleaned_data["role"]},
         )
         if created:
             messages.success(request, "Company member added. They can now open this production from My productions.")
-            return redirect("production-detail", pk=pk)
+            return redirect("company", pk=pk)
         form.add_error("email", "This account is already in the company. Its role has not been changed.")
-    return render(request, "productions/invite.html", {"production": production, "membership": membership, "form": form})
+    return _render_company(request, production, membership, form)
+
+
+def _locked_admin(request, pk):
+    """Admin check under a production lock, so concurrent changes can't leave a production without an admin."""
+    get_object_or_404(Production.objects.select_for_update().only("pk"), pk=pk)
+    return _admin(request, pk)
+
+
+def _last_admin(production, target):
+    return target.is_admin and production.memberships.filter(role__in=ADMIN_ROLES).count() < 2
+
+
+LAST_ADMIN_MESSAGE = "A production needs at least one director or executive producer. Make someone else one first."
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def company_role(request, pk, membership_pk):
+    production, membership = _locked_admin(request, pk)
+    target = get_object_or_404(production.memberships.select_related("user"), pk=membership_pk)
+    role = request.POST.get("role")
+    if role not in dict(Membership.ROLES):
+        messages.error(request, "Choose a role from the list.")
+    elif role == target.role:
+        messages.info(request, f"{target.user.username} is already {target.get_role_display().lower()}.")
+    elif role not in ADMIN_ROLES and _last_admin(production, target):
+        messages.error(request, LAST_ADMIN_MESSAGE)
+    else:
+        target.role = role
+        target.save(update_fields=["role"])
+        messages.success(request, f"{target.user.username} is now {target.get_role_display().lower()}.")
+    return redirect("company", pk=pk)
+
+
+@login_required
+@transaction.atomic
+def company_remove(request, pk, membership_pk):
+    production, membership = _locked_admin(request, pk)
+    target = get_object_or_404(production.memberships.select_related("user"), pk=membership_pk)
+    if request.method != "POST":
+        return render(request, "productions/company_remove.html", {
+            "production": production, "membership": membership, "target": target,
+            "is_last_admin": _last_admin(production, target),
+        })
+    if _last_admin(production, target):
+        messages.error(request, LAST_ADMIN_MESSAGE)
+        return redirect("company", pk=pk)
+    target.delete()
+    messages.success(request, f"{target.user.username} was removed from the company.")
+    if target.user_id == request.user.pk:
+        return redirect("production-list")
+    return redirect("company", pk=pk)
+
+
+@login_required
+def production_info(request, pk):
+    production, membership = _membership(request, pk)
+    return render(request, "productions/info.html", {
+        "production": production,
+        "membership": membership,
+        "is_admin": membership.is_admin,
+        "updated_by": production.info_updated_by,
+    })
+
+
+@login_required
+def production_info_edit(request, pk):
+    production, membership = _admin(request, pk)
+    form = ProductionInfoForm(request.POST if request.method == "POST" else None, instance=production)
+    if request.method == "POST" and form.is_valid():
+        info = form.save(commit=False)
+        info.info_updated_at = timezone.now()
+        info.info_updated_by = request.user
+        info.save(update_fields=[*form.fields, "info_updated_at", "info_updated_by"])
+        messages.success(request, "Info saved.")
+        return redirect("production-info", pk=pk)
+    return render(request, "productions/info_edit.html", {"production": production, "membership": membership, "form": form})
+
+
+@login_required
+@require_POST
+def production_poster_upload(request, pk):
+    production, _ = _admin(request, pk)
+    upload = request.FILES.get("poster")
+    if upload is None:
+        messages.error(request, "Choose a poster to upload.")
+    else:
+        try:
+            production.set_poster(process_poster(upload), request.user)
+        except PhotoError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, "Poster saved.")
+    return redirect("production-info-edit", pk=pk)
+
+
+@login_required
+@require_POST
+def production_poster_remove(request, pk):
+    production, _ = _admin(request, pk)
+    production.set_poster(None, request.user)
+    messages.success(request, "Poster removed.")
+    return redirect("production-info-edit", pk=pk)
+
+
+@login_required
+def production_poster(request, pk):
+    production, _ = _membership(request, pk)
+    if not production.has_poster:
+        raise Http404
+    response = HttpResponse(bytes(production.poster), content_type="image/jpeg")
+    response["Cache-Control"] = "private, max-age=86400"
+    return response
 
 
 def _program_entry_redirect(production):

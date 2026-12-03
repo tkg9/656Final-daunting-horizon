@@ -1,0 +1,16 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Remove {{ target.user.username }} · {{ production.title }}{% endblock %}
+{% block workspace %}
+<h1>Remove {{ target.user.username }}</h1>
+<p class="back"><a href="{% url 'company' production.pk %}">{% icon "back" %}Back to company</a></p>
+{% if is_last_admin %}
+<p class="empty">{{ target.user.username }} is the only director or executive producer. Make someone else one first, then remove them.</p>
+{% else %}
+<p>{{ target.user.username }} ({{ target.get_role_display }}) will lose access to {{ production.title }}.{% if target.user_id == request.user.pk %} You will no longer be able to open it.{% endif %}</p>
+<p>Their program entry (photo and bio) is deleted. Rehearsal attendance already recorded for them is kept.</p>
+<form method="post">
+  {% csrf_token %}
+  <button type="submit" class="danger">Remove from company</button>
+</form>
+{% endif %}
+{% endblock %}

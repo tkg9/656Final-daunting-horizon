@@ -17,6 +17,6 @@
 <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Create rehearsal</button></form>
 {% else %}
 <p class="empty">No actors in the company yet, so there is nobody to call.</p>
-<p class="note">{% if membership.role == "director" %}<a href="{% url 'company-invite' production.pk %}">Invite an actor</a> to the company first.{% else %}Ask the director to add actors to the company.{% endif %}</p>
+<p class="note">{% if membership.is_admin %}<a href="{% url 'company' production.pk %}">Invite an actor</a> to the company first.{% else %}Ask the director to add actors to the company.{% endif %}</p>
 {% endif %}
 {% endblock %}

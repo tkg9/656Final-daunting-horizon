@@ -4,10 +4,12 @@
 <div class="workspace">
   <nav class="workspace-nav" aria-label="Production sections">
     <ul>
-      <li><a href="{% url 'production-detail' production.pk %}"{% if url_name == 'production-detail' %} aria-current="page"{% elif url_name == 'company-invite' %} aria-current="true"{% endif %}>{% icon "production" %}Overview</a></li>
+      <li><a href="{% url 'production-detail' production.pk %}"{% if url_name == 'production-detail' %} aria-current="page"{% endif %}>{% icon "production" %}Overview</a></li>
+      <li><a href="{% url 'production-info' production.pk %}"{% if url_name == 'production-info' %} aria-current="page"{% elif url_name == 'production-info-edit' %} aria-current="true"{% endif %}>{% icon "info" %}Info</a></li>
       <li><a href="{% url 'script-upload' production.pk %}"{% if url_name == 'script-upload' %} aria-current="page"{% elif url_name == 'breakdown' %} aria-current="true"{% endif %}>{% icon "script" %}Script</a></li>
       {% if membership.can_edit %}<li><a href="{% url 'rehearsal-list' production.pk %}"{% if url_name == 'rehearsal-list' %} aria-current="page"{% elif url_name == 'rehearsal-attendance' %} aria-current="true"{% endif %}>{% icon "rehearsal" %}Rehearsals</a></li>{% endif %}
       <li><a href="{% url 'cue-sheet' production.pk %}"{% if url_name == 'cue-sheet' %} aria-current="page"{% elif url_name == 'cue-create' or url_name == 'cue-edit' %} aria-current="true"{% endif %}>{% icon "cue-sheet" %}Cue sheet</a></li>
+      <li><a href="{% url 'company' production.pk %}"{% if url_name == 'company' or url_name == 'company-invite' %} aria-current="page"{% elif url_name == 'company-remove' %} aria-current="true"{% endif %}>{% icon "company" %}Company</a></li>
     </ul>
   </nav>
   <div class="workspace-main">

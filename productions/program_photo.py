@@ -40,7 +40,7 @@ def _crop_box(width, height, crop, scale=1.0):
     return (max(0, min(x, width - size)), max(0, min(y, height - size)), size)
 
 
-def _flatten(image):
+def flatten(image):
     if image.mode in ("RGBA", "LA") or "transparency" in image.info:
         image = image.convert("RGBA")
         background = Image.new("RGB", image.size, (255, 255, 255))
@@ -49,17 +49,17 @@ def _flatten(image):
     return image.convert("RGB")
 
 
-def process_photo(upload, crop):
-    if upload.size > settings.PROGRAM_PHOTO_MAX_BYTES:
-        limit_mb = settings.PROGRAM_PHOTO_MAX_BYTES // (1024 * 1024)
-        raise PhotoError(f"That photo is larger than {limit_mb} MB. Choose a smaller file.")
+def open_upload(upload, max_bytes, noun="photo"):
+    """Validate and decode an uploaded image. Returns (EXIF-oriented image, source width as displayed)."""
+    if upload.size > max_bytes:
+        raise PhotoError(f"That {noun} is larger than {max_bytes // (1024 * 1024)} MB. Choose a smaller file.")
     try:
         image = Image.open(upload)
         if image.format not in ACCEPTED_FORMATS:
-            raise PhotoError("Upload a JPEG, PNG, WebP or GIF photo.")
+            raise PhotoError(f"Upload a JPEG, PNG, WebP or GIF {noun}.")
         limit = MAX_PIXELS if image.format == "JPEG" else MAX_FULL_DECODE_PIXELS
         if image.width * image.height > limit:
-            raise PhotoError("That photo has too many pixels. Choose a smaller one.")
+            raise PhotoError(f"That {noun} has too many pixels. Choose a smaller one.")
         displayed_width = image.height if image.getexif().get(0x0112) in ROTATED_ORIENTATIONS else image.width
         if image.format == "JPEG" and min(image.size) > DRAFT_MIN_SIDE:
             factor = min(image.size) // DRAFT_MIN_SIDE
@@ -67,12 +67,17 @@ def process_photo(upload, crop):
         image.load()
         image = ImageOps.exif_transpose(image)
     except Image.DecompressionBombError:
-        raise PhotoError("That photo has too many pixels. Choose a smaller one.")
+        raise PhotoError(f"That {noun} has too many pixels. Choose a smaller one.")
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
-        raise PhotoError("That file could not be read as an image. Upload a JPEG, PNG, WebP or GIF photo.")
+        raise PhotoError(f"That file could not be read as an image. Upload a JPEG, PNG, WebP or GIF {noun}.")
+    return image, displayed_width
+
+
+def process_photo(upload, crop):
+    image, displayed_width = open_upload(upload, settings.PROGRAM_PHOTO_MAX_BYTES)
 
     x, y, size = _crop_box(image.width, image.height, crop, image.width / displayed_width)
-    square = _flatten(image.crop((x, y, x + size, y + size)))
+    square = flatten(image.crop((x, y, x + size, y + size)))
     square = square.resize((OUTPUT_SIZE, OUTPUT_SIZE), Image.Resampling.LANCZOS)
     out = io.BytesIO()
     square.save(out, "JPEG", quality=JPEG_QUALITY)
