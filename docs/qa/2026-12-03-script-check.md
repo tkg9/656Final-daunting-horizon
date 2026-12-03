@@ -30,9 +30,23 @@ Read-only HTTP checks ran against `https://stagecraft.stream` and
 password-reset form, brand CSS, site CSS and cue-sheet JavaScript returned 200.
 The protected-page-to-login check failed with 404 on both hosts.
 
-Automatic approval review rejected creating persistent QA records and changing
-roles on shared staging without specific approval. Hosted writes were not run;
-all data-changing workflow checks ran locally with disposable data instead.
+After the initial read-only run, the user explicitly approved creating one staging
+QA production and temporarily giving the grader actor stage-manager access within
+it. The full staging workflow then passed **28 of 29 checks**. The only failure was
+the protected-page sign-in redirect already covered by PR #38; no new defects were
+found in the tested workflow.
+
+[Open the retained staging QA production](https://daunting-horizon-staging.onrender.com/productions/3/).
+It contains only the sample play, a QA rehearsal/attendance record and a QA sound
+cue. The test account's membership was restored to Actor and verified in the
+company form after the run. Other productions and production-site data were not
+changed. [Saved staging assertions](staging-2026-12-03.json) contain no passwords,
+cookies or response bodies.
+
+Staging used the model-generated breakdown, which recognized the sample's
+accented/apostrophe names. This does not invalidate the locally reproduced fallback
+parser defects: those occur when the script-rules path is used. Google OAuth/Drive
+consent, actual browser printing and visual rendering remain outside this HTTP run.
 
 ## Local workflow
 
