@@ -1,0 +1,70 @@
+"""Turn an uploaded program photo into a 400x400 JPEG.
+
+Input: an uploaded file plus optional crop_x, crop_y, crop_size (source pixels, as displayed).
+Output: JPEG bytes with no metadata; raises PhotoError with a user-facing message.
+Example: process_photo(request.FILES["photo"], {"crop_x": "10", "crop_y": "0", "crop_size": "300"})
+"""
+import io
+
+from django.conf import settings
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+OUTPUT_SIZE = 400
+JPEG_QUALITY = 85
+MAX_PIXELS = 40_000_000
+ACCEPTED_FORMATS = {"JPEG", "PNG", "WEBP", "GIF"}
+
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+
+
+class PhotoError(Exception):
+    pass
+
+
+def _crop_box(width, height, crop):
+    fields = [(crop.get(name) or "").strip() for name in ("crop_x", "crop_y", "crop_size")]
+    if not any(fields):
+        size = min(width, height)
+        return ((width - size) // 2, (height - size) // 2, size)
+    try:
+        x, y, size = (round(float(value)) for value in fields)
+    except (ValueError, OverflowError):
+        raise PhotoError("The crop area was not valid. Choose the photo again.")
+    if size < 1:
+        raise PhotoError("The crop area was not valid. Choose the photo again.")
+    size = min(size, width, height)
+    return (max(0, min(x, width - size)), max(0, min(y, height - size)), size)
+
+
+def _flatten(image):
+    if image.mode in ("RGBA", "LA") or "transparency" in image.info:
+        image = image.convert("RGBA")
+        background = Image.new("RGB", image.size, (255, 255, 255))
+        background.paste(image, mask=image.getchannel("A"))
+        return background
+    return image.convert("RGB")
+
+
+def process_photo(upload, crop):
+    if upload.size > settings.PROGRAM_PHOTO_MAX_BYTES:
+        limit_mb = settings.PROGRAM_PHOTO_MAX_BYTES // (1024 * 1024)
+        raise PhotoError(f"That photo is larger than {limit_mb} MB. Choose a smaller file.")
+    try:
+        image = Image.open(upload)
+        if image.format not in ACCEPTED_FORMATS:
+            raise PhotoError("Upload a JPEG, PNG, WebP or GIF photo.")
+        if image.width * image.height > MAX_PIXELS:
+            raise PhotoError("That photo has too many pixels. Choose a smaller one.")
+        image.load()
+        image = ImageOps.exif_transpose(image)
+    except Image.DecompressionBombError:
+        raise PhotoError("That photo has too many pixels. Choose a smaller one.")
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
+        raise PhotoError("That file could not be read as an image. Upload a JPEG, PNG, WebP or GIF photo.")
+
+    x, y, size = _crop_box(image.width, image.height, crop)
+    square = _flatten(image.crop((x, y, x + size, y + size)))
+    square = square.resize((OUTPUT_SIZE, OUTPUT_SIZE), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    square.save(out, "JPEG", quality=JPEG_QUALITY)
+    return out.getvalue()
