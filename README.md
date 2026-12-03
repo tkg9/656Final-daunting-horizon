@@ -128,3 +128,13 @@ own entry; any member of the production can load any member's program photo
 
 Run `python manage.py migrate` to create the `ProgramEntry` table. Pillow is a new
 dependency (`pip install -r requirements.txt`).
+
+## Sample script
+
+[`samples/somulation-2026.txt`](samples/somulation-2026.txt) is a real script,
+*SOMulation* (the 2026 Yale SOM show), included as an example of what this tool
+is built for: scenes, dialogue, song parodies, and projection, prop and costume
+notes. Use it to try script import and the AI breakdown on something full-length
+(about 121,000 characters, 3,500 lines). It is the text of the original Word
+document with reviewer comments removed. The document contains two drafts one
+after the other, so the scene numbering starts again partway through.
