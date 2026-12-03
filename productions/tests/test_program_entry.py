@@ -186,7 +186,7 @@ class PhotoUploadTests(ProgramEntryTestCase):
         self.assertContains(r, "Choose a photo to upload")
 
     def test_pixel_cap_rejects_huge_dimensions(self):
-        with mock.patch("productions.program_photo.MAX_PIXELS", 1000):
+        with mock.patch("productions.program_photo.MAX_FULL_DECODE_PIXELS", 1000):
             r = self.post_photo(image_bytes((100, 100)))
         self.assertContains(r, "too many pixels")
         self.assertFalse(self.entry().has_photo)
