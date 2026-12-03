@@ -1,8 +1,9 @@
-{% extends "base.html" %}
+{% extends "productions/_workspace.html" %}
 {% block title %}{% if cue %}Edit{% else %}Add{% endif %} cue · {{ production.title }}{% endblock %}
-{% block content %}
+{% block workspace %}
 <h1>{% if cue %}Edit{% else %}Add{% endif %} cue · {{ production.title }}</h1>
 <p class="back"><a href="{% url 'cue-sheet' production.pk %}">{% icon "back" %}Back to cue sheet</a></p>
+{% include "productions/_form_errors.html" %}
 <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save cue</button></form>
 {% if cue %}
 <h2>Remove cue</h2>

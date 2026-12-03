@@ -1,14 +1,22 @@
-{% extends "base.html" %}
+{% extends "productions/_workspace.html" %}
 {% block title %}Rehearsals · {{ production.title }}{% endblock %}
-{% block content %}
+{% block workspace %}
 <h1>Rehearsals · {{ production.title }}</h1>
-<p class="back"><a href="{% url 'production-detail' production.pk %}">{% icon "back" %}Back to production</a></p>
+{% if membership.role == "director" %}<p class="note">Directors can create rehearsals and view attendance. Only stage managers can record it.</p>{% endif %}
+{% if rehearsals %}
 <ul>
 {% for rehearsal in rehearsals %}
 <li><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{{ rehearsal.title }}</a> — {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</li>
-{% empty %}<li>No rehearsals yet.</li>{% endfor %}
+{% endfor %}
 </ul>
+{% else %}<p class="empty">No rehearsals yet.</p>{% endif %}
 <h2>Add a rehearsal</h2>
+{% if has_actors %}
 <p>Choose a time and the actors whose attendance you want to track.</p>
+{% include "productions/_form_errors.html" %}
 <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Create rehearsal</button></form>
+{% else %}
+<p class="empty">No actors in the company yet, so there is nobody to call.</p>
+<p class="note">{% if membership.role == "director" %}<a href="{% url 'company-invite' production.pk %}">Invite an actor</a> to the company first.{% else %}Ask the director to add actors to the company.{% endif %}</p>
+{% endif %}
 {% endblock %}

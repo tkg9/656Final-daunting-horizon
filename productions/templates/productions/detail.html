@@ -1,11 +1,9 @@
-{% extends "base.html" %}
+{% extends "productions/_workspace.html" %}
 {% load static %}
 {% block title %}{{ production.title }}{% endblock %}
-{% block content %}
+{% block workspace %}
   <h1>{{ production.title }}</h1>
   <p>Your role: <span class="tape">{{ membership.get_role_display }}</span></p>
-
-  {% if can_edit %}<p class="actions"><a href="{% url 'rehearsal-list' production.pk %}">{% icon "rehearsal" %}Rehearsals and attendance</a></p>{% endif %}
 
   {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
 
@@ -46,23 +44,62 @@
       </div>
     </details>
   </div>
-  <h2>Company</h2>
-  {% if membership.role == 'director' %}<p class="actions"><a href="{% url 'company-invite' production.pk %}">{% icon "invite" %}Invite company member</a></p>{% endif %}
-  <ul class="board">
-    {% for m in members %}<li>{{ m.user.username }} <span class="tape spike">{{ m.get_role_display }}</span></li>{% endfor %}
-  </ul>
+  <div class="panels">
+    <section class="panel" aria-labelledby="panel-scenes">
+      <div class="panel-head"><h2 id="panel-scenes">Script scenes</h2><small>{{ scenes|length }} scene{{ scenes|length|pluralize }}</small></div>
+      {% if scenes %}
+        <ol class="panel-list">
+          {% for scene in scenes %}<li><span class="meta">{{ scene.number }}</span> {{ scene.heading }}</li>{% endfor %}
+        </ol>
+      {% else %}
+        <p class="empty">No script yet.{% if not can_edit %} A director or stage manager adds the script.{% endif %}</p>
+      {% endif %}
+      <p class="actions">
+        {% if scenes %}
+          <a href="{% url 'script-upload' production.pk %}">{% icon "script" %}{% if can_edit %}Replace the script{% else %}Read the script{% endif %}</a>
+          <a href="{% url 'breakdown' production.pk %}">{% icon "breakdown" %}Draft a script breakdown</a>
+        {% elif can_edit %}
+          <a href="{% url 'script-upload' production.pk %}">{% icon "script" %}Paste in the script</a>
+        {% endif %}
+      </p>
+    </section>
 
-  <p class="actions"><a href="{% url 'cue-sheet' production.pk %}">{% icon "cue-sheet" %}Cue sheet</a></p>
-  <h2>Script</h2>
-  {% if can_edit %}<p class="actions"><a href="{% url 'script-upload' production.pk %}">{% icon "script" %}{% if scenes %}Replace{% else %}Paste in{% endif %} the script</a></p>{% endif %}
-  {% if scenes %}
-    <p class="actions"><a href="{% url 'breakdown' production.pk %}">{% icon "breakdown" %}Draft a script breakdown</a></p>
-    {% for scene in scenes %}
-      <h3>{{ scene.number }}. {{ scene.heading }}</h3>
-      <pre>{{ scene.text }}</pre>
-    {% endfor %}
-  {% else %}
-    <p>No script yet.</p>
-  {% endif %}
+    <section class="panel" aria-labelledby="panel-company">
+      <div class="panel-head"><h2 id="panel-company">Company</h2><small>{{ members|length }} member{{ members|length|pluralize }}</small></div>
+      <ul class="panel-list">
+        {% for m in members %}<li>{{ m.user.username }} <span class="tape spike">{{ m.get_role_display }}</span></li>{% endfor %}
+      </ul>
+      {% if membership.role == 'director' %}
+        <p class="actions"><a href="{% url 'company-invite' production.pk %}">{% icon "invite" %}Invite company member</a></p>
+      {% else %}
+        <p class="note">Only directors can add company members.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="panel-next">
+      <div class="panel-head"><h2 id="panel-next">Up next</h2></div>
+      {% if can_edit %}
+        {% if upcoming %}
+          <ul class="panel-list">
+            {% for rehearsal in upcoming %}
+              <li><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{{ rehearsal.title }}</a> <span class="meta">{{ rehearsal.starts_at|date:"M j, H:i" }} UTC · {{ rehearsal.called_count }} called</span></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty">No upcoming rehearsals.</p>
+        {% endif %}
+        <p class="actions"><a href="{% url 'rehearsal-list' production.pk %}">{% icon "rehearsal" %}Rehearsals and attendance</a></p>
+      {% else %}
+        <p class="note">Rehearsal calls and attendance are visible to directors and stage managers only.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel" aria-labelledby="panel-cues">
+      <div class="panel-head"><h2 id="panel-cues">Cue sheet</h2><small>{{ cue_count }} cue{{ cue_count|pluralize }}</small></div>
+      {% if not cue_count %}<p class="empty">No cues yet.</p>{% endif %}
+      {% if membership.role != 'stage_manager' %}<p class="note">Only stage managers can edit cues.</p>{% endif %}
+      <p class="actions"><a href="{% url 'cue-sheet' production.pk %}">{% icon "cue-sheet" %}Open the cue sheet</a></p>
+    </section>
+  </div>
   <script src="{% static 'productions/program_entry.js' %}" defer></script>
 {% endblock %}

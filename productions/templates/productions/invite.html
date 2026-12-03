@@ -1,12 +1,12 @@
-{% extends "base.html" %}
+{% extends "productions/_workspace.html" %}
 {% block title %}Invite company member · {{ production.title }}{% endblock %}
-{% block content %}
+{% block workspace %}
 <h1>Invite company member · {{ production.title }}</h1>
 <p>Enter an existing account’s email and choose their role. They will gain access immediately through My productions. No email is sent.</p>
+{% include "productions/_form_errors.html" %}
 <form method="post">
   {% csrf_token %}
   {{ form.as_p }}
   <button type="submit">Add to company</button>
 </form>
-<p class="back"><a href="{% url 'production-detail' production.pk %}">{% icon "back" %}Back to production</a></p>
 {% endblock %}
