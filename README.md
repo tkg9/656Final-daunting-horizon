@@ -30,6 +30,9 @@ python manage.py test
 
 Tests also run on every pull request (GitHub Actions).
 
+For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
+workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
+
 ## Workflow
 
 Branch, pull request, one teammate's review, merge. No direct pushes to `main`.

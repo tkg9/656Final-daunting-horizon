@@ -1,0 +1,155 @@
+{
+  "checked_at_utc": "2026-12-03T21:20:35.402145+00:00",
+  "base_url": "https://daunting-horizon-staging.onrender.com",
+  "qa_production_url": "https://daunting-horizon-staging.onrender.com/productions/3/",
+  "results": [
+    {
+      "check": "public /",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "public /login/",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "public /static/brand/tokens.css",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "public /static/stagecraft/site.css",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "public /static/productions/cue_sheet.js",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "protected page reaches working sign-in",
+      "passed": false,
+      "http_status": 404
+    },
+    {
+      "check": "password-reset form renders",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "test account sign-in",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "create isolated QA production",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "text file import preserves sample for review",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "save sample script",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "saved scene SCENE 1. The loading dock.",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "saved scene SCENE 2. On stage.",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "breakdown includes MAYA",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "breakdown includes accented character JOS\u00c9",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "breakdown includes typographic apostrophe O\u2019NEILL",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "add grader actor to QA company",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "create rehearsal and attendance roster",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "test account sign-in",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "actor can view overview",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "actor can view script/",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "actor can view company/",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "actor can view cues/",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "actor cannot replace script with direct POST",
+      "passed": true,
+      "http_status": 404
+    },
+    {
+      "check": "actor cannot view attendance administration",
+      "passed": true,
+      "http_status": 404
+    },
+    {
+      "check": "stage manager records attendance visible to director",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "stage manager creates line-linked cue",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "cue references prevent script replacement",
+      "passed": true,
+      "http_status": 200
+    },
+    {
+      "check": "actor cannot open cue editing",
+      "passed": true,
+      "http_status": 404
+    }
+  ],
+  "error": null,
+  "test_actor_role_restored": true,
+  "hosted_breakdown_source": "model"
+}
