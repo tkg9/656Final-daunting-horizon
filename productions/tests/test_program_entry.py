@@ -288,3 +288,29 @@ class DetailPageTests(ProgramEntryTestCase):
     def test_page_shows_only_the_current_members_entry(self):
         ProgramEntry.objects.create(membership=self.ben_membership, bio="Ben private bio")
         self.assertNotContains(self.client.get(self.detail_url), "Ben private bio")
+
+
+class LargeJpegDraftTests(TestCase):
+    def test_large_jpeg_is_decoded_small_and_crop_still_lands(self):
+        from PIL import Image
+        from productions.program_photo import process_photo
+        source = Image.new("RGB", (6000, 4000), (255, 255, 255))
+        source.paste((255, 0, 0), (3000, 1000, 5000, 3000))
+        buffer = io.BytesIO()
+        source.save(buffer, "JPEG", quality=90)
+        upload = SimpleUploadedFile("big.jpg", buffer.getvalue(), content_type="image/jpeg")
+        opened = []
+        real_load = Image.Image.load
+
+        def spy(image):
+            opened.append(image.size)
+            return real_load(image)
+
+        with mock.patch.object(Image.Image, "load", spy):
+            data = process_photo(upload, {"crop_x": "3000", "crop_y": "1000", "crop_size": "2000"})
+        result = Image.open(io.BytesIO(data))
+        self.assertEqual(result.size, (400, 400))
+        self.assertLess(max(w * h for w, h in opened), 6000 * 4000)
+        r, g, b = result.convert("RGB").getpixel((200, 200))
+        self.assertGreater(r, 200)
+        self.assertLess(g, 60)

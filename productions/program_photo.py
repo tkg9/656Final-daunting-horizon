@@ -11,7 +11,11 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 OUTPUT_SIZE = 400
 JPEG_QUALITY = 85
-MAX_PIXELS = 40_000_000
+# JPEGs decode at reduced scale, so they may be larger than formats decoded in full.
+MAX_PIXELS = 100_000_000
+MAX_FULL_DECODE_PIXELS = 25_000_000
+DRAFT_MIN_SIDE = 1600
+ROTATED_ORIENTATIONS = {5, 6, 7, 8}
 ACCEPTED_FORMATS = {"JPEG", "PNG", "WEBP", "GIF"}
 
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
@@ -21,13 +25,13 @@ class PhotoError(Exception):
     pass
 
 
-def _crop_box(width, height, crop):
+def _crop_box(width, height, crop, scale=1.0):
     fields = [(crop.get(name) or "").strip() for name in ("crop_x", "crop_y", "crop_size")]
     if not any(fields):
         size = min(width, height)
         return ((width - size) // 2, (height - size) // 2, size)
     try:
-        x, y, size = (round(float(value)) for value in fields)
+        x, y, size = (round(float(value) * scale) for value in fields)
     except (ValueError, OverflowError):
         raise PhotoError("The crop area was not valid. Choose the photo again.")
     if size < 1:
@@ -53,8 +57,13 @@ def process_photo(upload, crop):
         image = Image.open(upload)
         if image.format not in ACCEPTED_FORMATS:
             raise PhotoError("Upload a JPEG, PNG, WebP or GIF photo.")
-        if image.width * image.height > MAX_PIXELS:
+        limit = MAX_PIXELS if image.format == "JPEG" else MAX_FULL_DECODE_PIXELS
+        if image.width * image.height > limit:
             raise PhotoError("That photo has too many pixels. Choose a smaller one.")
+        displayed_width = image.height if image.getexif().get(0x0112) in ROTATED_ORIENTATIONS else image.width
+        if image.format == "JPEG" and min(image.size) > DRAFT_MIN_SIDE:
+            factor = min(image.size) // DRAFT_MIN_SIDE
+            image.draft("RGB", (image.width // factor, image.height // factor))
         image.load()
         image = ImageOps.exif_transpose(image)
     except Image.DecompressionBombError:
@@ -62,7 +71,7 @@ def process_photo(upload, crop):
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
         raise PhotoError("That file could not be read as an image. Upload a JPEG, PNG, WebP or GIF photo.")
 
-    x, y, size = _crop_box(image.width, image.height, crop)
+    x, y, size = _crop_box(image.width, image.height, crop, image.width / displayed_width)
     square = _flatten(image.crop((x, y, x + size, y + size)))
     square = square.resize((OUTPUT_SIZE, OUTPUT_SIZE), Image.Resampling.LANCZOS)
     out = io.BytesIO()
