@@ -5,13 +5,14 @@ character is an all-caps name at the start of a line, followed by a colon or
 standing alone on its line.
 """
 import re
+import unicodedata
 
 HEADING = re.compile(r"^\s*(act|scene)\b.*$", re.I | re.M)
-SPEAKER = re.compile(r"^\s*([A-Z][A-Z .'-]{1,40}?)\s*(?::|$)", re.M)
+SPEAKER = re.compile(r"^\s*([^:]{1,41}?)\s*(?::|$)")
 
 
 def split_scenes(text):
-    text = text.replace("\r\n", "\n").strip()
+    text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     if not text:
         return []
     starts = [m.start() for m in HEADING.finditer(text)]
@@ -28,8 +29,13 @@ def split_scenes(text):
 
 def characters(text):
     found = []
-    for m in SPEAKER.finditer(text):
-        name = m.group(1).strip()
+    for line in text.splitlines():
+        match = SPEAKER.match(unicodedata.normalize("NFC", line))
+        if not match:
+            continue
+        name = match.group(1).strip()
+        if not name.isupper() or not all(c.isalpha() or c in " .'-’‑" for c in name):
+            continue
         if HEADING.match(name) or name in found:
             continue
         found.append(name)

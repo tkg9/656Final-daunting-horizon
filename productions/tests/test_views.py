@@ -77,3 +77,23 @@ class SeedDemoTests(TestCase):
         production.refresh_from_db()
         self.assertEqual(production.tagline, "Edited by the company")
         self.assertEqual(production.memberships.count(), 2)
+
+
+class ScriptCompatibilityPageTests(TestCase):
+    @override_settings(OPENROUTER_API_KEY="")
+    def test_carriage_return_script_saves_both_scenes_lines_and_unicode_characters(self):
+        from productions.models import Scene
+        user = get_user_model().objects.create_user("qa-director")
+        production = Production.objects.create(title="QA show", created_by=user)
+        Membership.objects.create(production=production, user=user, role="director")
+        self.client.force_login(user)
+        text = "SCENE 1. Dock.\rJOSÉ: Ready.\rO’NEILL: Stand by.\rSCENE 2. Stage.\rMAYA: Go."
+        response = self.client.post(f"/productions/{production.pk}/script/", {"script": text})
+        self.assertEqual(response.status_code, 302)
+        scenes = list(Scene.objects.filter(production=production))
+        self.assertEqual(len(scenes), 2)
+        self.assertEqual(scenes[0].lines.count(), 3)
+        self.assertEqual(scenes[1].lines.count(), 2)
+        response = self.client.get(f"/productions/{production.pk}/breakdown/")
+        for name in ["JOSÉ", "O’NEILL", "MAYA"]:
+            self.assertIn(name, response.context["breakdown"]["characters"])
