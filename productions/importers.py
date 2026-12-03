@@ -3,8 +3,10 @@
 Supports .txt/.fountain/.md, .docx and .pdf (and Google Docs, which the browser
 exports to text before upload). Files are read in memory and never stored.
 """
+import codecs
 import io
 import zipfile
+import zlib
 from pathlib import PurePath
 from xml.etree import ElementTree
 
@@ -42,6 +44,18 @@ def extract_text(filename, data):
 
 
 def _decode(data):
+    # Check UTF-32 first: its little-endian BOM starts with the UTF-16 BOM.
+    if data.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        encoding = "utf-32"
+    elif data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        encoding = "utf-16"
+    else:
+        encoding = None
+    if encoding:
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            raise UnreadableScript("That text file has damaged Unicode text. Save it as UTF-8 and try again.") from None
     for encoding in ("utf-8-sig", "cp1252"):
         try:
             return data.decode(encoding)
@@ -57,7 +71,7 @@ def _docx(data):
             if info.file_size > MAX_DOCX_XML_BYTES:
                 raise UnreadableScript("That Word file is too large to read.")
             root = ElementTree.fromstring(archive.read(info))
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, RuntimeError, NotImplementedError, zlib.error):
         raise UnreadableScript("That doesn't look like a Word (.docx) file.") from None
     lines = []
     for paragraph in root.iter(f"{WORD_NS}p"):
@@ -78,8 +92,9 @@ def _pdf(data):
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
             raise UnreadableScript("That PDF is password-protected.")
-        pages = reader.pages[:MAX_PDF_PAGES]
-        return "\n".join(page.extract_text() or "" for page in pages)
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise UnreadableScript("That PDF has more than 400 pages. Split it into smaller files before importing.")
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
     except (PdfReadError, ValueError, KeyError, TypeError) as exc:
         if isinstance(exc, UnreadableScript):
             raise
