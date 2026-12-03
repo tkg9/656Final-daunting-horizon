@@ -13,9 +13,9 @@ usable phone-and-desktop interface, and the technical-challenge items started.
   [#25](https://github.com/tkg9/656Final-daunting-horizon/pull/25)), the Replit
   prototype kept as a reference ([#27](https://github.com/tkg9/656Final-daunting-horizon/pull/27)),
   and the production workspace built from it ([#29](https://github.com/tkg9/656Final-daunting-horizon/pull/29))
-- Sign in with Google ([#22](https://github.com/tkg9/656Final-daunting-horizon/pull/22))
-- Script import from a file or Google Drive ([#26](https://github.com/tkg9/656Final-daunting-horizon/pull/26))
-- Program entry: each member's photo and bio for the printed program ([#28](https://github.com/tkg9/656Final-daunting-horizon/pull/28))
+- Sign in with Google ([#22](https://github.com/tkg9/656Final-daunting-horizon/pull/22), story [#32](https://github.com/tkg9/656Final-daunting-horizon/issues/32))
+- Script import from a file or Google Drive ([#26](https://github.com/tkg9/656Final-daunting-horizon/pull/26), story [#33](https://github.com/tkg9/656Final-daunting-horizon/issues/33))
+- Program entry: each member's photo and bio for the printed program ([#28](https://github.com/tkg9/656Final-daunting-horizon/pull/28), story [#34](https://github.com/tkg9/656Final-daunting-horizon/issues/34))
 - Production moved to https://stagecraft.stream; `main` now blocks merges until tests pass
 - 145 tests, up from 22; technical-challenge items are in [`technical.md`](../technical.md)
 
@@ -29,6 +29,20 @@ on a phone): **Script** imports a file or Drive document and shows every scene;
 **Rehearsals** creates rehearsals and records attendance; **Cue sheet** lists and
 prints cues. As the actor account, editing controls are replaced by a note saying
 who can make the change.
+
+## How we worked
+
+We planned and tracked the sprint on the team's sprint board,
+https://mgt-656-sofdev-kanban.vercel.app (code: [Abercrombie35/mgt-656-sofdev-kanban](https://github.com/Abercrombie35/mgt-656-sofdev-kanban)),
+which links its cards to this repo's issues: US-1, US-6 and US-8 moved to Done
+there, and Google sign-in, script upload and the program profile started as
+cards. Three of those cards had no GitHub issue, so on 2026-12-02 we wrote them up
+as user stories with acceptance criteria ([#32](https://github.com/tkg9/656Final-daunting-horizon/issues/32)–[#34](https://github.com/tkg9/656Final-daunting-horizon/issues/34)),
+noting they were written after the work. Most pull requests this sprint (#22–#31)
+merged without a teammate review to meet deadlines; each now carries a note saying
+why, and its story and board card. US-1, US-6 and US-8 were committed straight to
+`main` with `closes #` in the commit. From Sprint 4, `main` is protected, every
+pull request links its issue with `Closes #`, and a teammate reviews before merge.
 
 ## Working with agents
 
