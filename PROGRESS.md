@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-03, Hrishikesh / Codex, script QA: fixed garbled UTF-16/32 imports, unreadable Word archive crashes, and silent truncation of PDFs over 400 pages; synthetic-format and upload-preservation regression tests.
+
 - 2026-12-02, US-10 (#23): production workspace shell (section nav as sidebar or mobile tab row), overview panels, production cards with search, empty states and permission notes, read-only script page for all members, error summaries; query-count tests.
 
 - 2026-12-02, Hrishikesh / Codex: exported Replit US-10 prototype and handoff as review-only design artifacts on `codex/replit-design-review`; no deployed UI changes.
