@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import models, transaction
 from django.utils import timezone
@@ -161,3 +162,32 @@ class ProgramEntry(models.Model):
         self.photo = jpeg_bytes
         self.photo_updated_at = timezone.now()
         self.save(update_fields=["photo", "photo_updated_at", "updated_at"])
+
+
+class ProductionItem(models.Model):
+    KINDS = [("prop", "Prop"), ("costume", "Costume"), ("set", "Set"), ("task", "Task")]
+    STATUSES = [("needed", "Needed"), ("in_progress", "In progress"), ("ready", "Ready")]
+
+    production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="items")
+    name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=10, choices=KINDS, verbose_name="type")
+    status = models.CharField(max_length=20, choices=STATUSES, default="needed")
+    responsible = models.ForeignKey(
+        Membership, on_delete=models.SET_NULL, null=True, blank=True, related_name="assigned_items",
+        verbose_name="responsible company member",
+    )
+
+    class Meta:
+        ordering = ["name", "pk"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kind__in=["prop", "costume", "set", "task"]), name="valid_item_kind"),
+            models.CheckConstraint(condition=models.Q(status__in=["needed", "in_progress", "ready"]), name="valid_item_status"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.responsible_id and self.responsible.production_id != self.production_id:
+            raise ValidationError({"responsible": "Choose a member of this production."})
+
+    def __str__(self):
+        return self.name
