@@ -28,7 +28,7 @@ small, .meta { font: 12px var(--mono); letter-spacing: 0.08em; color: var(--cue)
 strong { color: var(--ink); }
 ul { padding-left: 20px; color: var(--soft); }
 li { margin: 6px 0; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 3px; font: 500 15px/1.45 var(--display); color: var(--ink); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 3px; font: 500 16px/1.45 var(--display); color: var(--ink); }
 
 /* Buttons: the board's "STANDING BY" button */
 button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 3px; background: var(--tape); color: var(--deck); font: 800 18px/1 var(--display); font-variation-settings: 'wdth' 75; letter-spacing: 0.02em; text-transform: uppercase; cursor: pointer; }
@@ -147,7 +147,7 @@ th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom
 /* Empty states, permission notes and form error summaries */
 .empty { margin: 12px 0; padding: 16px; border: 1px dashed var(--line); border-radius: 3px; color: var(--muted); }
 .note { font: 12px/1.5 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.error-summary[role=alert] { display: block; margin: 0 0 20px; padding: 14px 16px; border: 1px solid var(--standby); background: transparent; color: var(--ink); font: 15px/1.35 var(--display); transform: none; clip-path: none; }
+.error-summary[role=alert] { display: block; margin: 0 0 20px; padding: 14px 16px; border: 1px solid var(--standby); background: transparent; color: var(--ink); font: 16px/1.35 var(--display); transform: none; clip-path: none; }
 .error-summary p { margin: 0 0 6px; color: var(--standby); font: 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
 .error-summary ul { margin: 0; padding-left: 18px; color: var(--ink); }
 .error-summary a { color: var(--ink); }
