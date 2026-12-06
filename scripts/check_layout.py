@@ -105,8 +105,10 @@ MEASURE = r"""
     const nr = nav.getBoundingClientRect();
     const cr = current && current.getBoundingClientRect();
     const workspaceMain = document.querySelector('.workspace-main').getBoundingClientRect();
+    const lines = a => { const range = document.createRange(); range.selectNodeContents(a); return new Set([...range.getClientRects()].filter(r => r.width).map(r => Math.round(r.top))).size; };
     out.nav = {
-      sections: items.length, rows, current: current ? current.textContent.trim() : null,
+      sections: items.length, rows, wrapped: [...nav.querySelectorAll('a')].filter(a => lines(a) > 1).map(a => a.textContent.trim()),
+      current: current ? current.textContent.trim() : null,
       currentVisible: !!cr && cr.left >= nr.left - 0.5 && cr.right <= nr.right + 0.5 && cr.left >= -0.5 && cr.right <= vw + 0.5,
       overflows: nav.scrollWidth > nav.clientWidth + 1, scrollable: scrollable(nav),
       beside: nr.right <= workspaceMain.left + 0.5,
@@ -165,7 +167,7 @@ def check(name, width, m, expect_errors=False):
     nav_cell = '-'
     if nav:
         if width == 'phone':
-            ok = nav['rows'] == 1 and nav['currentVisible'] and (nav['scrollable'] or not nav['overflows'])
+            ok = nav['rows'] == 1 and not nav['wrapped'] and nav['currentVisible'] and (nav['scrollable'] or not nav['overflows'])
             nav_cell = f"{nav['sections']} in {nav['rows']} row{'s' if nav['rows'] > 1 else ''}, {'scrolls' if nav['overflows'] else 'fits'}"
         else:
             ok = nav['rows'] == nav['sections'] and nav['beside'] and nav['currentVisible']
