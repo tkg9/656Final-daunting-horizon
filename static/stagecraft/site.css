@@ -196,6 +196,7 @@ ol.panel-list li { justify-content: flex-start; }
   .workspace-nav { position: static; border-bottom: 1px solid var(--line); overflow-x: auto; }
   .workspace-nav a[aria-current] { scroll-snap-align: center; scroll-initial-target: nearest; }
   .workspace-nav ul { display: flex; gap: 0; }
+  .workspace-nav li { flex: none; }
   .workspace-nav a { flex: none; padding: 8px; border-left: 0; border-bottom: 3px solid transparent; font-size: 12px; letter-spacing: 0.08em; }
   .workspace-nav .icon { display: none; }
   .cue-table { min-width: 560px; }
