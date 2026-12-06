@@ -1,5 +1,9 @@
+import codecs
 import io
+import struct
 import zipfile
+
+from pypdf import PdfReader, PdfWriter
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -113,3 +117,66 @@ class ScriptImportPageTests(TestCase):
             response = self.client.get(self.url)
             self.assertContains(response, "drive-config")
             self.assertContains(response, "drive_picker.js")
+
+
+def unreadable_docx(*, encrypted=False, compression=None):
+    data = bytearray(make_docx(["SCENE 1. Here.", "ANNA: Hi."]))
+    for signature, flag_offset, method_offset in [(b"PK\x03\x04", 6, 8), (b"PK\x01\x02", 8, 10)]:
+        position = data.index(signature)
+        if encrypted:
+            flags = struct.unpack_from("<H", data, position + flag_offset)[0]
+            struct.pack_into("<H", data, position + flag_offset, flags | 1)
+        if compression is not None:
+            struct.pack_into("<H", data, position + method_offset, compression)
+    return bytes(data)
+
+
+class ImportIntegrityTests(SimpleTestCase):
+    def test_unicode_bom_text_preserves_scenes_and_names(self):
+        text = "SCENE 1. Dock.\nJOSÉ: Ready.\nSCENE 2. Stage.\nMAYA: Go."
+        encodings = [(codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"),
+                     (codecs.BOM_UTF32_LE, "utf-32-le"), (codecs.BOM_UTF32_BE, "utf-32-be")]
+        for bom, encoding in encodings:
+            with self.subTest(encoding=encoding):
+                self.assertEqual(extract_text("play.txt", bom + text.encode(encoding)), text)
+
+    def test_damaged_unicode_file_has_readable_error(self):
+        with self.assertRaisesRegex(UnreadableScript, "damaged Unicode"):
+            extract_text("play.txt", codecs.BOM_UTF16_LE + b"x")
+
+    def test_unreadable_word_archives_are_validation_errors(self):
+        for data in [unreadable_docx(encrypted=True), unreadable_docx(compression=99), unreadable_docx(compression=8)]:
+            with self.subTest(data=data[:12]), self.assertRaises(UnreadableScript):
+                extract_text("play.docx", data)
+
+    def test_pdf_over_page_limit_is_rejected_instead_of_losing_ending(self):
+        first = PdfReader(io.BytesIO(make_pdf(["ANNA: Opening."]))).pages[0]
+        final = PdfReader(io.BytesIO(make_pdf(["BEN: Final curtain."]))).pages[0]
+        writer = PdfWriter()
+        for _ in range(400):
+            writer.add_page(first)
+        output = io.BytesIO()
+        writer.write(output)
+        self.assertIn("Opening", extract_text("play.pdf", output.getvalue()))
+        writer.add_page(final)
+        output = io.BytesIO()
+        writer.write(output)
+        with self.assertRaisesRegex(UnreadableScript, "more than 400 pages"):
+            extract_text("play.pdf", output.getvalue())
+
+
+class InvalidWordUploadTests(TestCase):
+    def test_unreadable_word_upload_renders_error_and_preserves_script(self):
+        from productions.models import Scene
+        user = get_user_model().objects.create_user("import-manager")
+        production = Production.objects.create(title="Existing show", created_by=user)
+        Membership.objects.create(production=production, user=user, role="stage_manager")
+        scene = Scene.objects.create(production=production, number=1, heading="Opening", text="ANNA: Keep this.")
+        self.client.force_login(user)
+        for data in [unreadable_docx(encrypted=True), unreadable_docx(compression=99)]:
+            response = self.client.post(f"/productions/{production.pk}/script/", {
+                "action": "import", "file": SimpleUploadedFile("play.docx", data),
+            })
+            self.assertContains(response, "doesn&#x27;t look like a Word")
+            self.assertIn("file", response.context["upload_form"].errors)
+            self.assertEqual(production.scenes.get().pk, scene.pk)

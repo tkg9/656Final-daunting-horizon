@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 
 from .importers import ACCEPT
-from .models import Cue, Membership, Production, Rehearsal, ScriptLine
+from .models import Cue, Membership, Production, ProductionItem, Rehearsal, ScriptLine
 
 
 class ProductionForm(forms.ModelForm):
@@ -98,3 +98,21 @@ class CompanyInviteForm(forms.Form):
             raise forms.ValidationError("Enter the email of one existing active account. Contact the account owner if it cannot be found uniquely.")
         self.invited_user = users[0]
         return email
+
+
+class ItemFilterForm(forms.Form):
+    kind = forms.ChoiceField(label="Type", choices=[("", "All types"), *ProductionItem.KINDS], required=False)
+
+
+class ProductionItemForm(forms.ModelForm):
+    class Meta:
+        model = ProductionItem
+        fields = ["name", "kind", "status", "responsible"]
+
+    def __init__(self, *args, production, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.production = production
+        field = self.fields["responsible"]
+        field.queryset = production.memberships.select_related("user").order_by("user__username")
+        field.label_from_instance = lambda member: f"{member.user.username} ({member.get_role_display()})"
+        field.empty_label = "Unassigned"
