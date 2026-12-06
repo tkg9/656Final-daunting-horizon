@@ -1,7 +1,9 @@
 import logging
+import runpy
 import sys
 from io import StringIO
 
+from django.conf import settings
 from django.db import connection
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import path
@@ -41,3 +43,9 @@ class LoggingTests(SimpleTestCase):
         self.assertEqual(response.status_code, 500)
         self.assertIn("ERROR django.request Internal Server Error: /broken/", captured.getvalue())
         self.assertIn("deliberate failure for the logging test", captured.getvalue())
+
+    def test_access_log_goes_to_stdout_without_the_query_string(self):
+        config = runpy.run_path(str(settings.BASE_DIR / "gunicorn.conf.py"))
+        self.assertEqual(config["accesslog"], "-")
+        for field in ("%(q)s", "%(r)s"):
+            self.assertNotIn(field, config["access_log_format"])
