@@ -1,4 +1,4 @@
-// On a phone the section nav scrolls sideways; site.css brings the current section into view where scroll-initial-target is supported, this does it elsewhere (Safari, Firefox).
+// Centres the current section in the phone tab row where CSS scroll-initial-target is missing (Safari, Firefox).
 const nav = document.querySelector(".workspace-nav");
 const current = nav && nav.querySelector("[aria-current]");
 if (current && !CSS.supports("scroll-initial-target", "nearest")) {
