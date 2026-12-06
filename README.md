@@ -33,6 +33,28 @@ Tests also run on every pull request (GitHub Actions).
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
 
+## Phone and desktop check (US-10)
+
+`scripts/check_layout.py` opens every page at 390 by 844 and 1280 by 800 in Google
+Chrome and checks the rules on issue #23: no sideways page scroll, prose at least
+16 px, phone links, buttons and fields at least 44 px tall, the section nav as a
+sidebar or a one-row tab row with the current section in view, tables and script
+text kept in their own box, and phone form fields full width under their label.
+It prints a table, exits 1 if a rule fails, and saves screenshots to
+`docs/mgt656/sprints/img/`. It only runs against a local server, and Playwright
+comes from `uv`, not `requirements.txt`. CI has no browser, so this script is the
+check for those rules; `brand/tests/test_layout.py` only checks that the viewport
+tag and the phone breakpoint are still there.
+
+```sh
+python manage.py seed && python manage.py runserver 127.0.0.1:8765
+LAYOUT_USERNAME=admin@example.com LAYOUT_PASSWORD=<seeded password> \
+  uv run --with playwright python scripts/check_layout.py http://127.0.0.1:8765
+```
+
+Add `--production ID` (repeatable) to choose which productions to check, and
+`--no-screenshots` to measure only.
+
 ## Workflow
 
 Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
