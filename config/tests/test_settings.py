@@ -1,5 +1,7 @@
 import logging
+import os
 import runpy
+import subprocess
 import sys
 from io import StringIO
 
@@ -16,11 +18,17 @@ def broken(request):
 urlpatterns = [path("broken/", broken)]
 
 
+def manage_check(**env):
+    clean = {k: v for k, v in os.environ.items() if k not in ("DEBUG", "SECRET_KEY", "DATABASE_URL")}
+    return subprocess.run(
+        [sys.executable, "manage.py", "check"], cwd=settings.BASE_DIR, env={**clean, **env}, capture_output=True, text=True,
+    )
+
+
 class DatabaseTests(TestCase):
     def test_connections_are_checked_before_reuse(self):
         self.assertTrue(connection.settings_dict["CONN_HEALTH_CHECKS"])
         self.assertEqual(connection.settings_dict["CONN_MAX_AGE"], 600)
-
 
 
 class LoggingTests(SimpleTestCase):
@@ -49,3 +57,14 @@ class LoggingTests(SimpleTestCase):
         self.assertEqual(config["accesslog"], "-")
         for field in ("%(q)s", "%(r)s"):
             self.assertNotIn(field, config["access_log_format"])
+
+
+class SecretKeyTests(SimpleTestCase):
+    def test_refuses_to_start_with_debug_off_and_the_development_key(self):
+        result = manage_check(DEBUG="0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Set SECRET_KEY when DEBUG is off.", result.stderr)
+
+    def test_starts_with_debug_off_and_a_real_key(self):
+        result = manage_check(DEBUG="0", SECRET_KEY="a-key-for-this-test-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
