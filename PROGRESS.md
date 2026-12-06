@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-03, Hrishikesh / Codex, script QA: normalized carriage-return-only pasted scripts before scene splitting and included accented uppercase names and typographic apostrophes in character breakdowns; regression tests cover stored scenes, lines and rendered breakdowns.
+
 - 2026-12-03, Hrishikesh / Codex, script QA: fixed garbled UTF-16/32 imports, unreadable Word archive crashes, and silent truncation of PDFs over 400 pages; synthetic-format and upload-preservation regression tests.
 
 - 2026-12-03, Hrishikesh / Codex, US-9 (#16, 5 points): moved backlog sticky to WIP; built Items & tasks in the existing production workspace. Stage managers add/edit props, costumes, set items and tasks, set Needed/In progress/Ready status and assign company members. All members can view and filter by type. Added migration, access/isolation/validation tests, and corrected the login redirect found during browser verification.
