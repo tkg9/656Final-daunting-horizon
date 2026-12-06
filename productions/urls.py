@@ -28,4 +28,6 @@ urlpatterns = [
     path("productions/<int:pk>/", views.production_detail, name="production-detail"),
     path("productions/<int:pk>/script/", views.script_upload, name="script-upload"),
     path("productions/<int:pk>/breakdown/", views.breakdown, name="breakdown"),
+    path("productions/<int:pk>/breakdown/suggestions/<int:suggestion_pk>/remove/", views.breakdown_suggestion_remove, name="breakdown-suggestion-remove"),
+    path("productions/<int:pk>/breakdown/suggestions/<int:suggestion_pk>/track/", views.breakdown_suggestion_track, name="breakdown-suggestion-track"),
 ]

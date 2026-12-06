@@ -1,12 +1,17 @@
 import json
+import unicodedata
 import urllib.error
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 
-from productions.breakdown import OPENROUTER_URL, draft_breakdown
-from productions.models import Production, Scene
+from productions import breakdown
+from productions.breakdown import MAX_CHARS, OPENROUTER_URL
+from productions.models import AiCall, Character, Production, Scene
+
+URLOPEN = "productions.breakdown.urllib.request.urlopen"
 
 
 class FakeResponse:
@@ -27,63 +32,16 @@ def llm_payload(content):
     return {"choices": [{"message": {"content": content}}]}
 
 
-class BreakdownTests(TestCase):
-    def setUp(self):
-        user = get_user_model().objects.create_user("dir@example.com", password="pw-dir-123")
-        self.production = Production.objects.create(title="Our Town", created_by=user)
-        Scene.objects.create(
-            production=self.production,
-            number=1,
-            heading="SCENE 1. A room.",
-            text="SCENE 1. A room.\nANNA: Hi.",
-        )
+def model_reply(scenes):
+    return FakeResponse(llm_payload(json.dumps({"scenes": scenes})))
 
-    @override_settings(OPENROUTER_API_KEY="")
-    def test_without_a_key_the_parser_is_used_and_nothing_is_called(self):
-        with patch("productions.breakdown.urllib.request.urlopen") as urlopen:
-            result = draft_breakdown(self.production)
-        urlopen.assert_not_called()
-        self.assertEqual(result["source"], "rules")
-        self.assertEqual(result["characters"], ["ANNA"])
 
-    @override_settings(OPENROUTER_API_KEY="test-key", OPENROUTER_MODEL="test-model")
-    @patch("productions.breakdown.urllib.request.urlopen")
-    def test_model_json_becomes_the_draft(self, urlopen):
-        urlopen.return_value = FakeResponse(llm_payload(json.dumps({
-            "characters": ["ANNA"],
-            "scenes": [{"number": 1, "characters": ["ANNA"]}],
-        })))
-        result = draft_breakdown(self.production)
-        self.assertEqual(result["source"], "llm")
-        self.assertEqual(result["scenes"][0]["heading"], "SCENE 1. A room.")
-        self.assertEqual(result["scenes"][0]["characters"], ["ANNA"])
-        request = urlopen.call_args.args[0]
-        self.assertEqual(request.full_url, OPENROUTER_URL)
-        self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
-        body = json.loads(request.data.decode())
-        self.assertEqual(body["model"], "test-model")
-        self.assertNotIn("test-key", body["messages"][1]["content"])
-
-    @override_settings(OPENROUTER_API_KEY="test-key")
-    @patch("productions.breakdown.urllib.request.urlopen")
-    def test_fenced_json_is_accepted(self, urlopen):
-        fenced = '```json\n{"characters": ["ANNA"], "scenes": [{"number": 1, "characters": ["ANNA"]}]}\n```'
-        urlopen.return_value = FakeResponse(llm_payload(fenced))
-        self.assertEqual(draft_breakdown(self.production)["source"], "llm")
-
-    @override_settings(OPENROUTER_API_KEY="test-key")
-    @patch("productions.breakdown.urllib.request.urlopen", side_effect=urllib.error.URLError("down"))
-    def test_a_failed_call_falls_back_to_the_parser(self, urlopen):
-        result = draft_breakdown(self.production)
-        self.assertEqual(result["source"], "rules")
-        self.assertEqual(result["characters"], ["ANNA"])
-        urlopen.assert_called_once()
+def sent_prompt(urlopen, call=-1):
+    return json.loads(urlopen.call_args_list[call].args[0].data.decode())["messages"][1]["content"]
 
 
 class CharacterModelTests(TestCase):
     def test_character_names_are_unique_per_production_ignoring_case(self):
-        from django.db import IntegrityError, transaction
-        from productions.models import Character
         user = get_user_model().objects.create_user("dir@example.com")
         production = Production.objects.create(title="Our Town", created_by=user)
         other = Production.objects.create(title="Hamlet", created_by=user)
@@ -91,3 +49,134 @@ class CharacterModelTests(TestCase):
         Character.objects.create(production=other, name="ANNA")
         with self.assertRaises(IntegrityError), transaction.atomic():
             Character.objects.create(production=production, name="anna")
+
+
+class BatchTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("dir@example.com")
+        self.production = Production.objects.create(title="Our Town", created_by=self.user)
+
+    def scenes(self, *lengths):
+        for number, length in enumerate(lengths, 1):
+            Scene.objects.create(production=self.production, number=number, heading=f"SCENE {number}", text="x" * length)
+        return list(self.production.scenes.all())
+
+    def test_a_batch_is_consecutive_scenes_whose_text_fits_the_budget(self):
+        scenes = self.scenes(5000, 5000, 2000, 1)
+        self.assertEqual([s.number for s in breakdown.next_batch(scenes)], [1, 2, 3])
+        self.assertEqual([s.number for s in breakdown.next_batch(scenes[3:])], [4])
+
+    def test_a_scene_over_the_budget_goes_alone(self):
+        scenes = self.scenes(MAX_CHARS + 500, 10)
+        self.assertEqual([s.number for s in breakdown.next_batch(scenes)], [1])
+        self.assertEqual(breakdown.next_batch([]), [])
+
+    @override_settings(OPENROUTER_API_KEY="test-key")
+    @patch(URLOPEN)
+    def test_a_scene_over_the_budget_is_cut_to_the_budget(self, urlopen):
+        Scene.objects.create(production=self.production, number=1, heading="SCENE 1", text="a" * MAX_CHARS + "TAIL")
+        Scene.objects.create(production=self.production, number=2, heading="SCENE 2", text="SCENE 2\nBEN: Hi.")
+        urlopen.return_value = model_reply([{"number": 1, "characters": ["ANNA"]}])
+        result = breakdown.draft_next_batch(self.production, self.user)
+        self.assertEqual(result.drafted, [1])
+        prompt = sent_prompt(urlopen)
+        self.assertIn("a" * MAX_CHARS, prompt)
+        self.assertNotIn("TAIL", prompt)
+        self.assertNotIn("--- scene 2", prompt)
+
+
+class ValidateTests(TestCase):
+    def test_unknown_scene_numbers_and_wrong_types_are_dropped(self):
+        drafts = breakdown.validate({"scenes": [
+            {"number": 9, "characters": ["GHOST"]},
+            {"number": True, "characters": ["BOOL"]},
+            {"number": "1", "characters": ["TEXT"]},
+            "not a scene",
+            {"number": 1, "characters": "ANNA", "props": ["lamp", 7, None, {"x": 1}], "costumes": "hat",
+             "set_pieces": [["door"]], "cues": [
+                 {"kind": "lighting", "text": "Lights up"}, {"kind": "smell", "text": "Smoke"},
+                 {"kind": "sound"}, "Bell", {"kind": "set", "text": 5}]},
+            {"number": 1, "characters": ["SECOND COPY"]},
+        ]}, {1, 2})
+        self.assertEqual(set(drafts), {1})
+        self.assertEqual(drafts[1].characters, [])
+        self.assertEqual(drafts[1].suggestions, [("prop", "lamp"), ("lighting_cue", "Lights up")])
+
+    def test_names_are_normalized_trimmed_deduplicated_and_capped(self):
+        decomposed = unicodedata.normalize("NFD", "JOSÉ")
+        drafts = breakdown.validate({"scenes": [{"number": 1, "characters": [
+            "  ANNA  ", "anna", "MARY   ANN", decomposed, "JOSÉ", "", "   ", "N" * 100,
+        ]}]}, {1})
+        names = drafts[1].characters
+        self.assertEqual(names, ["ANNA", "MARY ANN", "JOSÉ", "N" * 80])
+        self.assertEqual(unicodedata.normalize("NFC", names[2]), names[2])
+
+    def test_suggestions_are_capped_at_200_characters_and_lists_at_40(self):
+        drafts = breakdown.validate({"scenes": [{
+            "number": 1,
+            "characters": [f"NAME {n}" for n in range(60)],
+            "props": ["p" * 300] + [f"prop {n}" for n in range(60)],
+            "cues": [{"kind": "sound", "text": f"cue {n}"} for n in range(60)],
+        }]}, {1})
+        draft = drafts[1]
+        self.assertEqual(len(draft.characters), 40)
+        props = [text for kind, text in draft.suggestions if kind == "prop"]
+        cues = [text for kind, text in draft.suggestions if kind == "sound_cue"]
+        self.assertEqual(len(props), 40)
+        self.assertEqual(props[0], "p" * 200)
+        self.assertEqual(len(cues), 40)
+
+    def test_duplicate_suggestions_are_removed_ignoring_case(self):
+        drafts = breakdown.validate({"scenes": [{"number": 1, "props": ["Lamp", "lamp ", "LAMP"], "cues": [
+            {"kind": "sound", "text": "Bell"}, {"kind": "sound", "text": "bell"}, {"kind": "lighting", "text": "Bell"}]}]}, {1})
+        self.assertEqual(drafts[1].suggestions, [("prop", "Lamp"), ("sound_cue", "Bell"), ("lighting_cue", "Bell")])
+
+    def test_a_reply_of_the_wrong_shape_is_rejected(self):
+        for parsed in [[], "text", {"characters": ["ANNA"]}, {"scenes": {"number": 1}}]:
+            with self.subTest(parsed=parsed), self.assertRaises(ValueError):
+                breakdown.validate(parsed, {1})
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", OPENROUTER_MODEL="test-model")
+class ModelRequestTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("dir@example.com")
+        self.production = Production.objects.create(title="Our Town", created_by=self.user)
+        Scene.objects.create(production=self.production, number=1, heading="SCENE 1. A room.", text="SCENE 1. A room.\nANNA: Hi.")
+
+    @patch(URLOPEN)
+    def test_the_server_posts_to_openrouter_with_the_key_in_the_header_only(self, urlopen):
+        urlopen.return_value = model_reply([{"number": 1, "characters": ["ANNA"]}])
+        breakdown.draft_next_batch(self.production, self.user)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, OPENROUTER_URL)
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
+        self.assertEqual(urlopen.call_args.kwargs["timeout"], 20)
+        body = json.loads(request.data.decode())
+        self.assertEqual(body["model"], "test-model")
+        self.assertNotIn("test-key", request.data.decode())
+        self.assertIn("JSON only", body["messages"][1]["content"])
+        self.assertIn("--- scene 1: SCENE 1. A room.", body["messages"][1]["content"])
+
+    @patch(URLOPEN)
+    def test_fenced_json_is_accepted(self, urlopen):
+        fenced = '```json\n{"scenes": [{"number": 1, "characters": ["ANNA"], "props": ["Lamp"]}]}\n```'
+        urlopen.return_value = FakeResponse(llm_payload(fenced))
+        result = breakdown.draft_next_batch(self.production, self.user)
+        self.assertEqual(result.by_rules, [])
+        self.assertEqual(Scene.objects.get().draft_source, "llm")
+
+    @patch(URLOPEN)
+    def test_every_request_sent_is_recorded_even_when_it_fails(self, urlopen):
+        urlopen.side_effect = urllib.error.URLError("down")
+        breakdown.draft_next_batch(self.production, self.user)
+        self.assertEqual(AiCall.objects.filter(user=self.user, production=self.production).count(), 1)
+
+    @override_settings(OPENROUTER_API_KEY="")
+    @patch(URLOPEN)
+    def test_no_request_and_no_record_without_a_key(self, urlopen):
+        result = breakdown.draft_next_batch(self.production, self.user)
+        urlopen.assert_not_called()
+        self.assertEqual(AiCall.objects.count(), 0)
+        self.assertEqual(result.reason, "no_key")

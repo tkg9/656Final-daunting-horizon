@@ -37,6 +37,7 @@ class ProductionTests(TestCase):
         production = self.create()
         self.client.post(f"/productions/{production.pk}/script/", {"script": SCRIPT})
         self.assertEqual(production.scenes.count(), 2)
+        self.client.post(f"/productions/{production.pk}/breakdown/")
         r = self.client.get(f"/productions/{production.pk}/breakdown/")
         self.assertContains(r, "ANNA")
         self.assertContains(r, "BEN")
@@ -94,6 +95,8 @@ class ScriptCompatibilityPageTests(TestCase):
         self.assertEqual(len(scenes), 2)
         self.assertEqual(scenes[0].lines.count(), 3)
         self.assertEqual(scenes[1].lines.count(), 2)
+        self.client.post(f"/productions/{production.pk}/breakdown/")
         response = self.client.get(f"/productions/{production.pk}/breakdown/")
+        names = [character.name for character in response.context["characters"]]
         for name in ["JOSÉ", "O’NEILL", "MAYA"]:
-            self.assertIn(name, response.context["breakdown"]["characters"])
+            self.assertIn(name, names)

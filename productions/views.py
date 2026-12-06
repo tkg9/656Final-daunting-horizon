@@ -7,16 +7,19 @@ from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonRespon
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import script
-from .breakdown import draft_breakdown
+from .breakdown import SceneLink, draft_next_batch
 from .forms import (
     AttendanceForm, CompanyInviteForm, CueForm, ItemFilterForm, ProductionForm,
     ProductionInfoForm, ProductionItemForm, RehearsalForm, ScriptFileForm, ScriptForm,
 )
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
-from .models import ADMIN_ROLES, EDITOR_ROLES, Attendance, Cue, Membership, ProgramEntry, Production, Scene
+from .models import (
+    ADMIN_ROLES, EDITOR_ROLES, Attendance, BreakdownSuggestion, Cue, Membership, ProductionItem, ProgramEntry,
+    Production, Scene,
+)
 from .poster import process_poster
 from .program_photo import PhotoError, process_photo
 
@@ -144,13 +147,80 @@ def _render_script(request, production, membership, form=None, upload_form=None,
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
 def breakdown(request, pk):
     production, membership = _membership(request, pk)
+    if request.method == "POST":
+        if not membership.can_edit:
+            raise Http404
+        result = draft_next_batch(production, request.user, restart=request.POST.get("action") == "restart")
+        messages.info(request, result.message)
+        return redirect("breakdown", pk=pk)
+    scenes = list(production.scenes.defer("text"))
+    by_pk = {scene.pk: scene for scene in scenes}
+    for scene in scenes:
+        scene.cast, scene.suggestion_list = [], []
+    first_seen = {}
+    for link in SceneLink.objects.filter(scene__production=production).select_related("character").order_by("scene__number", "pk"):
+        by_pk[link.scene_id].cast.append(link.character.name)
+        first_seen.setdefault(link.character_id, len(first_seen))
+    for suggestion in BreakdownSuggestion.objects.filter(scene__production=production):
+        by_pk[suggestion.scene_id].suggestion_list.append(suggestion)
+    characters = list(production.characters.all())
+    for character in characters:
+        character.in_draft = character.pk in first_seen
+    characters.sort(key=lambda c: (not c.in_draft, first_seen.get(c.pk, 0), c.pk))
     return render(request, "productions/breakdown.html", {
         "production": production,
         "membership": membership,
-        "breakdown": draft_breakdown(production),
+        "scenes": scenes,
+        "drafted_count": sum(1 for scene in scenes if scene.drafted_at),
+        "characters": characters,
+        "can_draft": membership.can_edit,
+        "can_track": membership.role == "stage_manager",
     })
+
+
+def _breakdown_suggestion(production, suggestion_pk, lock=False):
+    suggestions = BreakdownSuggestion.objects.select_related("scene")
+    if lock:
+        suggestions = suggestions.select_for_update(of=("self",))
+    return get_object_or_404(suggestions, pk=suggestion_pk, scene__production=production)
+
+
+def _breakdown_redirect(production, suggestion):
+    return redirect(reverse("breakdown", args=[production.pk]) + f"#scene-{suggestion.scene.number}")
+
+
+@login_required
+@require_POST
+def breakdown_suggestion_remove(request, pk, suggestion_pk):
+    production, membership = _membership(request, pk)
+    if not membership.can_edit:
+        raise Http404
+    suggestion = _breakdown_suggestion(production, suggestion_pk)
+    suggestion.delete()
+    messages.success(request, f"Removed {suggestion.text}.")
+    return _breakdown_redirect(production, suggestion)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def breakdown_suggestion_track(request, pk, suggestion_pk):
+    production, membership = _membership(request, pk)
+    if membership.role != "stage_manager":
+        raise Http404
+    suggestion = _breakdown_suggestion(production, suggestion_pk, lock=True)
+    if not suggestion.trackable:
+        raise Http404
+    if suggestion.item_id is None:
+        suggestion.item = ProductionItem.objects.create(production=production, name=suggestion.text, kind=suggestion.kind, status="needed")
+        suggestion.save(update_fields=["item"])
+        messages.success(request, f"Added {suggestion.text} to Items & tasks as Needed.")
+    else:
+        messages.info(request, f"{suggestion.text} is already in Items & tasks.")
+    return _breakdown_redirect(production, suggestion)
 
 
 @login_required
