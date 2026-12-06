@@ -72,7 +72,7 @@ MEASURE = r"""
   }
 
   // Body text: prose in main. Mono labels, metadata, notes and controls follow the brand label sizes.
-  const LABELS = 'h1,h2,h3,th,dt,label,small,.meta,.note,.tape,.helptext,.errorlist,.actions,.action,.back,button,select,option,textarea,summary,nav,[role=status],.error-summary > p,.card-title,script,style';
+  const LABELS = 'h1,h2,h3,th,dt,label,small,.meta,.note,.tape,.helptext,.errorlist,.actions,.action,.back,button,select,option,textarea,summary,nav,[role=status],.error-summary > p,.card-title,.entry-thumb,script,style';
   let minText = null;
   const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
