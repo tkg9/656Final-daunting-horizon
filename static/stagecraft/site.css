@@ -44,7 +44,7 @@ label { font: 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercas
 input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea, select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--deck); color: var(--ink); font: 17px var(--display); }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--tape); box-shadow: 0 0 0 1px var(--tape); }
 textarea { min-height: 160px; resize: vertical; }
-input[type=checkbox], input[type=radio] { accent-color: var(--tape); width: 18px; height: 18px; }
+input[type=checkbox], input[type=radio] { flex: none; accent-color: var(--tape); width: 18px; height: 18px; }
 .helptext { font: 12px var(--mono); color: var(--muted); }
 .errorlist { margin: 0; padding: 0; list-style: none; font: 12px var(--mono); color: var(--standby); }
 form ul { list-style: none; padding: 0; }
