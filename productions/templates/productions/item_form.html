@@ -1,0 +1,8 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}{% if item %}Edit{% else %}Add{% endif %} item · {{ production.title }}{% endblock %}
+{% block workspace %}
+{% url 'item-list' production.pk as list_url %}
+{% if item %}{% page_header "Edit item" back_url=list_url back_label="Back to items and tasks" %}{% else %}{% page_header "Add item" back_url=list_url back_label="Back to items and tasks" %}{% endif %}
+{% include "productions/_form_errors.html" %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save item</button></form>
+{% endblock %}

@@ -129,6 +129,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static', ('brand', BASE_DIR / 'visual-brand')]
 WHITENOISE_ADD_HEADERS_FUNCTION = add_cors_headers
 
+LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
 

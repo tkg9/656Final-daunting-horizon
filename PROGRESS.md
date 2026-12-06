@@ -13,6 +13,8 @@ One line per person: who is working on what.
 
 - 2026-12-03, Hrishikesh / Codex, script QA: fixed garbled UTF-16/32 imports, unreadable Word archive crashes, and silent truncation of PDFs over 400 pages; synthetic-format and upload-preservation regression tests.
 
+- 2026-12-03, Hrishikesh / Codex, US-9 (#16, 5 points): moved backlog sticky to WIP; built Items & tasks in the existing production workspace. Stage managers add/edit props, costumes, set items and tasks, set Needed/In progress/Ready status and assign company members. All members can view and filter by type. Added migration, access/isolation/validation tests, and corrected the login redirect found during browser verification.
+
 - 2026-12-02, US-10 (#23): production workspace shell (section nav as sidebar or mobile tab row), overview panels, production cards with search, empty states and permission notes, read-only script page for all members, error summaries; query-count tests.
 
 - 2026-12-02, Hrishikesh / Codex: exported Replit US-10 prototype and handoff as review-only design artifacts on `codex/replit-design-review`; no deployed UI changes.
