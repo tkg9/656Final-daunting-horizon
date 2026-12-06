@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -139,6 +140,21 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+
+# The test client logs a warning for every 404 a test expects.
+TESTING = sys.argv[1:2] == ['test']
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'plain': {'format': '{levelname} {name} {message}', 'style': '{'}},
+    'handlers': {
+        'stdout': {'class': 'logging.StreamHandler', 'stream': 'ext://sys.stdout', 'formatter': 'plain'},
+    },
+    'root': {'handlers': ['stdout'], 'level': 'WARNING'},
+    'loggers': {
+        'django': {'handlers': ['stdout'], 'level': 'ERROR' if TESTING else 'INFO', 'propagate': False},
+    },
+}
 
 # Course nicknames shown on the A/B page.
 TEAM_NICKNAME = 'daunting-horizon'
