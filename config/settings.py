@@ -30,8 +30,12 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-only-not-secret')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DEBUG', '1') == '1'
 
+def trusted_origins(hosts):
+    return [f'https://{h}' for h in hosts if h not in ('localhost', '127.0.0.1')]
+
+
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
-CSRF_TRUSTED_ORIGINS = [f'https://{h}' for h in ALLOWED_HOSTS if h not in ('localhost', '127.0.0.1')]
+CSRF_TRUSTED_ORIGINS = trusted_origins(ALLOWED_HOSTS)
 
 
 # Application definition
