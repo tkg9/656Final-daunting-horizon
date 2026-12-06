@@ -400,3 +400,106 @@ class QueryCountTests(BreakdownPageTestCase):
         with self.assertNumQueries(8):
             response = self.client.get(self.url)
         self.assertContains(response, "In tracker")
+
+
+class SuggestionTests(BreakdownPageTestCase):
+    def setUp(self):
+        super().setUp()
+        with override_settings(OPENROUTER_API_KEY="test-key"), patch(URLOPEN, return_value=full_reply()):
+            self.draft()
+        self.prop = BreakdownSuggestion.objects.get(text="Teapot")
+        self.costume = BreakdownSuggestion.objects.get(text="Red coat")
+        self.set_piece = BreakdownSuggestion.objects.get(text="Sofa")
+        self.cue = BreakdownSuggestion.objects.get(text="Lights up")
+
+    def remove_url(self, suggestion):
+        return reverse("breakdown-suggestion-remove", args=[self.pk, suggestion.pk])
+
+    def track_url(self, suggestion):
+        return reverse("breakdown-suggestion-track", args=[self.pk, suggestion.pk])
+
+    def test_directors_and_stage_managers_can_remove_any_suggestion(self):
+        for role, suggestion in (("director", self.prop), ("stage_manager", self.cue)):
+            with self.subTest(role=role):
+                response = self.as_role(role).post(self.remove_url(suggestion))
+                self.assertRedirects(response, self.url + "#scene-1")
+                self.assertFalse(BreakdownSuggestion.objects.filter(pk=suggestion.pk).exists())
+        response = self.page("director")
+        self.assertNotContains(response, "Teapot")
+        self.assertNotContains(response, "Lights up")
+        self.assertContains(response, "Red coat")
+
+    def test_only_editors_see_remove_buttons(self):
+        self.assertContains(self.page("director"), self.remove_url(self.prop))
+        for role in ("executive_producer", "actor", "crew"):
+            with self.subTest(role=role):
+                self.assertNotContains(self.page(role), self.remove_url(self.prop))
+
+    def test_a_stage_manager_adds_a_prop_costume_or_set_piece_to_items_and_tasks(self):
+        for suggestion, kind in ((self.prop, "prop"), (self.costume, "costume"), (self.set_piece, "set")):
+            with self.subTest(kind=kind):
+                response = self.as_role("stage_manager").post(self.track_url(suggestion))
+                self.assertRedirects(response, self.url + "#scene-1")
+                suggestion.refresh_from_db()
+                item = suggestion.item
+                self.assertEqual((item.production, item.name, item.kind, item.status), (self.production, suggestion.text, kind, "needed"))
+        response = self.page("actor")
+        self.assertContains(response, "In tracker", count=3)
+        items = self.as_role("actor").get(reverse("item-list", args=[self.pk]))
+        for name in ("Teapot", "Red coat", "Sofa"):
+            self.assertContains(items, name)
+        self.assertContains(items, "Needed", count=3)
+
+    def test_pressing_add_again_creates_nothing(self):
+        self.as_role("stage_manager").post(self.track_url(self.prop))
+        response = self.as_role("stage_manager").post(self.track_url(self.prop), follow=True)
+        self.assertEqual(ProductionItem.objects.count(), 1)
+        self.assertContains(response, "Teapot is already in Items &amp; tasks.")
+        self.assertNotContains(response, self.track_url(self.prop))
+
+    def test_only_stage_managers_see_and_use_the_add_button(self):
+        self.assertContains(self.page("stage_manager"), self.track_url(self.prop))
+        for role in ("director", "executive_producer", "actor", "crew", "outsider"):
+            with self.subTest(role=role):
+                if role != "outsider":
+                    self.assertNotContains(self.page(role), self.track_url(self.prop))
+                self.assertEqual(self.as_role(role).post(self.track_url(self.prop)).status_code, 404)
+        self.assertEqual(ProductionItem.objects.count(), 0)
+
+    def test_cue_suggestions_have_no_add_button_and_cannot_be_added(self):
+        self.assertNotContains(self.page("stage_manager"), self.track_url(self.cue))
+        self.assertEqual(self.as_role("stage_manager").post(self.track_url(self.cue)).status_code, 404)
+        self.assertEqual(ProductionItem.objects.count(), 0)
+
+    def test_other_roles_and_outsiders_cannot_remove(self):
+        for role in ("executive_producer", "actor", "crew", "outsider"):
+            with self.subTest(role=role):
+                self.assertEqual(self.as_role(role).post(self.remove_url(self.prop)).status_code, 404)
+        self.assertTrue(BreakdownSuggestion.objects.filter(pk=self.prop.pk).exists())
+
+    def test_logged_out_visitors_go_to_login_and_get_is_refused(self):
+        for url in (self.remove_url(self.prop), self.track_url(self.prop)):
+            with self.subTest(url=url):
+                self.client.logout()
+                response = self.client.post(url)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response["Location"].startswith(reverse("login")))
+                self.assertEqual(self.as_role("stage_manager").get(url).status_code, 405)
+        self.assertTrue(BreakdownSuggestion.objects.filter(pk=self.prop.pk, item__isnull=True).exists())
+
+    def test_a_suggestion_from_another_production_is_404(self):
+        other = Production.objects.create(title="Hamlet", created_by=self.users["director"])
+        scene = Scene.objects.create(production=other, number=1, heading="SCENE 1", text="SCENE 1")
+        foreign = BreakdownSuggestion.objects.create(scene=scene, kind="prop", text="Skull")
+        for url in (self.remove_url(foreign), self.track_url(foreign)):
+            with self.subTest(url=url):
+                self.assertEqual(self.as_role("stage_manager").post(url).status_code, 404)
+        self.assertTrue(BreakdownSuggestion.objects.filter(pk=foreign.pk, item__isnull=True).exists())
+        self.assertEqual(ProductionItem.objects.count(), 0)
+
+    def test_suggestion_writes_need_a_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.users["stage_manager"])
+        self.assertEqual(client.post(self.track_url(self.prop)).status_code, 403)
+        self.assertEqual(client.post(self.remove_url(self.prop)).status_code, 403)
+        self.assertTrue(BreakdownSuggestion.objects.filter(pk=self.prop.pk, item__isnull=True).exists())
