@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import models, transaction
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 
@@ -68,11 +69,28 @@ class Membership(models.Model):
         return self.role in ADMIN_ROLES
 
 
+class Character(models.Model):
+    production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="characters")
+    name = models.CharField(max_length=80)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [models.UniqueConstraint(Lower("name"), "production", name="unique_character_name")]
+
+    def __str__(self):
+        return self.name
+
+
 class Scene(models.Model):
+    DRAFT_SOURCES = [("llm", "Model"), ("rules", "Script text")]
+
     production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="scenes")
     number = models.PositiveIntegerField()
     heading = models.CharField(max_length=200)
     text = models.TextField()
+    characters = models.ManyToManyField(Character, related_name="scenes", blank=True)
+    drafted_at = models.DateTimeField(null=True, blank=True)
+    draft_source = models.CharField(max_length=5, choices=DRAFT_SOURCES, blank=True)
 
     @transaction.atomic
     def save(self, *args, **kwargs):
@@ -86,7 +104,10 @@ class Scene(models.Model):
 
     class Meta:
         ordering = ["number"]
-        constraints = [models.UniqueConstraint(fields=["production", "number"], name="unique_scene_number")]
+        constraints = [
+            models.UniqueConstraint(fields=["production", "number"], name="unique_scene_number"),
+            models.CheckConstraint(condition=models.Q(draft_source__in=["", "llm", "rules"]), name="valid_draft_source"),
+        ]
 
 
 class Rehearsal(models.Model):
@@ -191,3 +212,38 @@ class ProductionItem(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class BreakdownSuggestion(models.Model):
+    KINDS = [
+        ("prop", "Prop"), ("costume", "Costume"), ("set", "Set piece"),
+        ("lighting_cue", "Lighting cue"), ("sound_cue", "Sound cue"), ("set_cue", "Set cue"),
+    ]
+    TRACKABLE_KINDS = ("prop", "costume", "set")
+
+    scene = models.ForeignKey(Scene, on_delete=models.CASCADE, related_name="suggestions")
+    kind = models.CharField(max_length=20, choices=KINDS)
+    text = models.CharField(max_length=200)
+    item = models.ForeignKey(ProductionItem, on_delete=models.SET_NULL, null=True, blank=True, related_name="suggestions")
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kind__in=["prop", "costume", "set", "lighting_cue", "sound_cue", "set_cue"]), name="valid_suggestion_kind"),
+        ]
+
+    @property
+    def trackable(self):
+        return self.kind in self.TRACKABLE_KINDS
+
+    def __str__(self):
+        return self.text
+
+
+class AiCall(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ai_calls")
+    production = models.ForeignKey(Production, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "created_at"], name="ai_call_user_time")]

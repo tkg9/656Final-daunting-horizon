@@ -78,3 +78,16 @@ class BreakdownTests(TestCase):
         self.assertEqual(result["source"], "rules")
         self.assertEqual(result["characters"], ["ANNA"])
         urlopen.assert_called_once()
+
+
+class CharacterModelTests(TestCase):
+    def test_character_names_are_unique_per_production_ignoring_case(self):
+        from django.db import IntegrityError, transaction
+        from productions.models import Character
+        user = get_user_model().objects.create_user("dir@example.com")
+        production = Production.objects.create(title="Our Town", created_by=user)
+        other = Production.objects.create(title="Hamlet", created_by=user)
+        Character.objects.create(production=production, name="ANNA")
+        Character.objects.create(production=other, name="ANNA")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Character.objects.create(production=production, name="anna")

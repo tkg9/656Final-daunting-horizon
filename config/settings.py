@@ -151,6 +151,8 @@ TEAM_MEMBERS = [
 # Server-side script breakdown. Empty key means the script parser is used.
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY', '')
 OPENROUTER_MODEL = os.environ.get('OPENROUTER_MODEL', 'openai/gpt-4o-mini')
+# Model requests one account may make in any 24 hours; past it, breakdowns use the parser.
+AI_DAILY_CALL_LIMIT = int(os.environ.get('AI_DAILY_CALL_LIMIT', '40'))
 
 # Sign in with Google. Empty client ID hides the button.
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
