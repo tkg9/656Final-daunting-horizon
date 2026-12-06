@@ -105,6 +105,9 @@ def local_write(site, sample):
     for heading in ['SCENE 1. The loading dock.', 'SCENE 2. On stage.']:
         site.check('saved scene ' + heading, heading in body, status)
     status, _, body = site.request(base + 'breakdown/')
+    site.check('breakdown page does not draft on open', status == 200 and 'Drafted 0 of' in body, status)
+    status, _, body = site.post(base + 'breakdown/', {})
+    site.check('draft breakdown from the script text', status == 200 and 'from the script text' in body, status)
     site.check('breakdown includes MAYA', status == 200 and 'MAYA' in body, status)
     site.check('breakdown includes accented character JOSÉ', status == 200 and 'JOSÉ' in body, status)
     site.check('breakdown includes typographic apostrophe O’NEILL', status == 200 and 'O’NEILL' in body, status)
