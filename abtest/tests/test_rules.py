@@ -1,12 +1,14 @@
-"""One test class per rule on issue #53 (the course's A/B test page section)."""
+"""Rules 1 to 9 and 12 on issue #53, one class each. Rule 10 and 11 have their own files."""
 import hashlib
 import itertools
 import re
 from collections import Counter
 from html.parser import HTMLParser
+from pathlib import Path
 from unittest import mock
 
-from django.test import Client, TestCase
+from django.conf import settings
+from django.test import Client, SimpleTestCase, TestCase
 from django.utils import timezone
 
 from abtest.models import Visit
@@ -243,3 +245,13 @@ class Rule09StatsTests(TestCase):
         Visit.objects.all().delete()
         self.make("thanks", 3, 0)
         self.stats()
+
+
+class Rule12ReadmeTests(SimpleTestCase):
+    def test_readme_documents_the_page_and_the_clearing_step(self):
+        readme = (Path(settings.BASE_DIR) / "README.md").read_text()
+        self.assertIn("\n## A/B test page\n", readme)
+        section = readme.split("\n## A/B test page\n", 1)[1].split("\n## ", 1)[0]
+        for text in (PAGE, f"{PAGE}/stats", f"{PAGE}/click", "50/50", "at most one click",
+                     "higher click rate", "clear_abtest_visits --yes"):
+            self.assertIn(text, section)
