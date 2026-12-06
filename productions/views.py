@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import script
-from .breakdown import SceneLink, draft_next_batch
+from .breakdown import draft_next_batch, saved_draft
 from .forms import (
     AttendanceForm, CompanyInviteForm, CueForm, ItemFilterForm, ProductionForm,
     ProductionInfoForm, ProductionItemForm, RehearsalForm, ScriptFileForm, ScriptForm,
@@ -156,20 +156,7 @@ def breakdown(request, pk):
         result = draft_next_batch(production, request.user, restart=request.POST.get("action") == "restart")
         messages.info(request, result.message)
         return redirect("breakdown", pk=pk)
-    scenes = list(production.scenes.defer("text"))
-    by_pk = {scene.pk: scene for scene in scenes}
-    for scene in scenes:
-        scene.cast, scene.suggestion_list = [], []
-    first_seen = {}
-    for link in SceneLink.objects.filter(scene__production=production).select_related("character").order_by("scene__number", "pk"):
-        by_pk[link.scene_id].cast.append(link.character.name)
-        first_seen.setdefault(link.character_id, len(first_seen))
-    for suggestion in BreakdownSuggestion.objects.filter(scene__production=production):
-        by_pk[suggestion.scene_id].suggestion_list.append(suggestion)
-    characters = list(production.characters.all())
-    for character in characters:
-        character.in_draft = character.pk in first_seen
-    characters.sort(key=lambda c: (not c.in_draft, first_seen.get(c.pk, 0), c.pk))
+    scenes, characters = saved_draft(production)
     return render(request, "productions/breakdown.html", {
         "production": production,
         "membership": membership,
@@ -181,10 +168,8 @@ def breakdown(request, pk):
     })
 
 
-def _breakdown_suggestion(production, suggestion_pk, lock=False):
-    suggestions = BreakdownSuggestion.objects.select_related("scene")
-    if lock:
-        suggestions = suggestions.select_for_update(of=("self",))
+def _locked_suggestion(production, suggestion_pk):
+    suggestions = BreakdownSuggestion.objects.select_related("scene").select_for_update(of=("self",))
     return get_object_or_404(suggestions, pk=suggestion_pk, scene__production=production)
 
 
@@ -194,11 +179,12 @@ def _breakdown_redirect(production, suggestion):
 
 @login_required
 @require_POST
+@transaction.atomic
 def breakdown_suggestion_remove(request, pk, suggestion_pk):
     production, membership = _membership(request, pk)
     if not membership.can_edit:
         raise Http404
-    suggestion = _breakdown_suggestion(production, suggestion_pk)
+    suggestion = _locked_suggestion(production, suggestion_pk)
     suggestion.delete()
     messages.success(request, f"Removed {suggestion.text}.")
     return _breakdown_redirect(production, suggestion)
@@ -211,7 +197,7 @@ def breakdown_suggestion_track(request, pk, suggestion_pk):
     production, membership = _membership(request, pk)
     if membership.role != "stage_manager":
         raise Http404
-    suggestion = _breakdown_suggestion(production, suggestion_pk, lock=True)
+    suggestion = _locked_suggestion(production, suggestion_pk)
     if not suggestion.trackable:
         raise Http404
     if suggestion.item_id is None:

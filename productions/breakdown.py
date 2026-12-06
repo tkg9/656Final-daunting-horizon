@@ -5,6 +5,7 @@ OPENROUTER_API_KEY is set and the account is under AI_DAILY_CALL_LIMIT, the
 batch goes to OpenRouter and the JSON reply is validated before it is saved.
 Otherwise, and whenever that call or its reply fails, the batch is drafted from
 the script parser in script.py. This is the only module that calls the model.
+saved_draft() reads the saved breakdown back for the page.
 """
 import http.client
 import json
@@ -83,6 +84,26 @@ def draft_next_batch(production, user, restart=False):
         by_rules=[number for number, draft in drafts.items() if draft.source == "rules"],
         reason=reason,
     )
+
+
+def saved_draft(production):
+    """Scenes with .cast and .suggestion_list, and every character, those in the draft first in order of first appearance."""
+    scenes = list(production.scenes.defer("text"))
+    by_pk = {scene.pk: scene for scene in scenes}
+    for scene in scenes:
+        scene.cast, scene.suggestion_list = [], []
+    first_seen = {}
+    # _save inserts links in reply order, so link order within a scene is order of appearance.
+    for link in SceneLink.objects.filter(scene__production=production).select_related("character").order_by("scene__number", "pk"):
+        by_pk[link.scene_id].cast.append(link.character.name)
+        first_seen.setdefault(link.character_id, len(first_seen))
+    for suggestion in BreakdownSuggestion.objects.filter(scene__production=production):
+        by_pk[suggestion.scene_id].suggestion_list.append(suggestion)
+    characters = list(production.characters.all())
+    for character in characters:
+        character.in_draft = character.pk in first_seen
+    characters.sort(key=lambda c: (not c.in_draft, first_seen.get(c.pk, 0), c.pk))
+    return scenes, characters
 
 
 def draft_from_script(production):
