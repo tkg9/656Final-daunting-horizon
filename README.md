@@ -15,11 +15,12 @@ MGT 656 (Fall 2026) final project, team daunting-horizon.
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed        # grader accounts
+SEED_ADMIN_PASSWORD=choose-one SEED_MEMBER_PASSWORD=choose-another python manage.py seed   # grader accounts and demo data
 python manage.py runserver   # http://127.0.0.1:8000
 ```
 
 Without `DATABASE_URL` the app uses a local SQLite file; staging uses Postgres.
+`seed` creates `admin@example.com` and `member@example.com` with the passwords in `SEED_ADMIN_PASSWORD` and `SEED_MEMBER_PASSWORD`. Choose your own for local use; no password is kept in the repo. An account whose variable is missing keeps the password it has.
 Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key, the breakdown is parsed from the script text. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`.
 
 ## Test
@@ -32,6 +33,11 @@ Tests also run on every pull request (GitHub Actions).
 
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
+
+## Logs and hosted settings
+
+Errors and one line per request go to stdout (`LOGGING` in `config/settings.py`, `gunicorn.conf.py`). The request line has the method, path, status and time, without the query string.
+With `DEBUG=0` the app does not start unless `SECRET_KEY` is set. The hosted services also set `ALLOWED_HOSTS`, `DATABASE_URL` and the two seed passwords.
 
 ## Workflow
 

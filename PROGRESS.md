@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-06, tkg9 with a coding agent, production hardening (#58): database connections are checked before reuse, errors and one line per request go to stdout, the seed command reads its passwords from the environment only, and the app refuses to start with DEBUG off and the development key.
+
 - 2026-12-03, Hrishikesh / Codex, approved staging QA follow-up: created one isolated sample-play production; 28/29 HTTP checks passed, with only the known login redirect failure (#38). Verified rehearsal, attendance, cue and role restrictions; restored the grader account to Actor. Saved sanitized assertions in the QA report PR (#43).
 
 - 2026-12-03, Hrishikesh / Codex, scripted site QA: tested production/staging public routes read-only and the sample-play workflow locally; 29 HTTP checks pass with proposed fixes. Added a repeatable HTTP runner, theatre-script fixture and report linking import/parsing fixes (#40, #42) and the existing login fix (#38). Shared staging writes were not performed.
