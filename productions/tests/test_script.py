@@ -59,3 +59,11 @@ class ScriptCompatibilityTests(SimpleTestCase):
     def test_single_letter_names_are_valid_but_directions_and_lowercase_are_not(self):
         text = "A: Ready.\n[LIGHTS FADE]\nStage direction: Bell.\nSCENE II\nB: Go."
         self.assertEqual(script.characters(text), ["A", "B"])
+
+    def test_names_are_bounded_at_41_characters(self):
+        longest = "X" + "Y" * 40
+        self.assertEqual(script.characters(f"{longest}: Hi.\n{longest}Z: Hi."), [longest])
+
+    def test_long_runs_of_leading_spaces_do_not_slow_name_matching(self):
+        padding = " " * 50_000
+        self.assertEqual(script.characters(f"{padding}not a name\n{padding}ANNA: Hi."), ["ANNA"])

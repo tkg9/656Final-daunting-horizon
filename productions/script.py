@@ -8,7 +8,7 @@ import re
 import unicodedata
 
 HEADING = re.compile(r"^\s*(act|scene)\b.*$", re.I | re.M)
-SPEAKER = re.compile(r"^\s*([^:]{1,41}?)\s*(?::|$)")
+MAX_NAME_CHARS = 41
 
 
 def split_scenes(text):
@@ -30,10 +30,9 @@ def split_scenes(text):
 def characters(text):
     found = []
     for line in text.splitlines():
-        match = SPEAKER.match(unicodedata.normalize("NFC", line))
-        if not match:
+        name = unicodedata.normalize("NFC", line).partition(":")[0].strip()
+        if len(name) > MAX_NAME_CHARS:
             continue
-        name = match.group(1).strip()
         if not name.isupper() or not all(c.isalpha() or c in " .'-’‑" for c in name):
             continue
         if HEADING.match(name) or name in found:
