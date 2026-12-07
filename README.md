@@ -161,10 +161,15 @@ from the script text too.
 
 Directors and stage managers can **Remove** a suggestion. Stage managers can **Add to Items
 & tasks** for a prop, costume or set piece: it is created as Needed and the suggestion then
-shows "In tracker". Cues are added on the Cue sheet instead.
+shows "In tracker". A suggestion is linked to an existing item of the same kind and name
+(trimmed, ignoring case) instead, both when it is drafted and when the button is pressed, so
+the link survives Draft again and items made by hand are not duplicated. Cues are added on
+the Cue sheet instead.
 
-Every request sent to the model is recorded against the account, including failed ones.
-`AI_DAILY_CALL_LIMIT` (default 40) caps them per account in any 24 hours. Characters belong
+Every request sent to the model is recorded against the account before it is sent, including
+failed ones. `AI_DAILY_CALL_LIMIT` (default 40) caps them per account in any 24 hours. No
+database transaction is open during the request: if the script is replaced or the scenes are
+drafted by someone else meanwhile, those scenes are left as they are. Characters belong
 to the production, so they survive Draft again and a script replacement; replacing the
 script removes the old scenes' draft. `python manage.py seed` drafts the Demo production's
 breakdown from the script text (never the model) when none of it is drafted. Run
