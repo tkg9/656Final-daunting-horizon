@@ -190,6 +190,8 @@ ol.panel-list li { justify-content: flex-start; }
 
 .table-scroll { overflow-x: auto; }
 .cue-table th:nth-child(2), .cue-table td:nth-child(2) { min-width: 6.5em; }
+.cue-table th:nth-child(3), .cue-table td:nth-child(3) { min-width: 12em; }
+.cue-table .screen-only { white-space: nowrap; }
 .table-scroll:focus-visible { outline-offset: -3px; }
 
 @media (max-width: 700px) {
