@@ -28,7 +28,8 @@ Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key
 python manage.py test
 ```
 
-Tests also run on every pull request (GitHub Actions).
+Tests and the linter run on every pull request (GitHub Actions), and a failure blocks the merge.
+Run the linter locally with `pipx run ruff==0.17.6 check .` (or `uvx ruff@0.17.6 check .`). The rules are in `ruff.toml`.
 
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
