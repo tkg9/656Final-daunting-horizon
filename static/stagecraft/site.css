@@ -206,6 +206,9 @@ ol.panel-list li { justify-content: flex-start; }
   input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=file]), select { min-height: 44px; }
   form ul label { min-height: 44px; }
   form label:has(> input[type=checkbox]) { min-height: 44px; }
+  .workspace-main td a, .workspace-main li a, .workspace-main dd a, .back a { display: inline-flex; align-items: center; min-height: 44px; }
+  .helptext, .errorlist, [role=status], [role=alert], .entry-body small, label[for^="id_actor_"], .panel-list h3 + .meta { font-size: 16px; }
+  label[for^="id_actor_"] { overflow-wrap: anywhere; }
   .workspace-nav a:hover { border-bottom-color: var(--ink); }
   .workspace-nav a[aria-current] { border-bottom-color: var(--tape); }
 }
