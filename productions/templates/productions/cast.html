@@ -77,7 +77,7 @@
     {% for actor in actors %}
       <h3 id="notes-{{ actor.pk }}">{{ actor.user.username }}</h3>
       {% if actor.note_list %}
-        <ul class="company">
+        <ul class="panel-list">
           {% for note in actor.note_list %}
             <li>
               {% include "productions/_note.html" %}
