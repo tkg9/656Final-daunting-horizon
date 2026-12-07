@@ -14,7 +14,7 @@
           <form method="post">{% csrf_token %}<input type="hidden" name="action" value="restart"><button type="submit" class="ghost">Draft again</button></form>
         {% endif %}
       </div>
-      <p class="note">Each press drafts the next scenes, up to about 12,000 characters of script. Draft again replaces the whole breakdown.</p>
+      <p class="note">Each press drafts the next scenes, up to about 12,000 characters of script. Draft again replaces the whole breakdown once the model answers for the first scenes; if the model cannot be used, the saved breakdown is kept.</p>
     {% else %}
       <p class="note">Only directors and stage managers can draft the breakdown.</p>
     {% endif %}

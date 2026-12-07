@@ -10,11 +10,11 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from productions.breakdown import MAX_CHARS
+from productions.breakdown import MAX_CHARS, MAX_REPLY_BYTES
 from productions.models import AiCall, BreakdownSuggestion, Character, Membership, Production, ProductionItem, Scene
 from productions.script import split_scenes
 
-from .test_breakdown import URLOPEN, FakeResponse, llm_payload, model_reply, sent_prompt
+from .test_breakdown import URLOPEN, FakeResponse, RawResponse, llm_payload, model_reply, sent_prompt
 
 SCRIPT = "SCENE 1. A room.\nANNA: Hi.\nBEN: Hello.\nSCENE 2. A street.\nCARL: Taxi!\nANNA: Wait."
 ROLES = ["director", "executive_producer", "stage_manager", "actor", "crew"]
@@ -149,20 +149,111 @@ class DraftOnDemandTests(BreakdownPageTestCase):
         self.assertEqual(texts, {"Kettle"})
         self.assertNotContains(self.page(), "Teapot")
 
-    def test_draft_again_clears_every_scene_and_starts_from_the_first_batch(self):
+    @override_settings(OPENROUTER_API_KEY="test-key")
+    def test_draft_again_with_a_good_reply_clears_every_scene_and_starts_from_the_first_batch(self):
         self.add_script_scenes(3, MAX_CHARS // 2 + 1, start=3)
-        self.draft()
-        self.draft()
-        self.draft()
-        self.assertEqual(Scene.objects.filter(drafted_at__isnull=True).count(), 0)
-        self.draft(action="restart")
-        self.assertEqual(list(Scene.objects.filter(drafted_at__isnull=False).values_list("number", flat=True)), [1, 2, 3])
-        self.assertContains(self.page(), "Drafted 3 of 5 scenes")
+        with override_settings(OPENROUTER_API_KEY=""):
+            for _ in range(3):
+                self.draft()
+        self.assertEqual(set(Scene.objects.values_list("draft_source", flat=True)), {"rules"})
+        with patch(URLOPEN, side_effect=reply_to_prompt) as urlopen:
+            response = self.as_role("director").post(self.url, {"action": "restart"}, follow=True)
+            self.assertEqual(urlopen.call_count, 1)
+            self.assertContains(response, "Drafted scenes 1 to 3 with the model.")
+            self.assertEqual(dict(Scene.objects.filter(drafted_at__isnull=False).values_list("number", "draft_source")),
+                             {1: "llm", 2: "llm", 3: "llm"})
+            self.assertContains(response, "Drafted 3 of 5 scenes")
+            self.assertContains(response, ">Continue<")
+            self.draft()
+            self.draft()
+        self.assertEqual(set(Scene.objects.values_list("draft_source", flat=True)), {"llm"})
 
     def add_script_scenes(self, count, length, start):
         for number in range(start, start + count):
             text = f"SCENE {number}.\nNAME{number}: " + "x" * length
             Scene.objects.create(production=self.production, number=number, heading=f"SCENE {number}.", text=text)
+
+
+def reply_to_prompt(request, timeout):
+    """A model reply covering exactly the scenes named in the request."""
+    prompt = json.loads(request.data.decode())["messages"][1]["content"]
+    numbers = [n for n in range(1, 50) if f"--- scene {n}:" in prompt]
+    return model_reply([{"number": n, "characters": [f"NAME{n}"], "props": [f"Prop {n}"]} for n in numbers])
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", AI_DAILY_CALL_LIMIT=40)
+class DraftAgainKeepsTheDraftTests(BreakdownPageTestCase):
+    def setUp(self):
+        super().setUp()
+        with patch(URLOPEN, return_value=full_reply()):
+            self.draft()
+        self.before = self.snapshot()
+        self.calls = AiCall.objects.count()
+
+    def snapshot(self):
+        links = Scene.characters.through.objects.order_by("pk").values_list("scene__number", "character__name")
+        suggestions = BreakdownSuggestion.objects.order_by("pk").values_list("pk", "scene__number", "kind", "text", "item")
+        scenes = Scene.objects.order_by("number").values_list("number", "drafted_at", "draft_source")
+        return list(scenes), list(links), list(suggestions)
+
+    def restart(self):
+        return self.as_role("director").post(self.url, {"action": "restart"}, follow=True)
+
+    def assert_kept(self, response, why, new_calls):
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, why)
+        self.assertContains(response, "so the saved draft was kept.")
+        self.assertEqual(self.snapshot(), self.before)
+        self.assertEqual(AiCall.objects.count(), self.calls + new_calls)
+
+    @override_settings(AI_DAILY_CALL_LIMIT=1)
+    @patch(URLOPEN)
+    def test_at_the_limit(self, urlopen):
+        response = self.restart()
+        urlopen.assert_not_called()
+        self.assert_kept(response, "You have reached the limit of 1 model requests in 24 hours", 0)
+
+    @override_settings(OPENROUTER_API_KEY="")
+    @patch(URLOPEN)
+    def test_with_no_key(self, urlopen):
+        response = self.restart()
+        urlopen.assert_not_called()
+        self.assert_kept(response, "No model is set up", 0)
+
+    @patch(URLOPEN, side_effect=urllib.error.URLError("down"))
+    def test_after_a_network_error(self, urlopen):
+        self.assert_kept(self.restart(), "The model could not be reached or did not return a usable breakdown", 1)
+
+    def test_after_an_unusable_or_empty_reply(self):
+        replies = {
+            "not json": FakeResponse(llm_payload("Sure! Here is the breakdown.")),
+            "no scenes": model_reply([]),
+            "unknown scenes only": model_reply([{"number": 9, "characters": ["GHOST"]}]),
+        }
+        for calls, (name, reply) in enumerate(replies.items(), 1):
+            with self.subTest(reply=name), patch(URLOPEN, return_value=reply):
+                self.assert_kept(self.restart(), "did not return a usable breakdown", calls)
+
+    def test_a_script_replaced_during_the_request_is_left_alone(self):
+        def request(*args, **kwargs):
+            self.production.scenes.all().delete()
+            Scene.objects.create(production=self.production, number=1, heading="SCENE 1. New.", text="SCENE 1. New.\nDORA: Hi.")
+            return full_reply()
+        with patch(URLOPEN, side_effect=request):
+            response = self.restart()
+        self.assertContains(response, "nothing new was saved")
+        scene = Scene.objects.get()
+        self.assertIsNone(scene.drafted_at)
+        self.assertFalse(scene.characters.exists())
+        self.assertFalse(BreakdownSuggestion.objects.exists())
+
+    def test_an_ordinary_draft_still_falls_back_to_the_script_text(self):
+        Scene.objects.filter(number=2).update(drafted_at=None, draft_source="")
+        with override_settings(OPENROUTER_API_KEY=""):
+            response = self.as_role("director").post(self.url, follow=True)
+        self.assertContains(response, "Drafted scene 2 from the script text, because no model is set up.")
+        self.assertEqual(Scene.objects.get(number=2).draft_source, "rules")
+        self.assertEqual(Scene.objects.get(number=1).draft_source, "llm")
 
 
 class ContentTests(BreakdownPageTestCase):
@@ -291,6 +382,17 @@ class FallbackTests(BreakdownPageTestCase):
                 urlopen.assert_called_once()
                 self.assert_drafted_from_script(response, "the model did not return a usable breakdown")
 
+    def test_a_key_that_cannot_be_sent_as_a_header_is_drafted_from_the_script(self):
+        for key in ("abc\ndef", "abc\rdef", "key€"):
+            with self.subTest(key=repr(key)), override_settings(OPENROUTER_API_KEY=key), patch(URLOPEN) as urlopen:
+                Scene.objects.update(drafted_at=None, draft_source="")
+                AiCall.objects.all().delete()
+                response = self.draft()
+                urlopen.assert_not_called()
+                self.assertRedirects(response, self.url)
+                self.assertEqual(set(Scene.objects.values_list("draft_source", flat=True)), {"rules"})
+                self.assertEqual(AiCall.objects.count(), 1)
+
     @override_settings(OPENROUTER_API_KEY="test-key")
     def test_a_dropped_connection_is_drafted_from_the_script(self):
         for error in (http.client.RemoteDisconnected("closed"), http.client.IncompleteRead(b"")):
@@ -303,16 +405,26 @@ class FallbackTests(BreakdownPageTestCase):
                 self.assertEqual(AiCall.objects.count(), 1)
 
     @override_settings(OPENROUTER_API_KEY="test-key")
-    def test_no_reply_body_gives_an_error_page(self):
-        class RawResponse(FakeResponse):
-            def read(self):
-                return self.payload
+    def test_a_reply_with_no_scene_from_the_batch_is_a_failure(self):
+        for name, scenes in {"no scenes": [], "unknown scenes only": [{"number": 7, "characters": ["GHOST"]}]}.items():
+            with self.subTest(reply=name), patch(URLOPEN, return_value=model_reply(scenes)):
+                Scene.objects.update(drafted_at=None, draft_source="")
+                response = self.as_role("director").post(self.url, follow=True)
+                self.assertNotContains(response, "with the model")
+                self.assert_drafted_from_script(response, "the model did not return a usable breakdown")
 
+    @override_settings(OPENROUTER_API_KEY="test-key")
+    def test_no_reply_body_gives_an_error_page(self):
+        good = json.dumps({"scenes": [{"number": 1, "characters": ["ANNA"]}, {"number": 2, "characters": ["CARL"]}]})
+        padding = MAX_REPLY_BYTES + 1 - len(json.dumps(llm_payload(good)).encode())
+        too_long = json.dumps(llm_payload(good + " " * padding)).encode()
+        self.assertEqual(len(too_long), MAX_REPLY_BYTES + 1)
         bodies = {
             "nested content": json.dumps(llm_payload("[" * 100000)).encode(),
             "nested envelope": b"[" * 100000,
             "not utf-8": b"\xff\xfe\xfa",
             "content is a number": json.dumps(llm_payload(7)).encode(),
+            "valid but one byte over the size cap": too_long,
         }
         for name, body in bodies.items():
             with self.subTest(body=name), patch(URLOPEN, return_value=RawResponse(body)):
@@ -388,6 +500,37 @@ class DailyLimitTests(BreakdownPageTestCase):
             os.environ["AI_DAILY_CALL_LIMIT"] = "5"
             self.assertEqual(importlib.reload(config_settings).AI_DAILY_CALL_LIMIT, 5)
         importlib.reload(config_settings)
+
+
+UNSTORABLE = ["\ud800", "\udfff"] + [chr(n) for n in range(0x20)] + ["\x7f"]
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", AI_DAILY_CALL_LIMIT=1000)
+class UnstorableCharacterTests(BreakdownPageTestCase):
+    def reply_with(self, bad):
+        return model_reply([
+            {"number": 1, "characters": [f"AN{bad}NA", bad, "BEN"], "props": [f"Tea{bad}pot", "Lamp"],
+             "costumes": [f"Red{bad}coat", "Hat"], "set_pieces": [f"So{bad}fa", "Door"],
+             "cues": [{"kind": "sound", "text": f"Bell{bad}rings"}, {"kind": "lighting", "text": "Lights up"}]},
+            {"number": 2, "characters": ["CARL"]},
+        ])
+
+    def test_surrogates_and_control_characters_are_removed_from_every_text_position(self):
+        for bad in UNSTORABLE:
+            with self.subTest(character=hex(ord(bad))), patch(URLOPEN, return_value=self.reply_with(bad)):
+                Scene.objects.update(drafted_at=None, draft_source="")
+                response = self.draft()
+                self.assertRedirects(response, self.url)
+                scene = Scene.objects.get(number=1)
+                self.assertEqual(scene.draft_source, "llm")
+                joined = "" if not bad.isspace() else " "
+                names = list(Scene.characters.through.objects.filter(scene=scene).order_by("pk").values_list("character__name", flat=True))
+                texts = list(scene.suggestions.order_by("pk").values_list("text", flat=True))
+                self.assertEqual(names, [f"AN{joined}NA", "BEN"])
+                self.assertEqual(texts, [f"Tea{joined}pot", "Lamp", f"Red{joined}coat", "Hat", f"So{joined}fa", "Door",
+                                         f"Bell{joined}rings", "Lights up"])
+                for text in names + texts:
+                    self.assertNotIn(bad, text)
 
 
 class ScriptReplacementTests(BreakdownPageTestCase):
@@ -513,6 +656,27 @@ class SuggestionTests(BreakdownPageTestCase):
         self.assertEqual(ProductionItem.objects.count(), 1)
         self.assertContains(response, "Teapot is already in Items &amp; tasks.")
         self.assertContains(response, "In tracker", count=1)
+
+    def test_item_names_are_normalised_like_suggestion_text(self):
+        coat = ProductionItem.objects.create(production=self.production, name=" red   COAT ", kind="costume")
+        cafe = ProductionItem.objects.create(production=self.production, name="Café\ttable", kind="set")
+        self.as_role("stage_manager").post(self.track_url(self.costume))
+        self.costume.refresh_from_db()
+        self.assertEqual(self.costume.item, coat)
+        reply = model_reply([{"number": 1, "characters": ["ANNA"], "set_pieces": ["Café table"]}])
+        with override_settings(OPENROUTER_API_KEY="test-key"), patch(URLOPEN, return_value=reply):
+            self.draft("director", action="restart")
+        self.assertEqual(BreakdownSuggestion.objects.get(text="Café table").item, cafe)
+        self.assertEqual(ProductionItem.objects.count(), 2)
+
+    def test_the_oldest_of_two_matching_items_is_linked(self):
+        oldest = ProductionItem.objects.create(production=self.production, name="Teapot", kind="prop")
+        ProductionItem.objects.create(production=self.production, name="teapot", kind="prop")
+        self.as_role("stage_manager").post(self.track_url(self.prop))
+        self.prop.refresh_from_db()
+        self.assertEqual(self.prop.item, oldest)
+        self.assertEqual(self.redraft().item, oldest)
+        self.assertEqual(ProductionItem.objects.count(), 2)
 
     def test_only_stage_managers_see_and_use_the_add_button(self):
         self.assertContains(self.page("stage_manager"), self.track_url(self.prop))

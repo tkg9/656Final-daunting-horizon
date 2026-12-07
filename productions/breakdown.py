@@ -4,7 +4,8 @@ draft_next_batch() drafts the next batch of undrafted scenes. When
 OPENROUTER_API_KEY is set and the account is under AI_DAILY_CALL_LIMIT, the
 batch goes to OpenRouter and the JSON reply is validated before it is saved.
 Otherwise, and whenever that call or its reply fails, the batch is drafted from
-the script parser in script.py. This is the only module that calls the model.
+the script parser in script.py, except on a restart (Draft again), where the
+saved draft is kept instead. This is the only module that calls the model.
 The request runs with no transaction open: the batch is chosen under a short
 production lock, the request is counted under a short lock on the user's row,
 and the result is saved under the production lock again, skipping scenes that
@@ -37,10 +38,16 @@ MAX_CHARS = 12000
 MAX_NAME_CHARS = 80
 MAX_TEXT_CHARS = 200
 MAX_ENTRIES = 40
+MAX_REPLY_BYTES = 200_000
 SUGGESTION_LISTS = {"props": "prop", "costumes": "costume", "set_pieces": "set"}
 CUE_KINDS = {"lighting": "lighting_cue", "sound": "sound_cue", "set": "set_cue"}
 NETWORK_FAILURES = (OSError, http.client.HTTPException)
 SceneLink = Scene.characters.through
+KEPT_BECAUSE = {
+    "no_key": "No model is set up",
+    "limit": "You have reached the limit of {limit} model requests in 24 hours",
+    "failed": "The model could not be reached or did not return a usable breakdown",
+}
 
 
 @dataclass
@@ -55,9 +62,12 @@ class BatchResult:
     drafted: list = field(default_factory=list)
     by_rules: list = field(default_factory=list)
     reason: str = ""
+    kept: bool = False
 
     @property
     def message(self):
+        if self.kept:
+            return KEPT_BECAUSE[self.reason].format(limit=settings.AI_DAILY_CALL_LIMIT) + ", so the saved draft was kept."
         if self.reason == "stale":
             return "The script changed or someone else drafted these scenes during the request, so nothing new was saved."
         if not self.drafted:
@@ -76,18 +86,25 @@ class BatchResult:
 
 
 def draft_next_batch(production, user, restart=False):
-    """Choose a batch, ask the model with no transaction open, then save the scenes that are still undrafted."""
+    """Choose a batch, ask the model with no transaction open, then save the scenes that are still undrafted.
+
+    On a restart the saved draft is cleared only once the model has given a usable reply for the first batch.
+    """
     with transaction.atomic():
         _lock(production)
-        if restart:
-            clear(production)
-        batch = next_batch(production.scenes.filter(drafted_at__isnull=True))
+        restart = restart and production.scenes.filter(drafted_at__isnull=False).exists()
+        batch = next_batch(production.scenes.all() if restart else production.scenes.filter(drafted_at__isnull=True))
     if not batch:
         return BatchResult()
     replies, reason = _ask_model(batch, production, user)
+    if restart and reason:
+        return BatchResult(reason=reason, kept=True)
     with transaction.atomic():
         _lock(production)
-        undrafted = set(production.scenes.filter(pk__in=[s.pk for s in batch], drafted_at__isnull=True).values_list("pk", flat=True))
+        still_there = production.scenes.filter(pk__in=[s.pk for s in batch])
+        if restart and still_there.exists():
+            clear(production)
+        undrafted = set(still_there.filter(drafted_at__isnull=True).values_list("pk", flat=True))
         scenes = [scene for scene in batch if scene.pk in undrafted]
         drafts = {scene.number: replies.get(scene.number) or _from_rules(scene) for scene in scenes}
         _save(production, scenes, drafts)
@@ -194,11 +211,11 @@ def _ask_model(batch, production, user):
         return {}, "limit"
     try:
         body = _chat(key, _prompt(batch))
-    except NETWORK_FAILURES as exc:
+    except (*NETWORK_FAILURES, ValueError) as exc:
         logger.warning("Breakdown model request failed for production %s: %s", production.pk, type(exc).__name__)
         return {}, "failed"
     replies = _read_reply(body, {scene.number for scene in batch})
-    return (replies, "") if replies is not None else ({}, "failed")
+    return (replies, "") if replies else ({}, "failed")
 
 
 def _record_call(user, production):
@@ -227,9 +244,11 @@ def character(production, name, known):
 
 
 def tracker_items(production):
-    """The production's props, costumes and set items, keyed the way a suggestion is matched to one."""
-    items = production.items.filter(kind__in=BreakdownSuggestion.TRACKABLE_KINDS).order_by("-pk")
-    return {_item_key(item.kind, item.name): item for item in items}
+    """The production's props, costumes and set items, keyed the way a suggestion is matched to one; the oldest wins."""
+    items = {}
+    for item in production.items.filter(kind__in=BreakdownSuggestion.TRACKABLE_KINDS).order_by("pk"):
+        items.setdefault(_item_key(item.kind, item.name), item)
+    return items
 
 
 def matching_item(items, kind, text):
@@ -237,7 +256,7 @@ def matching_item(items, kind, text):
 
 
 def _item_key(kind, name):
-    return kind, name.strip().lower()
+    return kind, _clean(name, MAX_TEXT_CHARS).lower()
 
 
 def add_to_tracker(production, suggestion):
@@ -277,8 +296,10 @@ def _as_list(value):
 
 
 def _clean(value, limit):
+    """Model or script text made storable: no surrogates or control characters, NFC, whitespace collapsed, cut to limit."""
     if not isinstance(value, str):
         return ""
+    value = "".join(c for c in value if c.isspace() or unicodedata.category(c) not in ("Cs", "Cc"))
     return " ".join(unicodedata.normalize("NFC", value).split())[:limit].strip()
 
 
@@ -327,18 +348,29 @@ def _chat(key, prompt):
         OPENROUTER_URL,
         data=json.dumps(payload).encode(),
         headers={
-            "Authorization": f"Bearer {key}",
+            "Authorization": _header_value(f"Bearer {key}"),
             "Content-Type": "application/json",
         },
         method="POST",
     )
+    # The timeout applies to each connect and read, not to the whole request.
     with urllib.request.urlopen(request, timeout=20) as response:
-        return response.read()
+        return response.read(MAX_REPLY_BYTES + 1)
+
+
+def _header_value(value):
+    """The value, if http.client can send it as a header; otherwise ValueError."""
+    if "\r" in value or "\n" in value:
+        raise ValueError("header value contains a line break")
+    value.encode("latin-1")
+    return value
 
 
 def _read_reply(body, numbers):
     """Validated drafts from the raw response body, or None if any step fails. The body is untrusted."""
     try:
+        if len(body) > MAX_REPLY_BYTES:
+            raise ValueError("reply longer than MAX_REPLY_BYTES")
         text = json.loads(body.decode())["choices"][0]["message"]["content"].strip()
         if text.startswith("```"):
             text = text.split("\n", 1)[-1]
