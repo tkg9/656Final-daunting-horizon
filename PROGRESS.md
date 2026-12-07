@@ -11,7 +11,7 @@ One line per person: who is working on what.
 
 ## Done
 
-- 2026-12-06, tkg9 with a coding agent, A/B page (#53): a test for each counting rule, including the click under production settings (HTTPS behind the proxy, CSRF on, both production hosts) and a simulated bot run; `clear_abtest_visits` command to delete test visits; README section with the clearing step. No change to the page's behaviour.
+- 2026-12-06, tkg9 with a coding agent, A/B page (#53): a test for each counting rule, including the click under production settings (HTTPS behind the proxy, CSRF on, both production hosts) and a simulated bot run; `clear_abtest_visits` command that names the database and deletes test visits; README section with the clearing step. Two small behaviour changes from review: a HEAD request stores no visit, and `/bdcabb0/` and `/bdcabb0/stats/` redirect to the paths without the slash.
 
 - 2026-12-03, Hrishikesh / Codex, approved staging QA follow-up: created one isolated sample-play production; 28/29 HTTP checks passed, with only the known login redirect failure (#38). Verified rehearsal, attendance, cue and role restrictions; restored the grader account to Actor. Saved sanitized assertions in the QA report PR (#43).
 
