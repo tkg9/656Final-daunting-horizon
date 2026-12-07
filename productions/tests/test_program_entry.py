@@ -64,7 +64,7 @@ class BioTests(ProgramEntryTestCase):
     def test_autosave_saves_and_returns_json(self):
         r = self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX)
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json(), {"saved": True, "complete": False, "length": 12})
+        self.assertEqual(r.json(), {"saved": True, "complete": False, "missing": "a photo", "length": 12})
         self.assertEqual(self.entry().bio, "Plays Emily.")
 
     def test_bio_of_500_is_accepted_and_501_is_rejected_without_truncating(self):
@@ -447,3 +447,30 @@ class EntryMessageTests(ProgramEntryTestCase):
         self.assertIn('<p role="status">Something else happened.</p>', above)
         self.assertNotIn("Photo saved.", above)
         self.assertEqual(page.count("Photo saved."), 1)
+
+
+class StillNeededTests(ProgramEntryTestCase):
+    def test_missing_names_what_is_still_needed(self):
+        entry = ProgramEntry(membership=self.alice_membership)
+        self.assertEqual(entry.missing, "a photo and a bio")
+        entry.bio = "  \n "
+        self.assertEqual(entry.missing, "a photo and a bio")
+        entry.bio = "Plays Emily."
+        self.assertEqual(entry.missing, "a photo")
+        entry.photo = image_bytes()
+        self.assertEqual(entry.missing, "")
+        entry.bio = ""
+        self.assertEqual(entry.missing, "a bio")
+
+    def test_page_says_what_is_still_needed_until_complete(self):
+        self.assertContains(self.client.get(self.detail_url), "<p>Still needed: <span data-missing>a photo and a bio</span>.</p>")
+        self.post_photo(image_bytes())
+        self.assertContains(self.client.get(self.detail_url), "<p>Still needed: <span data-missing>a bio</span>.</p>")
+        self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX)
+        self.assertContains(self.client.get(self.detail_url), "<p hidden>Still needed: <span data-missing></span>.</p>")
+
+    def test_autosave_returns_what_is_still_needed(self):
+        self.assertEqual(self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX).json()["missing"], "a photo")
+        self.post_photo(image_bytes())
+        self.assertEqual(self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX).json()["missing"], "")
+        self.assertEqual(self.client.post(self.bio_url, {"bio": " "}, **AJAX).json()["missing"], "a bio")

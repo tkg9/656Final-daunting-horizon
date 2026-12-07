@@ -11,6 +11,7 @@
     const count = form.querySelector("[data-count]");
     const status = form.querySelector(".entry-save-status");
     const tape = root.querySelector("summary .tape");
+    const missing = root.querySelector("[data-missing]");
     const DEBOUNCE_MS = 800;
     const RETRY_MS = 3000;
     let timer = null;
@@ -19,9 +20,11 @@
 
     form.querySelector(".entry-save").hidden = true;
 
-    function setComplete(complete) {
+    function setComplete(complete, stillNeeded) {
       tape.textContent = complete ? "Done" : "To do";
       tape.classList.toggle("go", complete);
+      missing.textContent = stillNeeded;
+      missing.parentElement.hidden = !stillNeeded;
     }
 
     function schedule(delay) {
@@ -50,7 +53,7 @@
         }
         if (!response.ok || !data.saved) throw new Error("save failed");
         lastSaved = sent;
-        setComplete(data.complete);
+        setComplete(data.complete, data.missing);
         status.textContent = "Saved";
       } catch (error) {
         status.textContent = "Couldn't save — retrying";

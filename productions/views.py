@@ -409,7 +409,7 @@ def program_entry_bio(request, pk):
     entry.bio = bio
     entry.save(update_fields=["bio", "updated_at"])
     if wants_json:
-        return JsonResponse({"saved": True, "complete": entry.is_complete, "length": len(bio)})
+        return JsonResponse({"saved": True, "complete": entry.is_complete, "missing": entry.missing, "length": len(bio)})
     return _program_entry_redirect(request, production, messages.SUCCESS, "Bio saved.")
 
 
