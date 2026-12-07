@@ -31,6 +31,17 @@ def mpo_bytes(main, **save_args):
     return data
 
 
+def rotated_bands():
+    """A 900x300 picture in red, green and blue bands, stored turned for EXIF orientation 6. Returns (image, exif)."""
+    displayed = Image.new("RGB", (900, 300), (255, 0, 0))
+    displayed.paste((0, 255, 0), (300, 0, 600, 300))
+    displayed.paste((0, 0, 255), (600, 0, 900, 300))
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    # Orientation 6 means "rotate 90 degrees clockwise to display", so store it turned the other way.
+    return displayed.transpose(Image.Transpose.ROTATE_90), exif
+
+
 def upload(data, name="me.png"):
     return SimpleUploadedFile(name, data)
 
@@ -58,6 +69,14 @@ class ProgramEntryTestCase(TestCase):
 
     def post_photo(self, data, follow=True, **fields):
         return self.client.post(self.photo_url, {"photo": upload(data), **fields}, follow=follow)
+
+    def assert_crop_lands_in_middle_band(self, data):
+        """Crop a square inside the displayed green band of a rotated_bands() upload."""
+        self.post_photo(data, crop_x="350", crop_y="50", crop_size="200")
+        photo = self.photo_image()
+        for point in [(20, 20), (300, 300), (580, 580)]:
+            r, g, b = photo.getpixel(point)
+            self.assertTrue(g > 200 and r < 60 and b < 60, f"crop inside the green middle band at {point}")
 
 
 class BioTests(ProgramEntryTestCase):
@@ -144,17 +163,11 @@ class PhotoUploadTests(ProgramEntryTestCase):
         self.assertFalse(self.entry().has_photo)
 
     def test_exif_rotated_jpeg_crop_applies_to_displayed_orientation(self):
-        # Stored 300x600 with orientation 6 (rotate 90 CW to display): displays as 600x300.
-        stored = Image.new("RGB", (300, 600), (255, 0, 0))
-        stored.paste((0, 0, 255), (0, 300, 300, 600))
-        exif = Image.Exif()
-        exif[0x0112] = 6
+        stored, exif = rotated_bands()
         out = io.BytesIO()
         stored.save(out, "JPEG", quality=95, exif=exif)
-        # Displayed: the stored bottom half becomes the left half, so left = blue, right = red.
-        self.post_photo(out.getvalue(), crop_x="0", crop_y="0", crop_size="300")
-        r, g, b = self.photo_image().getpixel((200, 200))
-        self.assertTrue(b > 200 and r < 60, "left square of the displayed image is blue")
+        self.assertEqual(Image.open(io.BytesIO(out.getvalue())).format, "JPEG")
+        self.assert_crop_lands_in_middle_band(out.getvalue())
 
     def test_webp_gif_and_transparent_png_are_accepted(self):
         self.post_photo(image_bytes(fmt="WEBP"))
@@ -338,20 +351,8 @@ class MpoPhotoTests(ProgramEntryTestCase):
         self.assertTrue(r > 200 and g < 60, "the main red picture is saved, not the green second one")
 
     def test_exif_rotated_mpo_crop_applies_to_displayed_orientation(self):
-        # As displayed: 900x300 in red, green and blue bands, each 300 wide.
-        displayed = Image.new("RGB", (900, 300), (255, 0, 0))
-        displayed.paste((0, 255, 0), (300, 0, 600, 300))
-        displayed.paste((0, 0, 255), (600, 0, 900, 300))
-        exif = Image.Exif()
-        exif[0x0112] = 6
-        # Orientation 6 means "rotate 90 degrees clockwise to display", so store it turned the other way.
-        stored = displayed.transpose(Image.Transpose.ROTATE_90)
-        self.assertEqual(stored.size, (300, 900))
-        self.post_photo(mpo_bytes(stored, quality=95, exif=exif), crop_x="350", crop_y="50", crop_size="200")
-        photo = self.photo_image()
-        for point in [(20, 20), (300, 300), (580, 580)]:
-            r, g, b = photo.getpixel(point)
-            self.assertTrue(g > 200 and r < 60 and b < 60, f"crop inside the green middle band at {point}")
+        stored, exif = rotated_bands()
+        self.assert_crop_lands_in_middle_band(mpo_bytes(stored, quality=95, exif=exif))
 
     def test_large_mpo_is_decoded_small_and_crop_still_lands(self):
         source = Image.new("RGB", (6000, 4000), (255, 255, 255))
