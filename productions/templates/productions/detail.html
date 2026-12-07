@@ -5,14 +5,15 @@
   <h1>{{ production.title }}</h1>
   <p>Your role: <span class="tape">{{ membership.get_role_display }}</span></p>
 
-  {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+  {% for message in messages %}{% if message not in entry_messages %}<p role="status">{{ message }}</p>{% endif %}{% endfor %}
 
   <h2>Your checklist</h2>
   <div class="checklist">
-    <details class="checklist-item" id="program-entry"{% if not entry.is_complete %} open{% endif %}>
+    <details class="checklist-item" id="program-entry"{% if not entry.is_complete or entry_messages %} open{% endif %}>
       <summary><span class="checklist-title">Program entry</span>{% if entry.is_complete %}{% tape "Done" "go" %}{% else %}{% tape "To do" %}{% endif %}</summary>
       <div class="entry-body">
         <p>Your photo and bio for the printed program. Add both to finish this item.</p>
+        {% if entry_messages %}<div>{% for message in entry_messages %}<p role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
         <form method="post" action="{% url 'program-entry-photo-upload' production.pk %}" enctype="multipart/form-data" class="entry-photo" data-max-bytes="{{ photo_max_bytes }}">
           {% csrf_token %}
           <div class="entry-thumb">

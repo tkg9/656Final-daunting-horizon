@@ -2,13 +2,17 @@ import io
 import re
 from unittest import mock, skipUnless
 
+from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.contrib.sessions.backends.db import SessionStore
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from PIL import Image, features
 
 from productions.models import Membership, ProgramEntry, Production
 from productions.program_photo import DRAFT_MIN_SIDE, process_photo
+from productions.views import PROGRAM_ENTRY_MESSAGE, production_detail
 
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 
@@ -388,3 +392,58 @@ class RefusalWordingTests(ProgramEntryTestCase):
         heic = b"\0\0\0\x18ftypheic\0\0\0\0mif1heic" + b"\0" * 64
         self.assert_refused(heic, "IMG_0001.HEIC")
         self.assert_refused(b"%PDF-1.4 not an image", "me.pdf")
+
+
+class EntryMessageTests(ProgramEntryTestCase):
+    def item(self, response):
+        """The Program entry item, from its opening tag to the start of the photo form."""
+        page = response.content.decode()
+        start = page.rindex("<details", 0, page.index('id="program-entry"'))
+        return page[start:page.index('class="entry-photo"', start)]
+
+    def above_checklist(self, response):
+        page = response.content.decode()
+        return page[:page.index("Your checklist")]
+
+    def assert_in_item(self, response, html):
+        self.assertEqual(response.redirect_chain[-1][0], self.detail_url + "#program-entry")
+        item = self.item(response)
+        self.assertRegex(item, r"^<details[^>]*\sopen\b")
+        self.assertRegex(item, re.escape(html) + r"[^<]*</p></div>\s*<form[^>]*$", "directly above the photo form")
+        self.assertNotIn(html, self.above_checklist(response))
+
+    def test_refused_photo_is_an_alert_inside_the_open_item(self):
+        r = self.post_photo(image_bytes(fmt="BMP"))
+        self.assert_in_item(r, '<p role="alert">That photo is not a JPEG, PNG, WebP or GIF.')
+
+    def test_missing_photo_is_an_alert_inside_the_item(self):
+        r = self.client.post(self.photo_url, {}, follow=True)
+        self.assert_in_item(r, '<p role="alert">Choose a photo to upload.')
+
+    def test_saved_photo_is_a_status_and_keeps_a_complete_item_open_once(self):
+        self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX)
+        r = self.post_photo(image_bytes())
+        self.assertTrue(self.entry().is_complete)
+        self.assert_in_item(r, '<p role="status">Photo saved.')
+        again = self.client.get(self.detail_url)
+        self.assertNotRegex(self.item(again), r"^<details[^>]*\sopen\b")
+        self.assertNotContains(again, "Photo saved.")
+
+    def test_bio_messages_without_js_are_inside_the_item(self):
+        r = self.client.post(self.bio_url, {"bio": "Plays Emily."}, follow=True)
+        self.assert_in_item(r, '<p role="status">Bio saved.')
+        r = self.client.post(self.bio_url, {"bio": "y" * 501}, follow=True)
+        self.assert_in_item(r, '<p role="alert">Keep your bio to 500 characters or fewer.')
+
+    def test_other_messages_stay_above_the_checklist(self):
+        request = RequestFactory().get(self.detail_url)
+        request.user = self.alice
+        request.session = SessionStore()
+        request._messages = FallbackStorage(request)
+        messages.info(request, "Something else happened.")
+        messages.success(request, "Photo saved.", extra_tags=PROGRAM_ENTRY_MESSAGE)
+        page = production_detail(request, self.production.pk).content.decode()
+        above = page[:page.index("Your checklist")]
+        self.assertIn('<p role="status">Something else happened.</p>', above)
+        self.assertNotIn("Photo saved.", above)
+        self.assertEqual(page.count("Photo saved."), 1)

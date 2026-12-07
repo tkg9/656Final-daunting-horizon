@@ -21,6 +21,7 @@ from .poster import process_poster
 from .program_photo import PhotoError, process_photo
 
 EDITORS = EDITOR_ROLES
+PROGRAM_ENTRY_MESSAGE = "program-entry"
 
 
 def _membership(request, pk):
@@ -76,6 +77,7 @@ def production_detail(request, pk):
         "cue_count": Cue.objects.filter(line__scene__production=production).count(),
         "upcoming": _upcoming_rehearsals(production) if membership.can_edit else [],
         "entry": ProgramEntry.objects.get_or_create(membership=membership)[0],
+        "entry_messages": [m for m in messages.get_messages(request) if m.extra_tags == PROGRAM_ENTRY_MESSAGE],
         "photo_max_bytes": settings.PROGRAM_PHOTO_MAX_BYTES,
     })
 
@@ -387,7 +389,8 @@ def production_poster(request, pk):
     return response
 
 
-def _program_entry_redirect(production):
+def _program_entry_redirect(request, production, level, text):
+    messages.add_message(request, level, text, extra_tags=PROGRAM_ENTRY_MESSAGE)
     return redirect(reverse("production-detail", args=[production.pk]) + "#program-entry")
 
 
@@ -402,14 +405,12 @@ def program_entry_bio(request, pk):
         error = f"Keep your bio to {ProgramEntry.BIO_MAX_LENGTH} characters or fewer."
         if wants_json:
             return JsonResponse({"saved": False, "error": error}, status=400)
-        messages.error(request, error)
-        return _program_entry_redirect(production)
+        return _program_entry_redirect(request, production, messages.ERROR, error)
     entry.bio = bio
     entry.save(update_fields=["bio", "updated_at"])
     if wants_json:
         return JsonResponse({"saved": True, "complete": entry.is_complete, "length": len(bio)})
-    messages.success(request, "Bio saved.")
-    return _program_entry_redirect(production)
+    return _program_entry_redirect(request, production, messages.SUCCESS, "Bio saved.")
 
 
 @login_required
@@ -419,15 +420,12 @@ def program_entry_photo_upload(request, pk):
     entry, _ = ProgramEntry.objects.get_or_create(membership=membership)
     upload = request.FILES.get("photo")
     if upload is None:
-        messages.error(request, "Choose a photo to upload.")
-        return _program_entry_redirect(production)
+        return _program_entry_redirect(request, production, messages.ERROR, "Choose a photo to upload.")
     try:
         entry.set_photo(process_photo(upload, request.POST))
     except PhotoError as error:
-        messages.error(request, str(error))
-    else:
-        messages.success(request, "Photo saved.")
-    return _program_entry_redirect(production)
+        return _program_entry_redirect(request, production, messages.ERROR, str(error))
+    return _program_entry_redirect(request, production, messages.SUCCESS, "Photo saved.")
 
 
 @login_required
