@@ -4,7 +4,8 @@ draft_next_batch() drafts the next batch of undrafted scenes. When
 OPENROUTER_API_KEY is set and the account is under AI_DAILY_CALL_LIMIT, the
 batch goes to OpenRouter and the JSON reply is validated before it is saved.
 Otherwise, and whenever that call or its reply fails, the batch is drafted from
-the script parser in script.py. This is the only module that calls the model.
+the script parser in script.py, except on a restart (Draft again), where the
+saved draft is kept instead. This is the only module that calls the model.
 The request runs with no transaction open: the batch is chosen under a short
 production lock, the request is counted under a short lock on the user's row,
 and the result is saved under the production lock again, skipping scenes that
@@ -41,6 +42,11 @@ SUGGESTION_LISTS = {"props": "prop", "costumes": "costume", "set_pieces": "set"}
 CUE_KINDS = {"lighting": "lighting_cue", "sound": "sound_cue", "set": "set_cue"}
 NETWORK_FAILURES = (OSError, http.client.HTTPException)
 SceneLink = Scene.characters.through
+KEPT_BECAUSE = {
+    "no_key": "No model is set up",
+    "limit": "You have reached the limit of {limit} model requests in 24 hours",
+    "failed": "The model could not be reached or did not return a usable breakdown",
+}
 
 
 @dataclass
@@ -55,9 +61,12 @@ class BatchResult:
     drafted: list = field(default_factory=list)
     by_rules: list = field(default_factory=list)
     reason: str = ""
+    kept: bool = False
 
     @property
     def message(self):
+        if self.kept:
+            return KEPT_BECAUSE[self.reason].format(limit=settings.AI_DAILY_CALL_LIMIT) + ", so the saved draft was kept."
         if self.reason == "stale":
             return "The script changed or someone else drafted these scenes during the request, so nothing new was saved."
         if not self.drafted:
@@ -76,18 +85,25 @@ class BatchResult:
 
 
 def draft_next_batch(production, user, restart=False):
-    """Choose a batch, ask the model with no transaction open, then save the scenes that are still undrafted."""
+    """Choose a batch, ask the model with no transaction open, then save the scenes that are still undrafted.
+
+    On a restart the saved draft is cleared only once the model has given a usable reply for the first batch.
+    """
     with transaction.atomic():
         _lock(production)
-        if restart:
-            clear(production)
-        batch = next_batch(production.scenes.filter(drafted_at__isnull=True))
+        restart = restart and production.scenes.filter(drafted_at__isnull=False).exists()
+        batch = next_batch(production.scenes.all() if restart else production.scenes.filter(drafted_at__isnull=True))
     if not batch:
         return BatchResult()
     replies, reason = _ask_model(batch, production, user)
+    if restart and reason:
+        return BatchResult(reason=reason, kept=True)
     with transaction.atomic():
         _lock(production)
-        undrafted = set(production.scenes.filter(pk__in=[s.pk for s in batch], drafted_at__isnull=True).values_list("pk", flat=True))
+        still_there = production.scenes.filter(pk__in=[s.pk for s in batch])
+        if restart and still_there.exists():
+            clear(production)
+        undrafted = set(still_there.filter(drafted_at__isnull=True).values_list("pk", flat=True))
         scenes = [scene for scene in batch if scene.pk in undrafted]
         drafts = {scene.number: replies.get(scene.number) or _from_rules(scene) for scene in scenes}
         _save(production, scenes, drafts)

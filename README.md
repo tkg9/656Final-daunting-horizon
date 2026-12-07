@@ -147,17 +147,19 @@ the model; it shows the saved draft and "Drafted N of M scenes". A director or s
 manager presses **Draft breakdown**, then **Continue** until every scene is drafted. Each
 press sends one batch of consecutive scenes, up to 12,000 characters of script, so no
 request waits on more than one model call; a scene longer than that goes alone, cut to
-12,000 characters. **Draft again** clears the whole draft and starts from the first batch.
-Other roles read the saved draft and get a 404 on every change.
+12,000 characters. **Draft again** starts over from the first batch: once the model has given
+a usable reply for it, the whole draft is cleared and that batch is saved. If the model cannot
+be used (no key, the daily limit, an error or an unusable reply), the saved draft is kept and
+the page says why. Other roles read the saved draft and get a 404 on every change.
 
 For each scene the draft lists the characters who speak and suggested props, costumes,
 set pieces and lighting, sound or set cues. The page also lists every character once, in
 order of first appearance. The model must reply with JSON; the reply is checked before
 anything is saved (unknown scenes and wrong types dropped, names cut to 80 characters,
-suggestions to 200, at most 40 entries per list). With no key, a failed or timed-out call,
-an unusable reply, or the daily limit reached, the batch is drafted from the script text
-(speaking characters only) and the page says why. A scene the reply leaves out is drafted
-from the script text too.
+suggestions to 200, at most 40 entries per list). On **Draft breakdown** or **Continue**,
+with no key, a failed or timed-out call, an unusable reply, or the daily limit reached, the
+batch is drafted from the script text (speaking characters only) and the page says why. A
+scene the reply leaves out is drafted from the script text too.
 
 Directors and stage managers can **Remove** a suggestion. Stage managers can **Add to Items
 & tasks** for a prop, costume or set piece: it is created as Needed and the suggestion then
