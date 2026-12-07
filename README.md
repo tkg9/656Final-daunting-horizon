@@ -53,6 +53,8 @@ the team nickname `daunting-horizon`), and its live results are at
 - `/bdcabb0/stats` returns JSON with impressions and clicks per variant and
   `preferred`, the variant with the higher click rate (clicks divided by
   impressions). With no data or a tie it answers `kudos`.
+- `/bdcabb0/` and `/bdcabb0/stats/` permanently redirect to the paths without the
+  slash. The redirect stores no visit.
 
 Test visits count in the graded run, so delete them just before it. The free web
 service has no shell, so run the command from a developer machine against the

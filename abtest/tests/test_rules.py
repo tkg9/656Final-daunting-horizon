@@ -28,6 +28,18 @@ class Rule01PublicPageTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertFalse(r.wsgi_request.user.is_authenticated)
 
+    def test_trailing_slash_redirects_permanently_without_a_visit(self):
+        r = self.client.get(f"{PAGE}/")
+        self.assertEqual(r.status_code, 301)
+        self.assertEqual(r["Location"], PAGE)
+        self.assertEqual(Visit.objects.count(), 0)
+
+    def test_following_the_slash_redirect_stores_one_impression(self):
+        r = self.client.get(f"{PAGE}/", follow=True)
+        self.assertEqual(r.redirect_chain, [(PAGE, 301)])
+        self.assertEqual(len(buttons(r.content.decode())), 1)
+        self.assertEqual(Visit.objects.count(), 1)
+
     def test_page_has_no_script_or_popup(self):
         html = self.client.get(PAGE).content.decode().lower()
         for marker in ("<script", "<dialog", "<iframe", "javascript:", "modal"):
@@ -162,6 +174,13 @@ class Rule09StatsTests(TestCase):
     def test_stats_is_public_and_stores_no_visit(self):
         self.stats()
         self.assertEqual(Visit.objects.count(), 0)
+
+    def test_stats_trailing_slash_redirects_permanently(self):
+        make_visits("thanks", 2, 1)
+        r = Client().get(f"{PAGE}/stats/", follow=True)
+        self.assertEqual(r.redirect_chain, [(f"{PAGE}/stats", 301)])
+        self.assertEqual(r.json()["preferred"], "thanks")
+        self.assertEqual(Visit.objects.count(), 2)
 
     def test_counts_come_from_the_database(self):
         make_visits("kudos", 7, 3)
