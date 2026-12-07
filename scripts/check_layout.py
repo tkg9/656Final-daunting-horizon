@@ -5,17 +5,25 @@ measurements and save screenshots as evidence. A developer tool: Playwright is
 not in requirements.txt and CI does not run this.
 
 Inputs:
-  BASE_URL            first argument; only http://127.0.0.1 or http://localhost
+  BASE_URL            first argument; only http://127.0.0.1[:port] or
+                      http://localhost[:port], with no path, user, query or fragment
   LAYOUT_USERNAME     an account that is a member of the productions checked
   LAYOUT_PASSWORD     its password (read from the environment, never stored)
   --production ID     production to check; repeat to check several. Default:
                       the first card on My productions. Screenshots come from
                       the first production.
-  --no-screenshots    measure only
+  --allow-skip PAGE   let PAGE (e.g. attendance) be skipped without failing;
+                      repeatable. Any other page that cannot be measured fails.
+  --no-screenshots    measure only; otherwise the screenshots are rewritten
 
-Outputs: a table on stdout; exit status 1 if any rule fails, 2 on bad input.
-Screenshots go to docs/mgt656/sprints/img/ as <page>-phone.png, plus
-<page>-desktop.png for the overview, Script and Cue sheet.
+Pages: home, login, login error, My productions, and per production the
+overview, Info, Script, Breakdown, Rehearsals, Attendance (first rehearsal),
+Cue sheet, Items & tasks, Company and a Company invite error. The app has no
+sign-up page, so none is opened.
+
+Outputs: a table on stdout; exit status 1 if any rule fails or a page is not
+measured, 2 on bad input. Screenshots go to docs/mgt656/sprints/img/ as
+<page>-phone.png, plus <page>-desktop.png for the overview, Script and Cue sheet.
 Side effects: logs in, and on the phone submits a wrong password and an unknown
 company email to show the error summaries. Nothing is saved by either.
 
@@ -32,8 +40,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-from playwright.sync_api import sync_playwright
-
+LOCAL_HOSTS = ('127.0.0.1', 'localhost')
 PHONE = {'width': 390, 'height': 844}
 DESKTOP = {'width': 1280, 'height': 800}
 IMG_DIR = Path(__file__).resolve().parent.parent / 'docs/mgt656/sprints/img'
@@ -41,12 +48,31 @@ DESKTOP_SHOTS = {'overview', 'script', 'cue-sheet'}
 SHOT_MAX_HEIGHT = {'phone': 2400, 'desktop': 1400}
 MIN_TEXT = 16
 MIN_CONTROL = 44
-SIGNUP_PATHS = ['/signup/', '/accounts/signup/', '/register/']
 PRODUCTION_PAGES = [
     ('overview', ''), ('info', 'info/'), ('script', 'script/'), ('breakdown', 'breakdown/'),
     ('rehearsals', 'rehearsals/'), ('attendance', None), ('cue-sheet', 'cues/'), ('items', 'items/'),
     ('company', 'company/'),
 ]
+
+
+def local_base_url(url):
+    """Return http://host[:port] rebuilt from url if it names a local server, else None."""
+    if any(c in url for c in '\\@#?') or any(c.isspace() or not c.isprintable() for c in url):
+        return None
+    parts = urlparse(url)
+    if parts.scheme != 'http' or parts.path not in ('', '/') or parts.params or parts.hostname not in LOCAL_HOSTS:
+        return None
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    return f'http://{parts.hostname}' + (f':{port}' if port else '')
+
+
+def require_local(page):
+    if urlparse(page.url).hostname not in LOCAL_HOSTS:
+        sys.exit(f'Stopped: the browser is on {urlparse(page.url).hostname!r}, not 127.0.0.1 or localhost.')
+
 
 MEASURE = r"""
 (phone) => {
@@ -196,11 +222,29 @@ def check(name, width, m, expect_errors=False):
 
 
 class Run:
-    def __init__(self, base, screenshots):
+    def __init__(self, base, screenshots, allow_skip):
         self.base = base
         self.screenshots = screenshots
+        self.allow_skip = set(allow_skip)
         self.rows = []
         self.failures = []
+        self.skipped = []
+
+    def skip(self, name, width, reason):
+        allowed = name.split(' ')[0] in self.allow_skip
+        self.rows.append([name, width, '-', '-', '-', '-', '-', '-', f"{'skipped (allowed)' if allowed else 'NOT MEASURED'}: {reason}"])
+        self.skipped.append(f'{name} {width}')
+        if not allowed:
+            self.failures.append(f'{name} {width}: not measured ({reason})')
+
+    def visit(self, page, name, width, path, shot=None):
+        """Open path and measure it; a page that does not return 200 counts as not measured."""
+        status = self.goto(page, path)
+        if status != 200:
+            self.skip(name, width, f'HTTP {status}')
+            return False
+        self.measure(page, name, width, shot)
+        return True
 
     def measure(self, page, name, width, shot=None, expect_errors=False):
         page.evaluate('document.fonts.ready.then(() => true)')
@@ -221,12 +265,19 @@ class Run:
         return response.status if response else 0
 
 
-def log_in(page, base, username, password):
-    page.goto(base + '/login/')
+def submit_login(page, username, password):
+    require_local(page)
     page.fill('#id_username', username)
+    require_local(page)
     page.fill('#id_password', password)
     with page.expect_navigation():
         page.click('main form button[type=submit]')
+    require_local(page)
+
+
+def log_in(page, base, username, password):
+    page.goto(base + '/login/')
+    submit_login(page, username, password)
     return '/login/' not in page.url
 
 
@@ -237,26 +288,21 @@ def check_width(browser, run, width, username, password, production_ids):
     page = context.new_page()
     shoot = phone
 
-    run.goto(page, '/')
-    run.measure(page, 'home', width, 'home' if shoot else None)
-    run.goto(page, '/login/')
-    run.measure(page, 'login', width, 'login' if shoot else None)
+    run.visit(page, 'home', width, '/', 'home' if shoot else None)
+    if not run.visit(page, 'login', width, '/login/', 'login' if shoot else None):
+        sys.exit('The login page did not load.')
     if phone:
-        page.fill('#id_username', username)
-        page.fill('#id_password', secrets.token_urlsafe(12))
-        with page.expect_navigation():
-            page.click('main form button[type=submit]')
+        submit_login(page, username, secrets.token_urlsafe(12))
         run.measure(page, 'login-error', width, expect_errors=True)
 
     if not log_in(page, run.base, username, password):
         sys.exit('Login failed: check LAYOUT_USERNAME and LAYOUT_PASSWORD.')
-    run.goto(page, '/productions/')
-    run.measure(page, 'productions', width, 'productions' if shoot else None)
+    listed = run.visit(page, 'productions', width, '/productions/', 'productions' if shoot else None)
     if not production_ids:
-        href = page.get_attribute('.card-title a', 'href')
-        if not href:
+        link = listed and page.query_selector('.card-title a')
+        if not link:
             sys.exit('No production found on My productions; pass --production.')
-        production_ids = [int(re.search(r'/productions/(\d+)/', href).group(1))]
+        production_ids = [int(re.search(r'/productions/(\d+)/', link.get_attribute('href')).group(1))]
 
     invite_checked = not phone
     for index, pk in enumerate(production_ids):
@@ -266,16 +312,13 @@ def check_width(browser, run, width, username, password, production_ids):
             if path is None:
                 path = attendance
                 if path is None:
-                    run.rows.append([name + suffix, width, '-', '-', '-', '-', '-', '-', 'skipped: no rehearsal'])
+                    run.skip(name + suffix, width, 'no rehearsal to open')
                     continue
             else:
                 path = f'/productions/{pk}/{path}'
-            status = run.goto(page, path)
-            if status != 200:
-                run.rows.append([name + suffix, width, '-', '-', '-', '-', '-', '-', f'skipped: HTTP {status}'])
-                continue
             shot = name if index == 0 and (phone or name in DESKTOP_SHOTS) else None
-            run.measure(page, name + suffix, width, shot)
+            if not run.visit(page, name + suffix, width, path, shot):
+                continue
             if name == 'rehearsals':
                 link = page.query_selector('main a[href*="/attendance/"]')
                 attendance = link and urlparse(link.get_attribute('href')).path
@@ -285,6 +328,8 @@ def check_width(browser, run, width, username, password, production_ids):
                     page.click('form[action$="/invite/"] button[type=submit]')
                 run.measure(page, 'company-error' + suffix, width, expect_errors=True)
                 invite_checked = True
+    if not invite_checked:
+        run.skip('company-error', width, 'no production where the account can invite')
     context.close()
     return production_ids
 
@@ -293,26 +338,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('base_url')
     parser.add_argument('--production', type=int, action='append', default=[])
+    parser.add_argument('--allow-skip', action='append', default=[], metavar='PAGE')
     parser.add_argument('--no-screenshots', action='store_true')
     parser.add_argument('--bundled', action='store_true', help="use Playwright's Chromium instead of Google Chrome")
     args = parser.parse_args()
 
-    base = args.base_url.rstrip('/')
-    if urlparse(base).hostname not in ('127.0.0.1', 'localhost'):
-        sys.exit('Refusing to run against anything but 127.0.0.1 or localhost.')
+    base = local_base_url(args.base_url)
+    if base is None:
+        print('Refusing to run: the URL must be http://127.0.0.1[:port] or http://localhost[:port] '
+              'with no path, user, query or fragment.', file=sys.stderr)
+        sys.exit(2)
     username = os.environ.get('LAYOUT_USERNAME')
     password = os.environ.get('LAYOUT_PASSWORD')
     if not username or not password:
         print('Set LAYOUT_USERNAME and LAYOUT_PASSWORD.', file=sys.stderr)
         sys.exit(2)
 
-    run = Run(base, not args.no_screenshots)
+    from playwright.sync_api import sync_playwright
+
+    run = Run(base, not args.no_screenshots, args.allow_skip)
     if run.screenshots:
         IMG_DIR.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch() if args.bundled else p.chromium.launch(channel='chrome')
         try:
-            signup = [path for path in SIGNUP_PATHS if browser.new_context().request.get(base + path).status == 200]
             ids = check_width(browser, run, 'phone', username, password, args.production)
             check_width(browser, run, 'desktop', username, password, ids)
         finally:
@@ -324,8 +373,7 @@ def main():
         print('  '.join(str(c).ljust(w) for c, w in zip(r, widths)).rstrip())
     print('\npage px: content width / viewport width. text px: body / smallest prose. '
           'control px: shortest nav link, button or field (phone).')
-    if not signup:
-        print(f"sign-up: no sign-up page ({', '.join(SIGNUP_PATHS)} are not pages), not checked.")
+    print('sign-up: the app has no sign-up page, so none is checked.')
     if run.screenshots:
         for path in sorted(IMG_DIR.glob('*-phone.png')) + sorted(IMG_DIR.glob('*-desktop.png')):
             print(f'screenshot {path.relative_to(IMG_DIR.parent.parent.parent.parent)} {path.stat().st_size // 1024} KB')
@@ -334,7 +382,10 @@ def main():
         for failure in run.failures:
             print(' -', failure)
         sys.exit(1)
-    print('\nAll rules pass.')
+    if run.skipped:
+        print(f"\nEvery measured page passes. Not measured (allowed): {', '.join(run.skipped)}.")
+    else:
+        print('\nAll rules pass.')
 
 
 if __name__ == '__main__':
