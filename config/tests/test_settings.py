@@ -69,6 +69,11 @@ class SecretKeyTests(SimpleTestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Set SECRET_KEY when DEBUG is off.", result.stderr)
 
+    def test_refuses_to_start_with_debug_off_and_an_empty_key(self):
+        result = manage_check(DEBUG="0", SECRET_KEY="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Set SECRET_KEY when DEBUG is off.", result.stderr)
+
     def test_starts_with_debug_off_and_a_real_key(self):
         result = manage_check(DEBUG="0", SECRET_KEY="a-key-for-this-test-only")
         self.assertEqual(result.returncode, 0, result.stderr)

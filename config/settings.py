@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get('SECRET_KEY', DEV_SECRET_KEY)
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DEBUG', '1') == '1'
 
-if not DEBUG and SECRET_KEY == DEV_SECRET_KEY:
+if not DEBUG and SECRET_KEY in ('', DEV_SECRET_KEY):
     raise ImproperlyConfigured('Set SECRET_KEY when DEBUG is off.')
 
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
