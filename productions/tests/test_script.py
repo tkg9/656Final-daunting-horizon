@@ -67,3 +67,21 @@ class ScriptCompatibilityTests(SimpleTestCase):
     def test_long_runs_of_leading_spaces_do_not_slow_name_matching(self):
         padding = " " * 50_000
         self.assertEqual(script.characters(f"{padding}not a name\n{padding}ANNA: Hi."), ["ANNA"])
+
+
+class SpeakersTests(SimpleTestCase):
+    def test_each_line_gets_the_character_who_speaks_it(self):
+        text = "SCENE 1. Dock.\nANNA: Ready.\nBEN: Stand by.\nANNA: Go."
+        self.assertEqual(script.speakers(text), [None, "ANNA", "BEN", "ANNA"])
+
+    def test_a_speech_runs_on_until_a_blank_line_heading_or_next_speaker(self):
+        text = "ANNA\nReady when\nyou are.\n\nThe lights fade.\nBEN: Go.\nand again.\nSCENE 2. Road.\nStill dark."
+        self.assertEqual(script.speakers(text), ["ANNA", "ANNA", "ANNA", None, None, "BEN", "BEN", None, None])
+
+    def test_names_are_read_as_characters_reads_them(self):
+        text = "JOSÉ: Ready.\nnot a name: hi\n[LIGHTS FADE]"
+        self.assertEqual(script.speakers(text), ["JOSÉ", "JOSÉ", "JOSÉ"])
+
+    def test_one_entry_per_stored_line(self):
+        text = "ANNA: Hi.\r\n\r\nBEN: Bye."
+        self.assertEqual(len(script.speakers(text)), len(text.splitlines()))

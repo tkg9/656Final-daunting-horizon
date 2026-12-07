@@ -39,3 +39,21 @@ def characters(text):
             continue
         found.append(name)
     return found
+
+
+def speakers(text):
+    """The speaking character of each line, or None.
+
+    A line that characters() reads a name from starts that character's speech,
+    which runs to the next blank line, heading or speaker.
+    """
+    current = None
+    result = []
+    for line in text.splitlines():
+        named = characters(line)
+        if not line.strip() or HEADING.match(line):
+            current = None
+        elif named:
+            current = named[0]
+        result.append(current)
+    return result
