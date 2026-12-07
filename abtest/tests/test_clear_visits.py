@@ -1,6 +1,8 @@
 from io import StringIO
+from unittest import mock
 
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 
@@ -46,3 +48,25 @@ class Rule11ClearVisitsTests(TestCase):
         self.assertEqual(Visit.objects.count(), 1)
         self.assertEqual(self.client.post(f"{PAGE}/click").status_code, 302)
         self.assertIsNotNone(Visit.objects.get().clicked_at)
+
+    def test_both_modes_name_the_database_before_the_counts(self):
+        for args in ((), ("--yes",)):
+            with self.subTest(args=args):
+                lines = run_clear(*args).splitlines()
+                self.assertTrue(lines[0].startswith("Database: sqlite3 file "), lines)
+                self.assertIn("impressions:", lines[1])
+
+    def test_remote_database_is_named_without_user_or_password(self):
+        remote = {
+            "ENGINE": "django.db.backends.postgresql",
+            "HOST": "db.example.test",
+            "NAME": "stagecraft_prod",
+            "USER": "fakeuser42",
+            "PASSWORD": "fake-pw-9c1e",
+        }
+        for args in ((), ("--yes",)):
+            with self.subTest(args=args), mock.patch.dict(connection.settings_dict, remote):
+                out = run_clear(*args)
+            self.assertTrue(out.startswith("Database: postgresql on host db.example.test, name stagecraft_prod\n"), out)
+            self.assertNotIn("fake-pw-9c1e", out)
+            self.assertNotIn("fakeuser42", out)

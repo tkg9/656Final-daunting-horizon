@@ -56,12 +56,23 @@ the team nickname `daunting-horizon`), and its live results are at
 
 Test visits count in the graded run, so delete them just before it. The free web
 service has no shell, so run the command from a developer machine against the
-production database:
+production database. To keep the URL out of shell history on macOS, copy the
+production `DATABASE_URL` from the Render dashboard and paste it with `pbpaste`:
 
-```sh
-DATABASE_URL=<production url> python manage.py clear_abtest_visits        # shows the counts, deletes nothing
-DATABASE_URL=<production url> python manage.py clear_abtest_visits --yes  # deletes every visit
-```
+1. Check first. This deletes nothing:
+
+   ```sh
+   DATABASE_URL="$(pbpaste)" python manage.py clear_abtest_visits
+   ```
+
+   The first line names the database (engine, host and name). Confirm the host is
+   the production database, not `sqlite3 file db.sqlite3` or staging, and that the
+   impression and click counts are what you expect.
+2. Delete:
+
+   ```sh
+   DATABASE_URL="$(pbpaste)" python manage.py clear_abtest_visits --yes
+   ```
 
 After that, do not open `/bdcabb0` on production: every visit is stored.
 
