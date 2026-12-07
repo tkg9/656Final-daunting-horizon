@@ -303,6 +303,15 @@ class FallbackTests(BreakdownPageTestCase):
                 self.assertEqual(AiCall.objects.count(), 1)
 
     @override_settings(OPENROUTER_API_KEY="test-key")
+    def test_a_reply_with_no_scene_from_the_batch_is_a_failure(self):
+        for name, scenes in {"no scenes": [], "unknown scenes only": [{"number": 7, "characters": ["GHOST"]}]}.items():
+            with self.subTest(reply=name), patch(URLOPEN, return_value=model_reply(scenes)):
+                Scene.objects.update(drafted_at=None, draft_source="")
+                response = self.as_role("director").post(self.url, follow=True)
+                self.assertNotContains(response, "with the model")
+                self.assert_drafted_from_script(response, "the model did not return a usable breakdown")
+
+    @override_settings(OPENROUTER_API_KEY="test-key")
     def test_no_reply_body_gives_an_error_page(self):
         class RawResponse(FakeResponse):
             def read(self):

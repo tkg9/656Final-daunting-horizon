@@ -198,7 +198,7 @@ def _ask_model(batch, production, user):
         logger.warning("Breakdown model request failed for production %s: %s", production.pk, type(exc).__name__)
         return {}, "failed"
     replies = _read_reply(body, {scene.number for scene in batch})
-    return (replies, "") if replies is not None else ({}, "failed")
+    return (replies, "") if replies else ({}, "failed")
 
 
 def _record_call(user, production):
