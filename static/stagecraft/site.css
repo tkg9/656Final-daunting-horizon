@@ -226,6 +226,7 @@ ol.panel-list li { justify-content: flex-start; }
   h1, h3, strong, pre, td { color: #000; }
   h2, p, th, small, .meta, ul { color: #333; }
   th, td { border-color: #999; }
+  mark { font-weight: 800; text-decoration: underline; }
 }
 
 /* Cast page: a long character name on "Remove <name>" wraps instead of overflowing */
