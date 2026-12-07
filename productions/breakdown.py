@@ -33,7 +33,7 @@ MAX_TEXT_CHARS = 200
 MAX_ENTRIES = 40
 SUGGESTION_LISTS = {"props": "prop", "costumes": "costume", "set_pieces": "set"}
 CUE_KINDS = {"lighting": "lighting_cue", "sound": "sound_cue", "set": "set_cue"}
-MODEL_FAILURES = (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError, AttributeError)
+NETWORK_FAILURES = (OSError, http.client.HTTPException)
 SceneLink = Scene.characters.through
 
 
@@ -175,10 +175,12 @@ def _ask_model(batch, production, user):
         return {}, "limit"
     AiCall.objects.create(user=user, production=production)
     try:
-        return validate(_parse_content(_chat(key, _prompt(batch))), {scene.number for scene in batch}), ""
-    except MODEL_FAILURES as exc:
+        body = _chat(key, _prompt(batch))
+    except NETWORK_FAILURES as exc:
         logger.warning("Breakdown model request failed for production %s: %s", production.pk, type(exc).__name__)
         return {}, "failed"
+    replies = _read_reply(body, {scene.number for scene in batch})
+    return (replies, "") if replies is not None else ({}, "failed")
 
 
 def _from_rules(scene):
@@ -266,13 +268,17 @@ def _chat(key, prompt):
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=20) as response:
-        parsed = json.loads(response.read().decode())
-    return parsed["choices"][0]["message"]["content"]
+        return response.read()
 
 
-def _parse_content(content):
-    text = content.strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[-1]
-        text = text.rsplit("```", 1)[0]
-    return json.loads(text)
+def _read_reply(body, numbers):
+    """Validated drafts from the raw response body, or None if any step fails. The body is untrusted."""
+    try:
+        text = json.loads(body.decode())["choices"][0]["message"]["content"].strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[-1]
+            text = text.rsplit("```", 1)[0]
+        return validate(json.loads(text), numbers)
+    except Exception as exc:
+        logger.warning("Breakdown model reply was not usable: %s", type(exc).__name__)
+        return None

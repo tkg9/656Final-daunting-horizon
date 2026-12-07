@@ -303,6 +303,27 @@ class FallbackTests(BreakdownPageTestCase):
                 self.assertEqual(AiCall.objects.count(), 1)
 
     @override_settings(OPENROUTER_API_KEY="test-key")
+    def test_no_reply_body_gives_an_error_page(self):
+        class RawResponse(FakeResponse):
+            def read(self):
+                return self.payload
+
+        bodies = {
+            "nested content": json.dumps(llm_payload("[" * 100000)).encode(),
+            "nested envelope": b"[" * 100000,
+            "not utf-8": b"\xff\xfe\xfa",
+            "content is a number": json.dumps(llm_payload(7)).encode(),
+        }
+        for name, body in bodies.items():
+            with self.subTest(body=name), patch(URLOPEN, return_value=RawResponse(body)):
+                Scene.objects.update(drafted_at=None, draft_source="")
+                AiCall.objects.all().delete()
+                response = self.draft()
+                self.assertRedirects(response, self.url)
+                self.assertEqual(set(Scene.objects.values_list("draft_source", flat=True)), {"rules"})
+                self.assertEqual(AiCall.objects.count(), 1)
+
+    @override_settings(OPENROUTER_API_KEY="test-key")
     @patch(URLOPEN)
     def test_a_scene_left_out_of_the_reply_is_drafted_from_the_script(self, urlopen):
         urlopen.return_value = model_reply([{"number": 1, "characters": ["ANNA", "BEN"], "props": ["Teapot"]}])
