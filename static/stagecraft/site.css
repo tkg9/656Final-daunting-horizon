@@ -227,3 +227,6 @@ ol.panel-list li { justify-content: flex-start; }
   h2, p, th, small, .meta, ul { color: #333; }
   th, td { border-color: #999; }
 }
+
+/* Cast page: a long character name on "Remove <name>" wraps instead of overflowing */
+.company-controls button { overflow-wrap: anywhere; }
