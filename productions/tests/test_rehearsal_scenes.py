@@ -16,7 +16,7 @@ from .test_workspace import WorkspaceTestCase, add_scenes
 
 EDITORS = ["director", "stage_manager"]
 NON_EDITORS = [role for role in ALL_ROLES if role not in EDITORS]
-NOBODY_CAST = "Nobody is cast in these scenes yet."
+NOBODY_CAST = "Nobody on this call list is cast in these scenes."
 SCENE_REFUSED = "Choose scenes from this production&#x27;s script."
 NEED_ONE = "Choose at least one scene or one actor to call."
 
@@ -214,6 +214,24 @@ class CreateRehearsalTests(RehearsalScenesTestCase):
     def test_the_nobody_cast_note_is_not_shown_when_someone_is_cast(self):
         response = self.post_as(self.users["director"], self.payload(scenes=(2, 3)), follow=True)
         self.assertNotContains(response, NOBODY_CAST)
+
+    def view(self, rehearsal):
+        self.client.force_login(self.users["director"])
+        return self.client.get(self.attendance_url(rehearsal))
+
+    def test_the_note_shows_when_the_called_actors_casting_is_removed_later(self):
+        rehearsal = self.create(scenes=(2,))
+        self.cast("BEN", None)
+        response = self.view(rehearsal)
+        self.assertContains(response, NOBODY_CAST)
+        self.assertEqual(self.called_as(response), {"ben@example.com": "Also called"})
+
+    def test_the_note_stays_when_someone_not_on_the_call_list_is_cast_later(self):
+        rehearsal = self.create(scenes=(3,), also=(self.ben,))
+        self.cast("CARA", self.spare)
+        response = self.view(rehearsal)
+        self.assertContains(response, NOBODY_CAST)
+        self.assertEqual(self.called_as(response), {"ben@example.com": "Also called"})
 
     def test_the_form_lists_this_productions_scenes_in_order_and_only_its_actors(self):
         other = Production.objects.create(title="Other", created_by=self.users["director"])

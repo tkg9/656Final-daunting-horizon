@@ -355,7 +355,7 @@ def rehearsal_attendance(request, pk, rehearsal_pk):
     return render(request, "productions/attendance.html", {
         "production": production, "membership": membership, "rehearsal": rehearsal,
         "records": records, "form": form, "can_record": can_record,
-        "scenes": scenes, "nobody_cast": bool(scenes) and not characters,
+        "scenes": scenes, "nobody_cast": bool(scenes) and not any(record.characters for record in records),
     })
 
 
