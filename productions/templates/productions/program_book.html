@@ -14,7 +14,7 @@
     <div class="entry-thumb">{% if m.has_photo %}<img src="{% url 'program-entry-photo' production.pk m.pk %}?v={{ m.photo_updated_at|date:'U' }}" alt="Photo of {{ m.user.username }}" width="96" height="96" loading="lazy">{% else %}<span>No photo yet</span>{% endif %}</div>
     <div class="program-book-text">
       <h3>{{ m.user.username }}</h3>
-      <p class="program-book-tags">{% tape m.get_role_display %} {% if m.is_complete %}{% tape "Complete" "go" %}{% else %}{% tape "Incomplete" %}{% endif %}</p>
+      <p>{% tape m.get_role_display %} {% if m.is_complete %}{% tape "Complete" "go" %}{% else %}{% tape "Incomplete" %}{% endif %}</p>
       {% if m.has_bio %}<p>{{ m.bio|linebreaksbr }}</p>{% else %}<p class="note">No bio yet</p>{% endif %}
     </div>
   </li>
