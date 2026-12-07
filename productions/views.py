@@ -459,7 +459,7 @@ def program_book(request, pk):
     )
     for member in members:
         member.has_bio = bool(member.bio.strip())
-        member.is_complete = member.has_photo and member.has_bio
+        member.is_complete = ProgramEntry.counts_as_complete(member.has_photo, member.bio)
     complete_count = sum(member.is_complete for member in members)
     show_incomplete = request.GET.get("show") == "incomplete"
     return render(request, "productions/program_book.html", {

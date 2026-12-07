@@ -159,9 +159,13 @@ class ProgramEntry(models.Model):
     def has_photo(self):
         return bool(self.photo)
 
+    @staticmethod
+    def counts_as_complete(has_photo, bio):
+        return has_photo and bool(bio.strip())
+
     @property
     def is_complete(self):
-        return self.has_photo and bool(self.bio.strip())
+        return self.counts_as_complete(self.has_photo, self.bio)
 
     def set_photo(self, jpeg_bytes):
         self.photo = jpeg_bytes
