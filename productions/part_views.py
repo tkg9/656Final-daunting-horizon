@@ -32,7 +32,7 @@ def my_part(request, pk):
     })
 
 
-def _director(request, pk):
+def _director_production(request, pk):
     production, membership = _membership(request, pk)
     if membership.role != "director":
         raise Http404
@@ -45,7 +45,7 @@ def _notes_redirect(production, actor):
 
 @login_required
 def actor_note_add(request, pk, membership_pk):
-    production = _director(request, pk)
+    production = _director_production(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     actor = get_object_or_404(production.memberships.select_related("user"), pk=membership_pk, role="actor")
@@ -60,7 +60,7 @@ def actor_note_add(request, pk, membership_pk):
 
 @login_required
 def actor_note_delete(request, pk, note_pk):
-    production = _director(request, pk)
+    production = _director_production(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     note = get_object_or_404(ActorNote.objects.select_related("actor__user"), pk=note_pk, actor__production=production, author=request.user)
