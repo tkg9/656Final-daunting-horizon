@@ -443,6 +443,8 @@ def company_role(request, pk, membership_pk):
     elif role not in ADMIN_ROLES and _last_admin(production, target):
         messages.error(request, LAST_ADMIN_MESSAGE)
     else:
+        if target.role == "actor":
+            target.characters.update(actor=None)
         target.role = role
         target.save(update_fields=["role"])
         messages.success(request, f"{target.user.username} is now {target.get_role_display().lower()}.")

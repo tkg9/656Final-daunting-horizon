@@ -411,6 +411,17 @@ class CastClearedTests(CastTestCase):
         self.assertFalse(Membership.objects.filter(user=self.users["actor"]).exists())
         self.assertEqual(list(Character.objects.filter(production=self.production).values_list("actor", flat=True)), [None, None, None])
 
+    def test_changing_the_actors_role_leaves_their_characters_not_cast(self):
+        for role in NON_ACTORS:
+            with self.subTest(role=role):
+                self.cast("ANNA", self.member("actor"))
+                self.cast("BEN", self.member("actor"))
+                self.post_as("director", "company-role", self.member("actor").pk, data={"role": role})
+                self.assertEqual(self.member("actor").role, role)
+                self.assertIsNone(self.actor_of("ANNA"))
+                self.assertIsNone(self.actor_of("BEN"))
+                Membership.objects.filter(user=self.users["actor"]).update(role="actor")
+
     def test_other_role_changes_keep_the_casting(self):
         self.cast("ANNA", self.member("actor"))
         self.post_as("director", "company-role", self.member("crew").pk, data={"role": "stage_manager"})
