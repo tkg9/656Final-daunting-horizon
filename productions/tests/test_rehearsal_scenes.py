@@ -198,6 +198,7 @@ class CreateRehearsalTests(RehearsalScenesTestCase):
         self.assertEqual([u.username for u in form.fields["called_actors"].queryset], ["actor@example.com", "ben@example.com", "spare@example.com"])
         self.assertEqual(form.fields["called_actors"].label, "Also call")
         self.assertEqual(response.content.decode().count('name="scenes"'), 3)
+        self.assertContains(response, '<div id="id_scenes" class="checklist">')
         self.assertNotContains(response, "Elsewhere")
 
     def test_the_form_is_shown_when_there_are_scenes_but_no_actors(self):

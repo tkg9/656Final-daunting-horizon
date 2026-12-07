@@ -46,14 +46,14 @@ class ScriptFileForm(forms.Form):
 class RehearsalForm(forms.ModelForm):
     scenes = forms.ModelMultipleChoiceField(
         queryset=Scene.objects.none(),
-        widget=forms.CheckboxSelectMultiple,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "checklist"}),
         required=False,
         help_text="Everyone cast in a character who speaks in these scenes is called.",
         error_messages={"invalid_choice": "Choose scenes from this production's script.", "invalid_pk_value": "Choose scenes from this production's script."},
     )
     called_actors = forms.ModelMultipleChoiceField(
         queryset=get_user_model().objects.none(),
-        widget=forms.CheckboxSelectMultiple,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "checklist"}),
         required=False,
         label="Also call",
         help_text="Actors to call as well as those cast in the chosen scenes.",
