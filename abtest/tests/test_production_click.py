@@ -12,13 +12,14 @@ from config.settings import https_settings, trusted_origins
 
 from .helpers import PAGE, Browser, buttons, csrf_token
 
-PRODUCTION_HOSTS = ["stagecraft.stream", "daunting-horizon.onrender.com"]
+PRODUCTION_HOSTS = ["stagecraft.stream", "www.stagecraft.stream", "daunting-horizon.onrender.com"]
 
 
 class TrustedOriginsTests(SimpleTestCase):
     def test_each_production_host_becomes_an_https_origin(self):
         self.assertEqual(trusted_origins(PRODUCTION_HOSTS),
-                         ["https://stagecraft.stream", "https://daunting-horizon.onrender.com"])
+                         ["https://stagecraft.stream", "https://www.stagecraft.stream",
+                          "https://daunting-horizon.onrender.com"])
 
     def test_local_hosts_are_left_out(self):
         self.assertEqual(trusted_origins(["localhost", "127.0.0.1"]), [])
