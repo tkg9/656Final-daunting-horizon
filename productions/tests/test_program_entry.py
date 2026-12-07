@@ -338,18 +338,20 @@ class MpoPhotoTests(ProgramEntryTestCase):
         self.assertTrue(r > 200 and g < 60, "the main red picture is saved, not the green second one")
 
     def test_exif_rotated_mpo_crop_applies_to_displayed_orientation(self):
-        stored = Image.new("RGB", (300, 600), (255, 0, 0))
-        stored.paste((0, 0, 255), (0, 300, 300, 600))
+        # As displayed: 900x300 in red, green and blue bands, each 300 wide.
+        displayed = Image.new("RGB", (900, 300), (255, 0, 0))
+        displayed.paste((0, 255, 0), (300, 0, 600, 300))
+        displayed.paste((0, 0, 255), (600, 0, 900, 300))
         exif = Image.Exif()
         exif[0x0112] = 6
-        data = mpo_bytes(stored, quality=95, exif=exif)
-        # Displayed 600x300 with the stored bottom half on the left, so left = blue, right = red.
-        self.post_photo(data, crop_x="300", crop_y="0", crop_size="300")
-        r, g, b = self.photo_image().getpixel((200, 200))
-        self.assertTrue(r > 200 and b < 60, "right square of the displayed image is red")
-        self.post_photo(data, crop_x="0", crop_y="0", crop_size="300")
-        r, g, b = self.photo_image().getpixel((200, 200))
-        self.assertTrue(b > 200 and r < 60, "left square of the displayed image is blue")
+        # Orientation 6 means "rotate 90 degrees clockwise to display", so store it turned the other way.
+        stored = displayed.transpose(Image.Transpose.ROTATE_90)
+        self.assertEqual(stored.size, (300, 900))
+        self.post_photo(mpo_bytes(stored, quality=95, exif=exif), crop_x="350", crop_y="50", crop_size="200")
+        photo = self.photo_image()
+        for point in [(20, 20), (300, 300), (580, 580)]:
+            r, g, b = photo.getpixel(point)
+            self.assertTrue(g > 200 and r < 60 and b < 60, f"crop inside the green middle band at {point}")
 
     def test_large_mpo_is_decoded_small_and_crop_still_lands(self):
         source = Image.new("RGB", (6000, 4000), (255, 255, 255))
