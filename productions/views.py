@@ -231,15 +231,8 @@ def _render_cast(request, production, membership, add_form=None, cast_form=None)
 
 def _part(membership):
     """The actor's characters, each with .part_scenes: the scenes where that character speaks."""
-    characters = list(membership.characters.all())
-    by_pk = {character.pk: character for character in characters}
-    for character in characters:
-        character.part_scenes = []
-    mine = Prefetch("characters", queryset=Character.objects.filter(actor=membership), to_attr="mine")
-    for scene in Scene.objects.for_actor(membership).defer("text").prefetch_related(mine):
-        for character in scene.mine:
-            by_pk[character.pk].part_scenes.append(scene)
-    return characters
+    scenes = Prefetch("scenes", queryset=Scene.objects.defer("text"), to_attr="part_scenes")
+    return list(membership.characters.prefetch_related(scenes))
 
 
 def _director(request, pk):
