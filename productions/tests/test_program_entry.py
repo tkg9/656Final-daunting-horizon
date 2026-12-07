@@ -405,35 +405,36 @@ class EntryMessageTests(ProgramEntryTestCase):
         page = response.content.decode()
         return page[:page.index("Your checklist")]
 
-    def assert_in_item(self, response, html):
+    def assert_in_item(self, response, role, text):
         self.assertEqual(response.redirect_chain[-1][0], self.detail_url + "#program-entry")
         item = self.item(response)
         self.assertRegex(item, r"^<details[^>]*\sopen\b")
+        html = f'<p role="{role}">{text}'
         self.assertRegex(item, re.escape(html) + r"[^<]*</p></div>\s*<form[^>]*$", "directly above the photo form")
-        self.assertNotIn(html, self.above_checklist(response))
+        self.assertNotIn(text, self.above_checklist(response))
 
     def test_refused_photo_is_an_alert_inside_the_open_item(self):
         r = self.post_photo(image_bytes(fmt="BMP"))
-        self.assert_in_item(r, '<p role="alert">That photo is not a JPEG, PNG, WebP or GIF.')
+        self.assert_in_item(r, "alert", "That photo is not a JPEG, PNG, WebP or GIF.")
 
     def test_missing_photo_is_an_alert_inside_the_item(self):
         r = self.client.post(self.photo_url, {}, follow=True)
-        self.assert_in_item(r, '<p role="alert">Choose a photo to upload.')
+        self.assert_in_item(r, "alert", "Choose a photo to upload.")
 
     def test_saved_photo_is_a_status_and_keeps_a_complete_item_open_once(self):
         self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX)
         r = self.post_photo(image_bytes())
         self.assertTrue(self.entry().is_complete)
-        self.assert_in_item(r, '<p role="status">Photo saved.')
+        self.assert_in_item(r, "status", "Photo saved.")
         again = self.client.get(self.detail_url)
         self.assertNotRegex(self.item(again), r"^<details[^>]*\sopen\b")
         self.assertNotContains(again, "Photo saved.")
 
     def test_bio_messages_without_js_are_inside_the_item(self):
         r = self.client.post(self.bio_url, {"bio": "Plays Emily."}, follow=True)
-        self.assert_in_item(r, '<p role="status">Bio saved.')
+        self.assert_in_item(r, "status", "Bio saved.")
         r = self.client.post(self.bio_url, {"bio": "y" * 501}, follow=True)
-        self.assert_in_item(r, '<p role="alert">Keep your bio to 500 characters or fewer.')
+        self.assert_in_item(r, "alert", "Keep your bio to 500 characters or fewer.")
 
     def render_detail(self, *queued):
         """Render the Overview page with (level, text, extra_tags) messages already queued."""
