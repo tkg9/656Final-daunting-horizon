@@ -359,23 +359,33 @@ class DailyLimitConcurrencyTests(TransactionTestCase):
         production = Production.objects.create(title="Our Town", created_by=user)
         for _ in range(2):
             AiCall.objects.create(user=user, production=production)
-        barrier = threading.Barrier(2)
+        start, before_insert = threading.Barrier(2), threading.Barrier(2)
         allowed, errors = [], []
+        real_create = AiCall.objects.create
+
+        def create_after_both_counted(**kwargs):
+            # Without the user lock both threads count, meet here, and both insert; with it the wait times out.
+            try:
+                before_insert.wait(timeout=2)
+            except threading.BrokenBarrierError:
+                pass
+            return real_create(**kwargs)
 
         def press():
             try:
-                barrier.wait(timeout=30)
+                start.wait(timeout=30)
                 allowed.append(breakdown._record_call(user, production))
             except Exception as exc:
                 errors.append(exc)
             finally:
                 connection.close()
 
-        threads = [threading.Thread(target=press) for _ in range(2)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=60)
+        with patch.object(AiCall.objects, "create", side_effect=create_after_both_counted):
+            threads = [threading.Thread(target=press) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=60)
         self.assertEqual(errors, [])
         self.assertEqual(sorted(allowed), [False, True])
         self.assertEqual(AiCall.objects.filter(user=user).count(), 3)
