@@ -180,3 +180,73 @@ class ModelRequestTests(TestCase):
         urlopen.assert_not_called()
         self.assertEqual(AiCall.objects.count(), 0)
         self.assertEqual(result.reason, "no_key")
+
+
+WRONG_TYPES = [5, 1.5, True, None, "text", ["ANNA"], {"name": "ANNA"}]
+EXPECTED = {
+    "characters": ["ANNA", "BEN"],
+    "props": ["Teapot", "Lamp"],
+    "costumes": ["Red coat", "Hat"],
+    "set_pieces": ["Sofa", "Door"],
+    "cues": ["Lights up", "Bell"],
+}
+
+
+def valid_scene():
+    return {"number": 1, "characters": ["ANNA", "BEN"], "props": ["Teapot", "Lamp"], "costumes": ["Red coat", "Hat"],
+            "set_pieces": ["Sofa", "Door"], "cues": [{"kind": "lighting", "text": "Lights up"}, {"kind": "sound", "text": "Bell"}]}
+
+
+def wrong_type_cases():
+    """(label, scenes list for the reply, field expected to be empty) with one wrong type in each position."""
+    for value in WRONG_TYPES:
+        for field in EXPECTED:
+            scene = valid_scene()
+            if field == "cues":
+                if not isinstance(value, dict):
+                    scene[field].insert(1, value)
+                    yield f"cue {value!r}", [scene], None
+            elif not isinstance(value, str):
+                scene[field].insert(1, value)
+                yield f"{field} entry {value!r}", [scene], None
+            if not isinstance(value, list):
+                scene = valid_scene()
+                scene[field] = value
+                yield f"{field} as {value!r}", [scene], field
+        for key in ("kind", "text"):
+            if key == "text" and isinstance(value, str):
+                continue
+            scene = valid_scene()
+            scene["cues"].insert(1, {"kind": "set", "text": "Fly in door", key: value})
+            yield f"cue {key} {value!r}", [scene], None
+        if not isinstance(value, dict):
+            yield f"scene entry {value!r}", [value, valid_scene()], None
+        if type(value) is not int:
+            yield f"scene number {value!r}", [{"number": value, "characters": ["GHOST"]}, valid_scene()], None
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", AI_DAILY_CALL_LIMIT=1000)
+class WrongTypeTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("dir@example.com")
+        self.production = Production.objects.create(title="Our Town", created_by=self.user)
+        Scene.objects.create(production=self.production, number=1, heading="SCENE 1", text="SCENE 1\nZED: Hi.")
+
+    def saved(self):
+        scene = Scene.objects.get()
+        found = {field: [] for field in EXPECTED}
+        found["characters"] = [c.name for c in scene.characters.order_by("pk")]
+        fields = {"prop": "props", "costume": "costumes", "set": "set_pieces"}
+        for suggestion in scene.suggestions.order_by("pk"):
+            found[fields.get(suggestion.kind, "cues")].append(suggestion.text)
+        return scene.draft_source, found
+
+    def test_a_wrong_type_drops_that_entry_and_keeps_its_neighbours(self):
+        cases = list(wrong_type_cases())
+        self.assertGreater(len(cases), 60)
+        for label, scenes, empty_field in cases:
+            with self.subTest(case=label), patch(URLOPEN, return_value=model_reply(scenes)):
+                breakdown.clear(self.production)
+                breakdown.draft_next_batch(self.production, self.user)
+                expected = {field: [] if field == empty_field else texts for field, texts in EXPECTED.items()}
+                self.assertEqual(self.saved(), ("llm", expected))

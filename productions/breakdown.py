@@ -148,16 +148,23 @@ def validate(parsed, numbers):
         suggestions = []
         for key, kind in SUGGESTION_LISTS.items():
             suggestions += [(kind, text) for text in _unique(item.get(key), MAX_TEXT_CHARS)]
-        cues = [cue for cue in _as_list(item.get("cues")) if isinstance(cue, dict) and cue.get("kind") in CUE_KINDS]
-        seen = set()
-        for cue in cues:
-            text = _clean(cue.get("text"), MAX_TEXT_CHARS)
-            key = (cue["kind"], text.casefold())
-            if text and key not in seen and len(seen) < MAX_ENTRIES:
-                seen.add(key)
-                suggestions.append((CUE_KINDS[cue["kind"]], text))
-        drafts[number] = Draft("llm", _unique(item.get("characters"), MAX_NAME_CHARS), suggestions)
+        drafts[number] = Draft("llm", _unique(item.get("characters"), MAX_NAME_CHARS), suggestions + _cues(item.get("cues")))
     return drafts
+
+
+def _cues(values):
+    found, seen = [], set()
+    for cue in _as_list(values):
+        kind = cue.get("kind") if isinstance(cue, dict) else None
+        if not isinstance(kind, str) or kind not in CUE_KINDS:
+            continue
+        text = _clean(cue.get("text"), MAX_TEXT_CHARS)
+        if text and (kind, text.lower()) not in seen:
+            seen.add((kind, text.lower()))
+            found.append((CUE_KINDS[kind], text))
+        if len(found) == MAX_ENTRIES:
+            break
+    return found
 
 
 def _ask_model(batch, production, user):
