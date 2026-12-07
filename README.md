@@ -34,6 +34,8 @@ Tests also run on every pull request (GitHub Actions).
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
 
+The test runner refuses network connections to other machines (`config/test_runner.py`), so a test that forgets to mock an outside service fails instead of calling it.
+
 ## Logs and hosted settings
 
 Errors and one line per request go to stdout (`LOGGING` in `config/settings.py`, `gunicorn.conf.py`). The request line has the method, path, status and time, without the query string.

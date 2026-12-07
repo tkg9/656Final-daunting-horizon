@@ -1,14 +1,18 @@
 import logging
 import os
 import runpy
+import socket
 import subprocess
 import sys
+import urllib.request
 from io import StringIO
 
 from django.conf import settings
 from django.db import connection
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import path
+
+from config.test_runner import NetworkBlocked, is_local
 
 
 def broken(request):
@@ -77,3 +81,21 @@ class SecretKeyTests(SimpleTestCase):
     def test_starts_with_debug_off_and_a_real_key(self):
         result = manage_check(DEBUG="0", SECRET_KEY="a-key-for-this-test-only")
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class NetworkTests(SimpleTestCase):
+    OUTSIDE = "192.0.2.1"
+
+    def test_a_test_cannot_connect_to_another_machine(self):
+        with self.assertRaises(NetworkBlocked):
+            socket.create_connection((self.OUTSIDE, 443), timeout=1)
+
+    def test_an_unmocked_http_call_fails_instead_of_reaching_the_service(self):
+        with self.assertRaises(NetworkBlocked):
+            urllib.request.urlopen(f"http://{self.OUTSIDE}/", timeout=1)
+
+    def test_this_machine_is_allowed(self):
+        for address in (("127.0.0.1", 5432), ("localhost", 5432), ("::1", 5432, 0, 0)):
+            self.assertTrue(is_local(address), address)
+        for address in ((self.OUTSIDE, 443), ("openrouter.ai", 443), ("127.0.0.1.example.com", 80)):
+            self.assertFalse(is_local(address), address)

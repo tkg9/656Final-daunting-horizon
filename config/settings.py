@@ -146,6 +146,8 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+TEST_RUNNER = 'config.test_runner.NoNetworkRunner'
+
 # The test client logs a warning for every 404 a test expects.
 TESTING = sys.argv[1:2] == ['test']
 LOGGING = {
