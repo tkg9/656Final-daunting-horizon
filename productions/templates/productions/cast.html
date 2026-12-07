@@ -19,6 +19,8 @@
       {% empty %}
         <p>You have not been cast yet.</p>
       {% endfor %}
+      {% url 'my-part' production.pk as my_part_url %}
+      <p class="actions">{% action my_part_url "My part" "script" %}</p>
     </section>
   {% endif %}
 

@@ -5,6 +5,7 @@
   <nav class="workspace-nav" aria-label="Production sections">
     <ul>
       <li><a href="{% url 'production-detail' production.pk %}"{% if url_name == 'production-detail' %} aria-current="page"{% endif %}>{% icon "production" %}Overview</a></li>
+      {% if membership.role == "actor" %}<li><a href="{% url 'my-part' production.pk %}"{% if url_name == 'my-part' %} aria-current="page"{% endif %}>{% icon "script" %}My part</a></li>{% endif %}
       <li><a href="{% url 'production-info' production.pk %}"{% if url_name == 'production-info' %} aria-current="page"{% elif url_name == 'production-info-edit' %} aria-current="true"{% endif %}>{% icon "info" %}Info</a></li>
       <li><a href="{% url 'script-upload' production.pk %}"{% if url_name == 'script-upload' %} aria-current="page"{% elif url_name == 'breakdown' %} aria-current="true"{% endif %}>{% icon "script" %}Script</a></li>
       <li><a href="{% url 'cast' production.pk %}"{% if url_name == 'cast' or url_name == 'cast-add' or url_name == 'cast-actor' %} aria-current="page"{% endif %}>{% icon "company" %}Cast</a></li>
