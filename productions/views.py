@@ -2,7 +2,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import BooleanField, Count, ExpressionWrapper, F, Q, TextField, Value
+from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -439,6 +440,35 @@ def program_entry_photo(request, pk, membership_pk):
     response = HttpResponse(bytes(entry.photo), content_type="image/jpeg")
     response["Cache-Control"] = "private, max-age=86400"
     return response
+
+
+@login_required
+@require_GET
+def program_book(request, pk):
+    production, membership = _membership(request, pk)
+    if not membership.sees_program:
+        raise Http404
+    members = list(
+        production.memberships.select_related("user")
+        .annotate(
+            has_photo=ExpressionWrapper(Q(program_entry__photo__isnull=False), output_field=BooleanField()),
+            photo_updated_at=F("program_entry__photo_updated_at"),
+            bio=Coalesce("program_entry__bio", Value(""), output_field=TextField()),
+        )
+        .order_by("role", "user__username")
+    )
+    for member in members:
+        member.has_bio = bool(member.bio.strip())
+        member.is_complete = member.has_photo and member.has_bio
+    complete_count = sum(member.is_complete for member in members)
+    show_incomplete = request.GET.get("show") == "incomplete"
+    return render(request, "productions/program_book.html", {
+        "production": production,
+        "membership": membership,
+        "members": [m for m in members if not m.is_complete] if show_incomplete else members,
+        "progress": f"{complete_count} of {len(members)} complete",
+        "show_incomplete": show_incomplete,
+    })
 
 
 @login_required
