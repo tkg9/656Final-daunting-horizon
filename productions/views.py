@@ -476,3 +476,16 @@ def item_edit(request, pk, item_pk=None):
     return render(request, "productions/item_form.html", {
         "production": production, "membership": membership, "form": form, "item": item,
     })
+
+
+@login_required
+def item_remove(request, pk, item_pk):
+    production, membership = _stage_manager(request, pk)
+    item = get_object_or_404(production.items, pk=item_pk)
+    if request.method != "POST":
+        return render(request, "productions/item_confirm_remove.html", {
+            "production": production, "membership": membership, "item": item,
+        })
+    item.delete()
+    messages.success(request, f"{item.name} was removed from items and tasks.")
+    return redirect("item-list", pk=pk)
