@@ -1,14 +1,14 @@
 import io
-import os
 import re
-from unittest import mock
+from unittest import mock, skipUnless
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from PIL import Image
+from PIL import Image, features
 
 from productions.models import Membership, ProgramEntry, Production
+from productions.program_photo import DRAFT_MIN_SIDE, process_photo
 
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 
@@ -17,6 +17,14 @@ def image_bytes(size=(600, 300), fmt="PNG", color=(200, 30, 30), **save_args):
     out = io.BytesIO()
     Image.new("RGB", size, color).save(out, fmt, **save_args)
     return out.getvalue()
+
+
+def mpo_bytes(main, **save_args):
+    out = io.BytesIO()
+    main.save(out, "MPO", save_all=True, append_images=[Image.new("RGB", (64, 64), (0, 255, 0))], **save_args)
+    data = out.getvalue()
+    assert Image.open(io.BytesIO(data)).format == "MPO"
+    return data
 
 
 def upload(data, name="me.png"):
@@ -174,7 +182,7 @@ class PhotoUploadTests(ProgramEntryTestCase):
 
     def test_unsupported_image_format_is_rejected(self):
         r = self.post_photo(image_bytes(fmt="BMP"))
-        self.assertContains(r, "Upload a JPEG, PNG, WebP or GIF")
+        self.assertContains(r, "That photo is not a JPEG, PNG, WebP or GIF. Export it as a JPEG or PNG and try again.")
         self.assertFalse(self.entry().has_photo)
 
     def test_truncated_image_is_rejected(self):
@@ -314,3 +322,69 @@ class LargeJpegDraftTests(TestCase):
         r, g, b = result.convert("RGB").getpixel((200, 200))
         self.assertGreater(r, 200)
         self.assertLess(g, 60)
+
+
+class MpoPhotoTests(ProgramEntryTestCase):
+    def test_mpo_is_accepted_and_only_the_main_picture_is_saved(self):
+        r = self.post_photo(mpo_bytes(Image.new("RGB", (600, 300), (255, 0, 0))))
+        self.assertContains(r, "Photo saved.")
+        photo = self.photo_image()
+        self.assertEqual((photo.format, photo.size), ("JPEG", (600, 600)))
+        r, g, b = photo.getpixel((300, 300))
+        self.assertTrue(r > 200 and g < 60, "the main red picture is saved, not the green second one")
+
+    def test_exif_rotated_mpo_crop_applies_to_displayed_orientation(self):
+        stored = Image.new("RGB", (300, 600), (255, 0, 0))
+        stored.paste((0, 0, 255), (0, 300, 300, 600))
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        data = mpo_bytes(stored, quality=95, exif=exif)
+        # Displayed 600x300 with the stored bottom half on the left, so left = blue, right = red.
+        self.post_photo(data, crop_x="300", crop_y="0", crop_size="300")
+        r, g, b = self.photo_image().getpixel((200, 200))
+        self.assertTrue(r > 200 and b < 60, "right square of the displayed image is red")
+        self.post_photo(data, crop_x="0", crop_y="0", crop_size="300")
+        r, g, b = self.photo_image().getpixel((200, 200))
+        self.assertTrue(b > 200 and r < 60, "left square of the displayed image is blue")
+
+    def test_large_mpo_is_decoded_small_and_crop_still_lands(self):
+        source = Image.new("RGB", (6000, 4000), (255, 255, 255))
+        source.paste((255, 0, 0), (3000, 1000, 5000, 3000))
+        self.assertGreater(min(source.size), DRAFT_MIN_SIDE)
+        data = mpo_bytes(source, quality=90)
+        opened = []
+        real_load = Image.Image.load
+
+        def spy(image):
+            opened.append(image.size)
+            return real_load(image)
+
+        with mock.patch.object(Image.Image, "load", spy):
+            jpeg = process_photo(upload(data, "big.jpg"), {"crop_x": "3000", "crop_y": "1000", "crop_size": "2000"})
+        result = Image.open(io.BytesIO(jpeg))
+        self.assertEqual(result.size, (600, 600))
+        self.assertLess(max(w * h for w, h in opened), 6000 * 4000)
+        r, g, b = result.convert("RGB").getpixel((200, 200))
+        self.assertTrue(r > 200 and g < 60)
+
+
+class RefusalWordingTests(ProgramEntryTestCase):
+    HINT = "Export it as a JPEG or PNG and try again."
+
+    def assert_refused(self, data, name):
+        r = self.client.post(self.photo_url, {"photo": upload(data, name)}, follow=True)
+        self.assertContains(r, self.HINT)
+        self.assertFalse(self.entry().has_photo)
+
+    def test_recognised_formats_the_server_cannot_use_say_what_to_do(self):
+        self.assert_refused(image_bytes(fmt="TIFF"), "me.tiff")
+        self.assert_refused(image_bytes(fmt="BMP"), "me.bmp")
+
+    @skipUnless(features.check("avif"), "this Pillow cannot write AVIF")
+    def test_avif_says_what_to_do(self):
+        self.assert_refused(image_bytes(fmt="AVIF"), "me.avif")
+
+    def test_heic_and_non_images_say_what_to_do(self):
+        heic = b"\0\0\0\x18ftypheic\0\0\0\0mif1heic" + b"\0" * 64
+        self.assert_refused(heic, "IMG_0001.HEIC")
+        self.assert_refused(b"%PDF-1.4 not an image", "me.pdf")
