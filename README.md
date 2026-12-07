@@ -20,7 +20,7 @@ python manage.py runserver   # http://127.0.0.1:8000
 ```
 
 Without `DATABASE_URL` the app uses a local SQLite file; staging uses Postgres.
-`seed` creates `admin@example.com` and `member@example.com` with the passwords in `SEED_ADMIN_PASSWORD` and `SEED_MEMBER_PASSWORD`. Choose your own for local use; no password is kept in the repo. An account whose variable is missing keeps the password it has.
+`seed` creates `admin@example.com` and `member@example.com` with the passwords in `SEED_ADMIN_PASSWORD` and `SEED_MEMBER_PASSWORD`. Choose your own for local use; no password is kept in the repo. `seed` also runs without them: an account whose variable is missing keeps the password it has, and a new one cannot log in until the variable is set.
 Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key, the breakdown is parsed from the script text. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`.
 
 ## Test
