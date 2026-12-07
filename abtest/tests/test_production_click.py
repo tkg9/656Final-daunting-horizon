@@ -8,9 +8,9 @@ from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from abtest.models import Visit
-from config.settings import https_settings, trusted_origins
+from config.settings import trusted_origins
 
-from .helpers import PAGE, Browser, buttons, csrf_token
+from .helpers import PAGE, PRODUCTION_HTTPS, Browser, buttons, csrf_token
 
 PRODUCTION_HOSTS = ["stagecraft.stream", "www.stagecraft.stream", "daunting-horizon.onrender.com"]
 
@@ -25,33 +25,27 @@ class TrustedOriginsTests(SimpleTestCase):
         self.assertEqual(trusted_origins(["localhost", "127.0.0.1"]), [])
 
 
-class HttpsSettingsTests(SimpleTestCase):
-    def test_debug_adds_nothing(self):
-        self.assertEqual(https_settings(True), {})
-
+class ProductionSettingsTests(SimpleTestCase):
     def test_settings_module_with_debug_off(self):
         env = {**os.environ, "DEBUG": "0", "SECRET_KEY": "throwaway-test-key", "ALLOWED_HOSTS": ",".join(PRODUCTION_HOSTS)}
         env.pop("DATABASE_URL", None)
-        names = ["DEBUG", "ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "SECURE_PROXY_SSL_HEADER",
-                 "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE"]
-        code = f"import json; from django.conf import settings; print(json.dumps({{n: getattr(settings, n) for n in {names!r}}}))"
-        result = subprocess.run([sys.executable, "manage.py", "shell", "-c", code], cwd=settings.BASE_DIR, env=env,
-                                capture_output=True, text=True, check=True)
-        self.assertEqual(json.loads(result.stdout.splitlines()[-1]), {
+        expected = {
             "DEBUG": False,
             "ALLOWED_HOSTS": PRODUCTION_HOSTS,
             "CSRF_TRUSTED_ORIGINS": [f"https://{host}" for host in PRODUCTION_HOSTS],
-            "SECURE_PROXY_SSL_HEADER": ["HTTP_X_FORWARDED_PROTO", "https"],
-            "SESSION_COOKIE_SECURE": True,
-            "CSRF_COOKIE_SECURE": True,
-        })
+            **PRODUCTION_HTTPS,
+        }
+        code = f"import json; from django.conf import settings; print(json.dumps({{n: getattr(settings, n, None) for n in {list(expected)!r}}}))"
+        result = subprocess.run([sys.executable, "manage.py", "shell", "-c", code], cwd=settings.BASE_DIR, env=env,
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout.splitlines()[-1]), json.loads(json.dumps(expected)))
 
 
 @override_settings(
     DEBUG=False,
     ALLOWED_HOSTS=PRODUCTION_HOSTS,
     CSRF_TRUSTED_ORIGINS=trusted_origins(PRODUCTION_HOSTS),
-    **https_settings(False),
+    **PRODUCTION_HTTPS,
 )
 class Rule10ProductionClickTests(TestCase):
     def test_click_over_https_is_counted_on_each_production_host(self):

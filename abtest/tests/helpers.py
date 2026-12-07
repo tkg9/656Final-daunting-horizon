@@ -11,6 +11,13 @@ from abtest.models import Visit
 
 PAGE = "/bdcabb0"
 
+# What config/settings.py sets when DEBUG is off; test_production_click pins the real module to it.
+PRODUCTION_HTTPS = {
+    "SECURE_PROXY_SSL_HEADER": ("HTTP_X_FORWARDED_PROTO", "https"),
+    "SESSION_COOKIE_SECURE": True,
+    "CSRF_COOKIE_SECURE": True,
+}
+
 
 class _AbButtonParser(HTMLParser):
     def __init__(self):
