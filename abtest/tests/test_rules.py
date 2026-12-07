@@ -187,15 +187,15 @@ class Rule09StatsTests(TestCase):
         Visit.objects.filter(variant="thanks").update(clicked_at=timezone.now())
         self.assertEqual(self.stats()["preferred"], "thanks")
 
-    def test_no_visits_still_answers(self):
-        self.stats()
+    def test_no_visits_answers_kudos(self):
+        self.assertEqual(self.stats()["preferred"], "kudos")
 
-    def test_tie_still_answers(self):
+    def test_tie_answers_kudos(self):
         make_visits("kudos", 4, 2)
         make_visits("thanks", 8, 4)
-        self.stats()
+        self.assertEqual(self.stats()["preferred"], "kudos")
         Visit.objects.update(clicked_at=None)
-        self.stats()
+        self.assertEqual(self.stats()["preferred"], "kudos")
 
     def test_variant_with_no_impressions_does_not_divide_by_zero(self):
         make_visits("thanks", 3, 1)
@@ -205,7 +205,7 @@ class Rule09StatsTests(TestCase):
         self.assertEqual(self.stats()["preferred"], "kudos")
         Visit.objects.all().delete()
         make_visits("thanks", 3, 0)
-        self.stats()
+        self.assertEqual(self.stats()["preferred"], "kudos")
 
 
 class Rule12ReadmeTests(SimpleTestCase):
