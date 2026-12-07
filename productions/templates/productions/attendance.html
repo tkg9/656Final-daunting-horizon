@@ -5,6 +5,13 @@
 <p>{{ production.title }} · {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</p>
 <p class="back"><a href="{% url 'rehearsal-list' production.pk %}">{% icon "back" %}Back to rehearsals</a></p>
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<h2>Scenes</h2>
+{% if scenes %}
+<ol class="panel-list">
+{% for scene in scenes %}<li><span class="meta">{{ scene.number }}</span> {{ scene.heading }}</li>{% endfor %}
+</ol>
+{% if nobody_cast %}<p role="status">Nobody is cast in these scenes yet. <a href="{% url 'cast' production.pk %}">Cast the characters</a> to call their actors to later rehearsals.</p>{% endif %}
+{% else %}<p class="empty">No scenes listed.</p>{% endif %}
 {% if can_record %}
 <h2>Record attendance</h2>
 <p>Leave actors as “Not recorded” until their attendance is known.</p>
@@ -15,6 +22,6 @@
 {% else %}<p class="note">Only stage managers can record attendance. You can view the saved record below.</p>{% endif %}
 <h2>Attendance record</h2>
 {% for record in records %}
-<p><strong>{{ record.actor.username }}</strong>: {{ record.get_status_display }}{% if record.recorded_at %}<br><small>Updated by {{ record.recorded_by.username }} on {{ record.recorded_at|date:"M j, Y H:i" }} UTC</small>{% endif %}</p>
+<p><strong>{{ record.actor.username }}</strong> <span class="meta">{% if record.characters %}{{ record.characters|join:", " }}{% else %}Also called{% endif %}</span>: {{ record.get_status_display }}{% if record.recorded_at %}<br><small>Updated by {{ record.recorded_by.username }} on {{ record.recorded_at|date:"M j, Y H:i" }} UTC</small>{% endif %}</p>
 {% empty %}<p class="empty">No actors were called to this rehearsal, so there is nothing to record.</p>{% endfor %}
 {% endblock %}
