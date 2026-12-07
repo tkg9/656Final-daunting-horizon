@@ -1,11 +1,13 @@
-"""Test runner that refuses network connections to other machines.
+"""Test runner that refuses network connections to other machines and quiets Django's log.
 
 Purpose: a test that forgets to mock an outside service fails instead of calling it.
-Inputs: none. Side effects: replaces socket.socket.connect while the tests run.
-Connections to this machine (the CI database) and Unix sockets are allowed.
+Inputs: none. Side effects: replaces socket.socket.connect while the tests run, and
+raises the django logger to ERROR. Connections to this machine (the CI database) and
+Unix sockets are allowed.
 Run: python manage.py test   (selected by TEST_RUNNER in config/settings.py)
 """
 import ipaddress
+import logging
 import socket
 from unittest import mock
 
@@ -19,7 +21,7 @@ class NetworkBlocked(AssertionError):
 
 
 def is_local(address):
-    host = address[0] if isinstance(address, tuple) else ""
+    host = address[0]
     if host == "localhost":
         return True
     try:
@@ -34,7 +36,9 @@ def guarded_connect(sock, address):
     return real_connect(sock, address)
 
 
-class NoNetworkRunner(DiscoverRunner):
+class Runner(DiscoverRunner):
     def run_tests(self, *args, **kwargs):
+        # The test client logs a warning for every 404 a test expects.
+        logging.getLogger("django").setLevel(logging.ERROR)
         with mock.patch.object(socket.socket, "connect", guarded_connect):
             return super().run_tests(*args, **kwargs)

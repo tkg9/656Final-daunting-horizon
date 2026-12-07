@@ -11,7 +11,6 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
-import sys
 from pathlib import Path
 
 import dj_database_url
@@ -146,10 +145,8 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
-TEST_RUNNER = 'config.test_runner.NoNetworkRunner'
+TEST_RUNNER = 'config.test_runner.Runner'
 
-# The test client logs a warning for every 404 a test expects.
-TESTING = sys.argv[1:2] == ['test']
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
@@ -159,7 +156,7 @@ LOGGING = {
     },
     'root': {'handlers': ['stdout'], 'level': 'WARNING'},
     'loggers': {
-        'django': {'handlers': ['stdout'], 'level': 'ERROR' if TESTING else 'INFO', 'propagate': False},
+        'django': {'handlers': ['stdout'], 'level': 'INFO', 'propagate': False},
     },
 }
 
