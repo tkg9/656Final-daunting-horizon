@@ -61,9 +61,9 @@ LAYOUT_USERNAME=admin@example.com LAYOUT_PASSWORD=<seeded password> \
 ```
 
 Add `--production ID` (repeatable) to choose which productions to check. The account
-needs a production where it is a stage manager (for the import message) and one where
-it is a director or executive producer (for the invite error), and a rehearsal to open.
-With only the seeded data, add `--allow-skip script-import --allow-skip attendance`.
+needs to be a director in one of them (for the import message and the invite error), and
+one of them needs a rehearsal. With only the seeded data there is no rehearsal, so add
+`--allow-skip attendance`.
 
 ## Workflow
 
