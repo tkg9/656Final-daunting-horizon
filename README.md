@@ -239,11 +239,18 @@ their own lines marked. An actor who is not cast sees "You have not been cast ye
 sees their rehearsals and notes. The Cast page's **Your part** block links to it.
 
 Lines are not stored with a speaker, so `script.speakers()` in `productions/script.py` reads
-them with the rule the breakdown already uses to find speaking characters: a line that starts
-with an all-caps name (followed by a colon, or alone on its line) begins that character's
-speech, which runs until a blank line, a scene heading or the next speaker. A line is marked
-when its speaker matches one of the actor's character names, ignoring case. A character whose
-name does not appear that way in the script text still lists its scenes, with no line marked.
+them with the same cue rule the breakdown uses to find speaking characters (`script.cue()`).
+A line that starts with an all-caps name, followed by a colon or alone on its line, begins that
+character's speech, which runs until a blank line, a scene heading or the next cue. A trailing
+bracketed direction is dropped (`MAYA (V.O.):` is MAYA) and inner spaces are collapsed. A line
+whose text before a colon is in capitals but is not a readable name (`GUARD 1:`, `MAYA & THEO:`,
+`MAYA [ASIDE]:`) ends the speech, and its lines are nobody's, so another character's lines are
+never marked as yours. A line is marked when its speaker matches one of the actor's character
+names, ignoring case. Limits: a stage direction straight after a speech, with no blank line, is
+marked with the speech; a cue written another way (for example `MAYA. Hi.`) is not read; and a
+character whose name does not appear as a cue still lists its scenes, with no line marked.
+Because the breakdown's rules draft uses the same cue rule, it now also finds a character whose
+every cue carries a bracketed direction.
 
 On the Cast page, directors see **Notes to actors**: for each member with the actor role, the
 notes written to them and a box to add one (up to 2,000 characters; control characters are

@@ -1,6 +1,7 @@
 from django.test import SimpleTestCase
 
 from productions import script
+from productions.models import clean_text
 
 SAMPLE = """SCENE 1. A kitchen.
 ANNA: Morning.
@@ -85,3 +86,44 @@ class SpeakersTests(SimpleTestCase):
     def test_one_entry_per_stored_line(self):
         text = "ANNA: Hi.\r\n\r\nBEN: Bye."
         self.assertEqual(len(script.speakers(text)), len(text.splitlines()))
+
+    def test_a_trailing_bracketed_direction_is_dropped_from_a_cue(self):
+        self.assertEqual(script.speakers("THEO: Where is it?\nMAYA (whispering): Up there.\nOn the shelf."), ["THEO", "MAYA", "MAYA"])
+
+    def test_a_voice_over_cue_with_a_colon(self):
+        self.assertEqual(script.speakers("THEO: Hello?\nMAYA (V.O.): I am here."), ["THEO", "MAYA"])
+
+    def test_a_voice_over_cue_alone_on_its_line(self):
+        self.assertEqual(script.speakers("MAYA (V.O.)\nI am here."), ["MAYA", "MAYA"])
+
+    def test_a_capitals_cue_that_is_not_a_name_ends_the_speech_and_belongs_to_nobody(self):
+        self.assertEqual(script.speakers("THEO: Halt.\nGUARD 1: Who goes there?\nSpeak."), ["THEO", None, None])
+        self.assertEqual(script.speakers("THEO: Halt.\nMAYA & THEO: Yes."), ["THEO", None])
+        self.assertEqual(script.speakers("THEO: Halt.\nMAYA [ASIDE]: Yes."), ["THEO", None])
+
+    def test_lower_case_before_a_colon_is_speech(self):
+        self.assertEqual(script.speakers("MAYA: Listen: I told you.\nHe said: go."), ["MAYA", "MAYA"])
+
+    def test_a_colon_inside_a_direction_never_gives_the_line_to_the_last_speaker(self):
+        self.assertNotEqual(script.speakers("THEO: Hi.\nMAYA (to Theo: quietly): Now.")[1], "THEO")
+
+    def test_inner_spaces_in_a_cue_are_collapsed(self):
+        self.assertEqual(script.speakers("MAYA  ROSE: Hi."), ["MAYA ROSE"])
+
+    def test_long_runs_inside_a_cue_line_stay_fast(self):
+        self.assertEqual(script.speakers("MAYA " + "(" * 50_000 + ": hi"), [None])
+        self.assertEqual(script.speakers("MAYA" + " " * 50_000 + "ROSE: hi"), ["MAYA ROSE"])
+
+
+class CueNameTests(SimpleTestCase):
+    def test_doubled_spaces_give_one_character(self):
+        self.assertEqual(script.characters("MAYA  ROSE: a\nMAYA ROSE: b"), ["MAYA ROSE"])
+
+    def test_a_bracketed_direction_is_not_part_of_the_name(self):
+        self.assertEqual(script.characters("MAYA (WHISPERING): x"), ["MAYA"])
+
+    def test_names_are_stored_unchanged_by_clean_text(self):
+        names = script.characters("JOSE\u0301  LUIS: Hi.\nO’NEILL (aside): Yes.\nMARY-ANNE\t  O'HARA: No.\nÉLODIE\nHello.")
+        self.assertEqual(names, ["JOSÉ LUIS", "O’NEILL", "MARY-ANNE O'HARA", "ÉLODIE"])
+        for name in names:
+            self.assertEqual(clean_text(name), name)
