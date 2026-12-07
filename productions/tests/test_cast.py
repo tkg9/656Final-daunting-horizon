@@ -1,5 +1,6 @@
 import re
 from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -8,7 +9,7 @@ from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from productions.models import Character, Membership, Production, Scene, normalize_name
+from productions.models import Character, Membership, Production, Scene, clean_text
 
 from .test_workspace import WorkspaceTestCase, add_scenes, nav_links
 
@@ -22,6 +23,7 @@ E_ACUTE = "\N{LATIN SMALL LETTER E WITH ACUTE}"
 ALL_ROLES = [role for role, _ in Membership.ROLES]
 NON_DIRECTORS = [role for role in ALL_ROLES if role != "director"]
 NON_ACTORS = [role for role in ALL_ROLES if role != "actor"]
+REFUSED_ANNA = "Could not cast ANNA. Choose an actor in this company, or Not cast."
 
 
 def speak(production, links):
@@ -76,9 +78,11 @@ class CastingModelTests(TestCase):
         self.assertEqual(list(self.actor.characters.values_list("name", flat=True)), ["CARA"])
         self.assertEqual(list(second.characters.values_list("name", flat=True)), ["ANNA"])
 
-    def test_normalize_name_trims_collapses_and_composes(self):
-        self.assertEqual(normalize_name(f"  Jose{ACUTE} \t  de\n la  Cruz "), f"Jos{E_ACUTE} de la Cruz")
-        self.assertEqual(normalize_name(" \N{NO-BREAK SPACE} "), "")
+    def test_clean_text_trims_collapses_composes_and_drops_control_characters(self):
+        self.assertEqual(clean_text(f"  Jose{ACUTE} \t  de\n la  Cruz "), f"Jos{E_ACUTE} de la Cruz")
+        self.assertEqual(clean_text(" \N{NO-BREAK SPACE} "), "")
+        self.assertEqual(clean_text("Ann\x07a\x1b"), "Anna")
+        self.assertEqual(clean_text("Ann\x0ba \ud800B"), "Ann a B")
 
 
 class CastTestCase(WorkspaceTestCase):
@@ -230,6 +234,31 @@ class AddCharacterTests(CastTestCase):
         self.assertContains(response, f"There is already a character called Jos{E_ACUTE}.")
         self.assertEqual(self.snapshot(), before)
 
+    def test_control_characters_are_dropped_as_the_breakdown_drops_them(self):
+        self.post_as("director", "cast-add", data={"name": "Da\x07n"})
+        self.assertTrue(Character.objects.filter(production=self.production, name="Dan").exists())
+        self.assertFalse(Character.objects.filter(name__contains="\x07").exists())
+
+    def test_a_name_that_is_empty_after_cleaning_is_refused(self):
+        before = self.snapshot()
+        response = self.post_as("director", "cast-add", data={"name": "\x07\x1b \x7f"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Enter a name.")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_name_differing_only_by_a_control_character_is_a_duplicate(self):
+        before = self.snapshot()
+        response = self.post_as("director", "cast-add", data={"name": "An\x01na"})
+        self.assertContains(response, "There is already a character called ANNA.")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_duplicate_that_slips_past_the_check_is_refused_by_the_database(self):
+        with patch("productions.forms.CharacterForm.existing", return_value=None):
+            response = self.post_as("director", "cast-add", data={"name": "anna"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "There is already a character called anna.")
+        self.assertEqual(Character.objects.filter(production=self.production, name__iexact="anna").count(), 1)
+
     def test_the_same_name_in_another_production_is_allowed(self):
         other = Production.objects.create(title="Other", created_by=self.users["director"])
         Character.objects.create(production=other, name="DAN")
@@ -285,16 +314,18 @@ class CastCharacterTests(CastTestCase):
                 response = self.post_as("director", "cast-actor", self.characters["ANNA"].pk, data={"actor": self.member(role).pk})
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, 'role="alert"')
-                self.assertContains(response, "Choose an actor in this company, or Not cast.")
+                self.assertContains(response, REFUSED_ANNA)
         self.assertEqual(self.snapshot(), before)
 
     def test_a_member_of_another_production_is_refused_on_a_direct_post(self):
-        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        other = Production.objects.create(title="Elsewhere show", created_by=self.users["director"])
         foreign = Membership.objects.create(production=other, user=get_user_model().objects.create_user("elsewhere@example.com"), role="actor")
         before = self.snapshot()
         response = self.post_as("director", "cast-actor", self.characters["ANNA"].pk, data={"actor": foreign.pk})
-        self.assertContains(response, "Choose an actor in this company, or Not cast.")
+        self.assertContains(response, REFUSED_ANNA)
         self.assertContains(response, f'href="#cast-{self.characters["ANNA"].pk}-actor"')
+        self.assertNotContains(response, "elsewhere@example.com")
+        self.assertNotContains(response, "Elsewhere show")
         self.assertEqual(self.snapshot(), before)
 
     def test_a_bad_value_is_refused(self):
@@ -302,8 +333,15 @@ class CastCharacterTests(CastTestCase):
         for value in ["abc", "999999", "-1"]:
             with self.subTest(value=value):
                 response = self.post_as("director", "cast-actor", self.characters["ANNA"].pk, data={"actor": value})
-                self.assertContains(response, "Choose an actor in this company")
+                self.assertContains(response, REFUSED_ANNA)
         self.assertEqual(self.snapshot(), before)
+
+    def test_the_refusal_names_the_character_escaped(self):
+        odd = Character.objects.create(production=self.production, name="<b>Ann & 100%")
+        response = self.post_as("director", "cast-actor", odd.pk, data={"actor": self.member("crew").pk})
+        self.assertContains(response, "Could not cast &lt;b&gt;Ann &amp; 100%. Choose an actor in this company, or Not cast.")
+        self.assertNotContains(response, "<b>Ann")
+        self.assertIsNone(Character.objects.get(pk=odd.pk).actor)
 
     def test_a_character_of_another_production_is_404(self):
         other = Production.objects.create(title="Other", created_by=self.users["director"])

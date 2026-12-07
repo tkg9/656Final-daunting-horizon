@@ -228,6 +228,9 @@ ol.panel-list li { justify-content: flex-start; }
   th, td { border-color: #999; }
 }
 
+/* Cast page: a long character name on "Remove <name>" wraps instead of overflowing */
+.company-controls button { overflow-wrap: anywhere; }
+
 /* Checkbox lists: Django renders CheckboxSelectMultiple as divs, which the form ul rule above misses. */
 .checklist > div { margin: 6px 0; }
 .checklist label { display: flex; align-items: center; gap: 8px; font: 17px var(--display); letter-spacing: 0; text-transform: none; color: var(--ink); overflow-wrap: anywhere; }
