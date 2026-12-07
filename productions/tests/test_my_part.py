@@ -9,7 +9,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from productions.models import ActorNote, Attendance, Character, Membership, Production, Rehearsal, Scene
+from productions.models import ActorNote, Attendance, Character, Membership, Production, Rehearsal, Scene, clean_paragraphs
 
 from .test_cast import ALL_ROLES, NON_ACTORS, NON_DIRECTORS, SCRIPT, speak
 from .test_workspace import WorkspaceTestCase, add_scenes, nav_links
@@ -383,6 +383,28 @@ class NoteWriteTests(MyPartTestCase):
                 self.assertContains(self.get("director", "cast"), "Write a note first.")
         self.post(self.add_url(self.users["actor"]), {})
         self.assertFalse(ActorNote.objects.exists())
+
+    def test_a_note_keeps_its_paragraphs_on_my_part_and_on_cast(self):
+        self.post(self.add_url(self.users["actor"]), {"text": "\r\n Slow down.\r\n\r\n\r\n\r\nThen <b>breathe</b>.  \r\n\r\n"})
+        self.assertEqual(ActorNote.objects.get().text, "Slow down.\n\nThen <b>breathe</b>.")
+        shown = "Slow down.<br><br>Then &lt;b&gt;breathe&lt;/b&gt;."
+        self.assertIn(shown, self.section(self.page(), "notes"))
+        self.assertContains(self.get("director", "cast"), shown)
+
+    def test_a_note_of_only_blank_lines_is_refused(self):
+        self.post(self.add_url(self.users["actor"]), {"text": "\r\n  \r\n\t\r\n"})
+        self.assertContains(self.get("director", "cast"), "Write a note first.")
+        self.assertFalse(ActorNote.objects.exists())
+
+    def test_the_length_limit_counts_the_cleaned_text_with_its_line_breaks(self):
+        self.post(self.add_url(self.users["actor"]), {"text": "x" * 999 + "\r\n\r\n" + "y" * 999})
+        self.assertEqual(len(ActorNote.objects.get().text), 2000)
+        self.post(self.add_url(self.users["actor"]), {"text": "x" * 1000 + "\n\n" + "y" * 999})
+        self.assertEqual(ActorNote.objects.count(), 1)
+
+    def test_clean_paragraphs_cleans_each_line_and_keeps_one_blank_line(self):
+        self.assertEqual(clean_paragraphs("\n\n  a \x07 b \n\n\n\nc\x1b\n \n"), "a b\n\nc")
+        self.assertEqual(clean_paragraphs("\n \t\n"), "")
 
     def test_control_characters_are_dropped(self):
         self.post(self.add_url(self.users["actor"]), {"text": "Lou\x07der\x1b please"})

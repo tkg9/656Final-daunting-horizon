@@ -253,8 +253,10 @@ Because the breakdown's rules draft uses the same cue rule, it now also finds a 
 every cue carries a bracketed direction.
 
 On the Cast page, directors see **Notes to actors**: for each member with the actor role, the
-notes written to them and a box to add one (up to 2,000 characters; control characters are
-dropped and spaces collapsed, as for character names). A director can delete a note they
+notes written to them and a box to add one. Line breaks are kept: each line is cleaned as a
+character name is (`clean_paragraphs()` beside `clean_text()` in `productions/models.py`), runs of
+blank lines become one, and the 2,000-character limit and the not-empty rule apply after
+cleaning. A director can delete a note they
 wrote, and no other. The write and delete routes are POST only and need the CSRF token; every
 other role gets a 404. A note's author who has left the company, or whose account is deleted,
 shows as "a former member". An actor never sees another actor's notes, and no other member

@@ -4,7 +4,7 @@ from django.db.models import Value
 from django.db.models.functions import Lower
 
 from .importers import ACCEPT
-from .models import ActorNote, Character, Cue, Membership, Production, ProductionItem, Rehearsal, Scene, ScriptLine, clean_text
+from .models import ActorNote, Character, Cue, Membership, Production, ProductionItem, Rehearsal, Scene, ScriptLine, clean_paragraphs, clean_text
 
 
 class ProductionForm(forms.ModelForm):
@@ -181,7 +181,7 @@ class ActorNoteForm(forms.Form):
     text = forms.CharField(label="Note", error_messages={"required": "Write a note first."})
 
     def clean_text(self):
-        text = clean_text(self.cleaned_data["text"])
+        text = clean_paragraphs(self.cleaned_data["text"])
         if not text:
             raise forms.ValidationError("Write a note first.")
         if len(text) > ActorNote.MAX_LENGTH:

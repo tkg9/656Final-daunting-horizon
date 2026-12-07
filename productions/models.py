@@ -19,6 +19,16 @@ def clean_text(value):
     return " ".join(unicodedata.normalize("NFC", value).split())
 
 
+def clean_paragraphs(value):
+    """Longer typed text with its line breaks kept: each line as clean_text makes it, runs of blank lines made one, ends trimmed."""
+    lines = []
+    for line in value.splitlines():
+        line = clean_text(line)
+        if line or (lines and lines[-1]):
+            lines.append(line)
+    return "\n".join(lines).strip()
+
+
 class Production(models.Model):
     title = models.CharField(max_length=200)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
