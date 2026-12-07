@@ -451,7 +451,9 @@ def program_book(request, pk):
     members = list(
         production.memberships.select_related("user")
         .annotate(
-            has_photo=ExpressionWrapper(Q(program_entry__photo__isnull=False), output_field=BooleanField()),
+            has_photo=ExpressionWrapper(
+                Q(program_entry__photo__isnull=False) & ~Q(program_entry__photo=b""), output_field=BooleanField(),
+            ),
             photo_updated_at=F("program_entry__photo_updated_at"),
             bio=Coalesce("program_entry__bio", Value(""), output_field=TextField()),
         )

@@ -150,6 +150,8 @@ class CompletenessTests(ProgramBookTestCase):
                 self.assertNotIn(">Incomplete<" if complete else ">Complete<", entries[name])
 
     def test_marking_agrees_with_the_program_entry_rule(self):
+        ProgramEntry.objects.create(
+            membership=self.members["executive_producer"], bio="Produces.", photo=b"", photo_updated_at=timezone.now())
         entries = self.entries(self.get())
         for entry in ProgramEntry.objects.select_related("membership__user"):
             with self.subTest(member=entry.membership.user.username):
@@ -218,12 +220,20 @@ class PhotoTests(ProgramBookTestCase):
         self.client.logout()
         self.assertEqual(self.client.get(self.photo_url).status_code, 302)
 
+    def test_empty_photo_bytes_show_no_image(self):
+        ProgramEntry.objects.create(
+            membership=self.members["crew"], bio="Builds the set.", photo=b"", photo_updated_at=timezone.now())
+        html = self.entries(self.get())["crew@example.com"]
+        self.assertNotIn("<img", html)
+        self.assertIn("No photo yet", html)
+        self.assertIn(">Incomplete<", html)
+
     def test_photo_bytes_are_not_selected_to_build_the_page(self):
         self.client.force_login(self.users["director"])
         with CaptureQueriesContext(connection) as queries:
             self.client.get(self.url)
         sql = " ".join(q["sql"] for q in queries.captured_queries)
-        photo_column = re.findall(r'"productions_programentry"\."photo"(\s+IS\s+NOT\s+NULL)?', sql)
+        photo_column = re.findall(r'"productions_programentry"\."photo"(\s+IS\s+NOT\s+NULL|\s*=)?', sql)
         self.assertTrue(photo_column)
         self.assertTrue(all(photo_column), sql)
 
