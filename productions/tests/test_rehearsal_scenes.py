@@ -118,12 +118,40 @@ class CallListQueryTests(RehearsalScenesTestCase):
         rehearsal("Not called", 2, call=False)
         other = Production.objects.create(title="Other", created_by=self.users["director"])
         add_scenes(other, SCRIPT)
+        Membership.objects.create(production=other, user=self.anna, role="actor")
         elsewhere = rehearsal("Elsewhere", 3, production=other)
         with self.assertNumQueries(2):
             rows = [(r.title, [s.number for s in r.scenes.all()]) for r in self.production.rehearsals.upcoming_for(self.anna)]
         self.assertEqual(rows, [("Sooner", [1]), ("Later", [1, 3])])
         self.assertEqual(list(Rehearsal.objects.upcoming_for(self.anna)), [sooner, elsewhere, later])
         self.assertEqual(list(Rehearsal.objects.upcoming_for(self.ben)), [])
+
+    def future_call(self, production, user, title):
+        made = Rehearsal.objects.create(production=production, title=title, starts_at=timezone.now() + timedelta(days=1), created_by=self.users["director"])
+        Attendance.objects.create(rehearsal=made, actor=user)
+        return made
+
+    def test_upcoming_for_leaves_out_a_production_the_user_was_removed_from(self):
+        kept = self.future_call(self.production, self.anna, "Kept")
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.anna, role="actor")
+        self.future_call(other, self.anna, "Left")
+        Membership.objects.filter(production=other, user=self.anna).delete()
+        self.assertEqual(list(Rehearsal.objects.upcoming_for(self.anna)), [kept])
+        self.assertEqual(list(other.rehearsals.upcoming_for(self.anna)), [])
+
+    def test_upcoming_for_gives_a_member_of_two_productions_each_rehearsal_once(self):
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.anna, role="actor")
+        for production in (self.production, other):
+            Membership.objects.create(production=production, user=get_user_model().objects.create_user(f"x{production.pk}@example.com"), role="actor")
+        here = self.future_call(self.production, self.anna, "Here")
+        there = self.future_call(other, self.anna, "There")
+        Attendance.objects.create(rehearsal=there, actor=self.ben)
+        with self.assertNumQueries(2):
+            rows = [(r.title, list(r.scenes.all())) for r in Rehearsal.objects.upcoming_for(self.anna)]
+        self.assertEqual(sorted(title for title, _ in rows), ["Here", "There"])
+        self.assertEqual(sorted(r.pk for r in Rehearsal.objects.upcoming_for(self.anna)), sorted([here.pk, there.pk]))
 
 
 class CreateRehearsalTests(RehearsalScenesTestCase):
