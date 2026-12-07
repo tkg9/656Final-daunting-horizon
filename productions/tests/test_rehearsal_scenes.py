@@ -357,7 +357,7 @@ class RehearsalRoleTests(RehearsalScenesTestCase):
             with self.subTest(role=role):
                 response = self.post_as(self.users[role], {**self.create_data, "title": f"By {role}"})
                 self.assertEqual(response.status_code, 302)
-                self.assertEqual(self.called(Rehearsal.objects.get(title=f"By {role}")), ["actor@example.com", "spare@example.com"])
+                self.assertEqual(self.called(Rehearsal.objects.get(title=f"By {role}")), ["actor@example.com", "ben@example.com", "spare@example.com"])
         before = self.snapshot()
         for user in [*(self.users[role] for role in NON_EDITORS), self.outsider]:
             with self.subTest(user=user.username):

@@ -6,13 +6,13 @@
 {% if rehearsals %}
 <ul>
 {% for rehearsal in rehearsals %}
-<li><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{{ rehearsal.title }}</a> — {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</li>
+<li><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{{ rehearsal.title }}</a> — {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC{% if rehearsal.scenes.all %}<br><span class="meta">{% for scene in rehearsal.scenes.all %}{{ scene.number }} {{ scene.heading }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}</li>
 {% endfor %}
 </ul>
 {% else %}<p class="empty">No rehearsals yet.</p>{% endif %}
 <h2>Add a rehearsal</h2>
-{% if has_actors %}
-<p>Choose a time and the actors whose attendance you want to track.</p>
+{% if can_create %}
+<p>Choose a time and the scenes to rehearse. Everyone cast in those scenes is called; use Also call to add more actors.</p>
 {% include "productions/_form_errors.html" %}
 <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Create rehearsal</button></form>
 {% else %}
