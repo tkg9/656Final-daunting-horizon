@@ -80,7 +80,7 @@
         <ul class="company">
           {% for note in actor.note_list %}
             <li>
-              <span>{{ note.text }}<br><small class="meta">From {% if note.author_is_member %}{{ note.author.username }}{% else %}a former member{% endif %}, {{ note.created_at|date:"M j, Y H:i" }} UTC</small></span>
+              {% include "productions/_note.html" %}
               {% if note.author_id == request.user.pk %}
                 <form method="post" action="{% url 'actor-note-delete' production.pk note.pk %}">
                   {% csrf_token %}

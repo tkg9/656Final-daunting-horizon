@@ -32,7 +32,7 @@
   {% if notes %}
     <ul class="panel-list">
       {% for note in notes %}
-        <li><span>{{ note.text }}<br><small class="meta">From {% if note.author_is_member %}{{ note.author.username }}{% else %}a former member{% endif %}, {{ note.created_at|date:"M j, Y H:i" }} UTC</small></span></li>
+        <li>{% include "productions/_note.html" %}</li>
       {% endfor %}
     </ul>
   {% else %}

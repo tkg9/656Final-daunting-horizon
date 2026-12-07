@@ -12,7 +12,7 @@ BASE = Path(settings.BASE_DIR)
 TEMPLATE_ROOTS = [BASE / 'templates', *BASE.glob('*/templates')]
 STANDALONE_PAGES = {'abtest/page.html'}
 LAYOUTS = {'productions/_workspace.html'}
-PARTIALS = {'productions/_form_errors.html'}
+PARTIALS = {'productions/_form_errors.html', 'productions/_note.html'}
 HEX = re.compile(r'#[0-9a-fA-F]{3,8}\b')
 
 
