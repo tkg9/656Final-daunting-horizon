@@ -17,7 +17,9 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Value
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from . import script
@@ -187,16 +189,24 @@ def _from_rules(scene):
     return Draft("rules", _unique(script.characters(scene.text), MAX_NAME_CHARS))
 
 
+def character(production, name, known):
+    """The production's character with this name, matched as the unique constraint does (lower case); known caches them."""
+    if name.lower() not in known:
+        try:
+            with transaction.atomic():
+                known[name.lower()] = Character.objects.create(production=production, name=name)
+        except IntegrityError:
+            known[name.lower()] = production.characters.alias(lower_name=Lower("name")).get(lower_name=Lower(Value(name)))
+    return known[name.lower()]
+
+
 def _save(production, scenes, drafts):
-    characters = {c.name.casefold(): c for c in production.characters.all()}
+    known = {c.name.lower(): c for c in production.characters.all()}
     links, suggestions, now = [], [], timezone.now()
     for scene in scenes:
         draft = drafts[scene.number]
         for name in draft.characters:
-            character = characters.get(name.casefold())
-            if character is None:
-                character = characters[name.casefold()] = Character.objects.create(production=production, name=name)
-            links.append(SceneLink(scene_id=scene.pk, character_id=character.pk))
+            links.append(SceneLink(scene_id=scene.pk, character_id=character(production, name, known).pk))
         suggestions += [BreakdownSuggestion(scene=scene, kind=kind, text=text) for kind, text in draft.suggestions]
         scene.drafted_at = now
         scene.draft_source = draft.source
@@ -221,8 +231,8 @@ def _unique(values, limit):
     found, seen = [], set()
     for value in _as_list(values):
         text = _clean(value, limit)
-        if text and text.casefold() not in seen:
-            seen.add(text.casefold())
+        if text and text.lower() not in seen:
+            seen.add(text.lower())
             found.append(text)
         if len(found) == MAX_ENTRIES:
             break

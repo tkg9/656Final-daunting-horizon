@@ -50,6 +50,18 @@ class CharacterModelTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             Character.objects.create(production=production, name="anna")
 
+    def test_names_match_with_the_same_rule_as_the_constraint(self):
+        user = get_user_model().objects.create_user("dir@example.com")
+        production = Production.objects.create(title="Our Town", created_by=user)
+        anna = Character.objects.create(production=production, name="ANNA")
+        self.assertEqual(breakdown.character(production, "anna", {}), anna)
+        self.assertEqual(Character.objects.count(), 1)
+        street = breakdown.character(production, "STRASSE", {})
+        sharp_s = breakdown.character(production, "STRAßE", {"strasse": street})
+        self.assertNotEqual(street, sharp_s)
+        drafts = breakdown.validate({"scenes": [{"number": 1, "characters": ["STRASSE", "STRAßE", "strasse"]}]}, {1})
+        self.assertEqual(drafts[1].characters, ["STRASSE", "STRAßE"])
+
 
 class BatchTests(TestCase):
     def setUp(self):
