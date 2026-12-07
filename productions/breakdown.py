@@ -5,7 +5,10 @@ OPENROUTER_API_KEY is set and the account is under AI_DAILY_CALL_LIMIT, the
 batch goes to OpenRouter and the JSON reply is validated before it is saved.
 Otherwise, and whenever that call or its reply fails, the batch is drafted from
 the script parser in script.py. This is the only module that calls the model.
-saved_draft() reads the saved breakdown back for the page.
+The request runs with no transaction open: the batch is chosen under a short
+production lock, the request is counted under a short lock on the user's row,
+and the result is saved under the production lock again, skipping scenes that
+were replaced or drafted meanwhile. saved_draft() reads the saved breakdown back.
 """
 import http.client
 import json
@@ -17,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Value
 from django.db.models.functions import Lower
@@ -54,6 +58,8 @@ class BatchResult:
 
     @property
     def message(self):
+        if self.reason == "stale":
+            return "The script changed or someone else drafted these scenes during the request, so nothing new was saved."
         if not self.drafted:
             return "Every scene is already drafted."
         done = _scene_list(self.drafted)
@@ -70,19 +76,25 @@ class BatchResult:
 
 
 def draft_next_batch(production, user, restart=False):
+    """Choose a batch, ask the model with no transaction open, then save the scenes that are still undrafted."""
     with transaction.atomic():
-        # Serialize drafting per production, as script replacement does.
-        Production.objects.select_for_update().only("pk").get(pk=production.pk)
+        _lock(production)
         if restart:
             clear(production)
         batch = next_batch(production.scenes.filter(drafted_at__isnull=True))
-        if not batch:
-            return BatchResult()
-        replies, reason = _ask_model(batch, production, user)
-        drafts = {scene.number: replies.get(scene.number) or _from_rules(scene) for scene in batch}
-        _save(production, batch, drafts)
+    if not batch:
+        return BatchResult()
+    replies, reason = _ask_model(batch, production, user)
+    with transaction.atomic():
+        _lock(production)
+        undrafted = set(production.scenes.filter(pk__in=[s.pk for s in batch], drafted_at__isnull=True).values_list("pk", flat=True))
+        scenes = [scene for scene in batch if scene.pk in undrafted]
+        drafts = {scene.number: replies.get(scene.number) or _from_rules(scene) for scene in scenes}
+        _save(production, scenes, drafts)
+    if not scenes:
+        return BatchResult(reason="stale")
     return BatchResult(
-        drafted=[scene.number for scene in batch],
+        drafted=[scene.number for scene in scenes],
         by_rules=[number for number, draft in drafts.items() if draft.source == "rules"],
         reason=reason,
     )
@@ -111,9 +123,14 @@ def saved_draft(production):
 def draft_from_script(production):
     """Draft every undrafted scene from the script text. Never calls the model."""
     with transaction.atomic():
-        Production.objects.select_for_update().only("pk").get(pk=production.pk)
+        _lock(production)
         scenes = list(production.scenes.filter(drafted_at__isnull=True))
         _save(production, scenes, {scene.number: _from_rules(scene) for scene in scenes})
+
+
+def _lock(production):
+    # Serialize drafting per production, as script replacement does.
+    Production.objects.select_for_update().only("pk").get(pk=production.pk)
 
 
 def clear(production):
@@ -173,9 +190,8 @@ def _ask_model(batch, production, user):
     key = (settings.OPENROUTER_API_KEY or "").strip()
     if not key:
         return {}, "no_key"
-    if calls_in_last_day(user) >= settings.AI_DAILY_CALL_LIMIT:
+    if not _record_call(user, production):
         return {}, "limit"
-    AiCall.objects.create(user=user, production=production)
     try:
         body = _chat(key, _prompt(batch))
     except NETWORK_FAILURES as exc:
@@ -183,6 +199,16 @@ def _ask_model(batch, production, user):
         return {}, "failed"
     replies = _read_reply(body, {scene.number for scene in batch})
     return (replies, "") if replies is not None else ({}, "failed")
+
+
+def _record_call(user, production):
+    """Record one model request if the user is under the daily limit. The user's row lock serializes the count."""
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().only("pk").get(pk=user.pk)
+        if calls_in_last_day(user) >= settings.AI_DAILY_CALL_LIMIT:
+            return False
+        AiCall.objects.create(user=user, production=production)
+    return True
 
 
 def _from_rules(scene):

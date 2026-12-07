@@ -4,12 +4,12 @@ import urllib.error
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, override_settings
 
 from productions import breakdown
 from productions.breakdown import MAX_CHARS, OPENROUTER_URL
-from productions.models import AiCall, Character, Production, Scene
+from productions.models import AiCall, BreakdownSuggestion, Character, Production, Scene
 
 URLOPEN = "productions.breakdown.urllib.request.urlopen"
 
@@ -262,3 +262,78 @@ class WrongTypeTests(TestCase):
                 breakdown.draft_next_batch(self.production, self.user)
                 expected = {field: [] if field == empty_field else texts for field, texts in EXPECTED.items()}
                 self.assertEqual(self.saved(), ("llm", expected))
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", AI_DAILY_CALL_LIMIT=40)
+class RequestOutsideTransactionTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("dir@example.com")
+        self.production = Production.objects.create(title="Our Town", created_by=self.user)
+        for number, name in ((1, "ANNA"), (2, "BEN")):
+            Scene.objects.create(production=self.production, number=number, heading=f"SCENE {number}", text=f"SCENE {number}\n{name}: Hi.")
+        self.reply = model_reply([{"number": 1, "characters": ["ANNA"], "props": ["Teapot"]},
+                                  {"number": 2, "characters": ["BEN"], "props": ["Lamp"]}])
+
+    def test_no_transaction_is_open_during_the_request(self):
+        outside = len(connection.atomic_blocks)
+        during = []
+
+        def request(*args, **kwargs):
+            during.append(len(connection.atomic_blocks))
+            return self.reply
+        with patch(URLOPEN, side_effect=request):
+            breakdown.draft_next_batch(self.production, self.user)
+        self.assertEqual(during, [outside])
+        self.assertEqual(set(Scene.objects.values_list("draft_source", flat=True)), {"llm"})
+
+    def test_a_script_replaced_during_the_request_gets_nothing_stale(self):
+        def request(*args, **kwargs):
+            self.production.scenes.all().delete()
+            Scene.objects.create(production=self.production, number=1, heading="SCENE 1. New.", text="SCENE 1. New.\nDORA: Hi.")
+            return self.reply
+        with patch(URLOPEN, side_effect=request):
+            result = breakdown.draft_next_batch(self.production, self.user)
+        self.assertEqual(result.drafted, [])
+        self.assertIn("nothing new was saved", result.message)
+        scene = Scene.objects.get()
+        self.assertIsNone(scene.drafted_at)
+        self.assertFalse(scene.characters.exists())
+        self.assertFalse(scene.suggestions.exists())
+        self.assertEqual(AiCall.objects.count(), 1)
+
+    def test_scenes_drafted_by_someone_else_during_the_request_are_kept(self):
+        def request(*args, **kwargs):
+            breakdown.draft_from_script(self.production)
+            return self.reply
+        with patch(URLOPEN, side_effect=request):
+            result = breakdown.draft_next_batch(self.production, self.user)
+        self.assertEqual(result.drafted, [])
+        self.assertEqual(set(Scene.objects.values_list("draft_source", flat=True)), {"rules"})
+        self.assertFalse(BreakdownSuggestion.objects.exists())
+
+    def test_only_scenes_still_undrafted_are_saved(self):
+        def request(*args, **kwargs):
+            breakdown.draft_from_script(self.production)
+            Scene.objects.filter(number=2).update(drafted_at=None, draft_source="")
+            return self.reply
+        with patch(URLOPEN, side_effect=request):
+            result = breakdown.draft_next_batch(self.production, self.user)
+        self.assertEqual(result.drafted, [2])
+        self.assertEqual(dict(Scene.objects.values_list("number", "draft_source")), {1: "rules", 2: "llm"})
+        self.assertEqual(list(BreakdownSuggestion.objects.values_list("text", flat=True)), ["Lamp"])
+
+    def test_an_error_while_saving_keeps_the_request_counted(self):
+        with patch(URLOPEN, return_value=self.reply), patch("productions.breakdown._save", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                breakdown.draft_next_batch(self.production, self.user)
+        self.assertEqual(AiCall.objects.filter(user=self.user).count(), 1)
+        self.assertFalse(Scene.objects.filter(drafted_at__isnull=False).exists())
+
+    @override_settings(AI_DAILY_CALL_LIMIT=1)
+    @patch(URLOPEN)
+    def test_a_user_at_the_limit_sends_no_request(self, urlopen):
+        AiCall.objects.create(user=self.user, production=self.production)
+        result = breakdown.draft_next_batch(self.production, self.user)
+        urlopen.assert_not_called()
+        self.assertEqual(result.reason, "limit")
+        self.assertEqual(AiCall.objects.count(), 1)
