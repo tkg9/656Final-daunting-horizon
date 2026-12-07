@@ -7,6 +7,7 @@ from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.utils import timezone
 
+from . import script
 
 EDITOR_ROLES = ("director", "stage_manager")
 ADMIN_ROLES = ("director", "executive_producer")
@@ -103,6 +104,11 @@ class SceneQuerySet(models.QuerySet):
         """Scenes where a character cast to this membership speaks, each once, in scene order."""
         return self.filter(characters__actor=membership).distinct()
 
+    def with_characters_of(self, membership):
+        """Each scene with .own_characters: the characters cast to this membership who speak in it."""
+        own = Character.objects.filter(actor=membership)
+        return self.prefetch_related(models.Prefetch("characters", queryset=own, to_attr="own_characters"))
+
 
 class Scene(models.Model):
     DRAFT_SOURCES = [("llm", "Model"), ("rules", "Script text")]
@@ -126,6 +132,12 @@ class Scene(models.Model):
                 ScriptLine(scene=self, number=i, text=text)
                 for i, text in enumerate(self.text.splitlines(), 1)
             ])
+
+    def marked_lines(self, names):
+        """Each stored line's text, paired with whether a character with one of these names speaks it."""
+        names = {name.casefold() for name in names}
+        speakers = script.speakers(self.text)
+        return [(text, bool(speaker) and speaker.casefold() in names) for text, speaker in zip(self.text.splitlines(), speakers)]
 
     class Meta:
         ordering = ["number"]
@@ -209,6 +221,30 @@ class Cue(models.Model):
     class Meta:
         ordering = ["line__scene__number", "line__number", "pk"]
         constraints = [models.CheckConstraint(condition=models.Q(kind__in=["lighting", "sound", "set"]), name="valid_cue_kind")]
+
+
+class ActorNoteQuerySet(models.QuerySet):
+    def with_author(self):
+        """Notes with the author loaded and .author_is_member: whether the author is still in the actor's production."""
+        in_company = Membership.objects.filter(production=models.OuterRef("actor__production"), user=models.OuterRef("author"))
+        return self.select_related("author").annotate(author_is_member=models.Exists(in_company))
+
+
+class ActorNote(models.Model):
+    MAX_LENGTH = 2000
+
+    actor = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="notes")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    text = models.TextField(max_length=MAX_LENGTH)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = ActorNoteQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self):
+        return self.text[:100]
 
 
 class ProgramEntry(models.Model):
