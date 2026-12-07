@@ -1,17 +1,10 @@
-import re
-from datetime import datetime, timezone as dt_tz
-
 from django.core.management import call_command
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from abtest.models import Visit
 
-PAGE = "/bdcabb0"
-
-
-def buttons(html):
-    return re.findall(r'<button id="abtest"[^>]*>\s*(.*?)\s*</button>', html, re.S)
+from .helpers import PAGE, buttons, make_visits
 
 
 class AbPageTests(TestCase):
@@ -53,14 +46,9 @@ class AbPageTests(TestCase):
 
 
 class StatsTests(TestCase):
-    def make(self, variant, impressions, clicks):
-        now = datetime.now(dt_tz.utc)
-        for i in range(impressions):
-            Visit.objects.create(variant=variant, clicked_at=now if i < clicks else None)
-
     def test_preferred_is_higher_click_rate(self):
-        self.make("kudos", 10, 2)
-        self.make("thanks", 4, 2)
+        make_visits("kudos", 10, 2)
+        make_visits("thanks", 4, 2)
         data = self.client.get(f"{PAGE}/stats").json()
         self.assertEqual(data["preferred"], "thanks")
         self.assertEqual(data["kudos"], {"impressions": 10, "clicks": 2})

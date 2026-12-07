@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from abtest.models import Visit
 
-from .test_abtest import PAGE
+from .helpers import PAGE
 
 
 def run_clear(*args):

@@ -1,11 +1,8 @@
 """Rules 1 to 9 and 12 on issue #53, one class each. Rule 10 and 11 have their own files."""
 import hashlib
-import itertools
 import re
 from collections import Counter
-from html.parser import HTMLParser
 from pathlib import Path
-from unittest import mock
 
 from django.conf import settings
 from django.test import Client, SimpleTestCase, TestCase
@@ -15,39 +12,9 @@ from abtest.models import Visit
 from abtest.urls import AB_PATH
 from abtest.views import SESSION_KEY
 
-from .test_abtest import PAGE, buttons
+from .helpers import PAGE, alternating_variants, buttons, make_visits, view
 
 NICKNAMES = ("quaint-chinchilla", "charming-ostrich", "elated-bison", "lucky-badger", "talented-moose")
-
-
-def view(client):
-    return buttons(client.get(PAGE).content.decode())[0]
-
-
-def alternating_variants():
-    """New visitors get kudos, thanks, kudos, ... so any re-assignment shows as a changed variant."""
-    flip = itertools.cycle(["kudos", "thanks"])
-    return mock.patch("abtest.views.random.choice", side_effect=lambda options: next(flip))
-
-
-class AbButtonParser(HTMLParser):
-    def __init__(self, html):
-        super().__init__()
-        self.texts, self._open = [], None
-        self.feed(html)
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "button" and dict(attrs).get("id") == "abtest":
-            self._open = ""
-
-    def handle_data(self, data):
-        if self._open is not None:
-            self._open += data
-
-    def handle_endtag(self, tag):
-        if tag == "button" and self._open is not None:
-            self.texts.append(self._open)
-            self._open = None
 
 
 class Rule01PublicPageTests(TestCase):
@@ -77,17 +44,16 @@ class Rule02NicknamesTests(TestCase):
 class Rule03ButtonTests(TestCase):
     def test_exactly_one_abtest_button_with_exact_text(self):
         html = self.client.get(PAGE).content.decode()
-        texts = AbButtonParser(html).texts
+        texts = buttons(html)
         self.assertEqual(len(texts), 1)
-        self.assertIn(texts[0].strip(), ("kudos", "thanks"))
+        self.assertIn(texts[0], ("kudos", "thanks"))
         self.assertEqual(html.count('id="abtest"'), 1)
 
     def test_server_writes_the_stored_variant_into_the_html(self):
         with alternating_variants():
             for expected in ("kudos", "thanks"):
                 client = Client()
-                texts = AbButtonParser(client.get(PAGE).content.decode()).texts
-                self.assertEqual([t.strip() for t in texts], [expected])
+                self.assertEqual(buttons(client.get(PAGE).content.decode()), [expected])
                 self.assertEqual(Visit.objects.get(pk=client.session[SESSION_KEY]).variant, expected)
 
 
@@ -185,11 +151,6 @@ class Rule08TimestampTests(TestCase):
 
 
 class Rule09StatsTests(TestCase):
-    def make(self, variant, impressions, clicks):
-        now = timezone.now()
-        for i in range(impressions):
-            Visit.objects.create(variant=variant, clicked_at=now if i < clicks else None)
-
     def stats(self):
         r = Client().get(f"{PAGE}/stats")
         self.assertEqual(r.status_code, 200)
@@ -203,25 +164,25 @@ class Rule09StatsTests(TestCase):
         self.assertEqual(Visit.objects.count(), 0)
 
     def test_counts_come_from_the_database(self):
-        self.make("kudos", 7, 3)
-        self.make("thanks", 4, 1)
+        make_visits("kudos", 7, 3)
+        make_visits("thanks", 4, 1)
         data = self.stats()
         self.assertEqual(data["kudos"], {"impressions": 7, "clicks": 3})
         self.assertEqual(data["thanks"], {"impressions": 4, "clicks": 1})
 
     def test_kudos_preferred_on_higher_rate_with_fewer_clicks(self):
-        self.make("kudos", 5, 3)
-        self.make("thanks", 50, 10)
+        make_visits("kudos", 5, 3)
+        make_visits("thanks", 50, 10)
         self.assertEqual(self.stats()["preferred"], "kudos")
 
     def test_thanks_preferred_on_higher_rate_with_fewer_clicks(self):
-        self.make("kudos", 50, 10)
-        self.make("thanks", 5, 3)
+        make_visits("kudos", 50, 10)
+        make_visits("thanks", 5, 3)
         self.assertEqual(self.stats()["preferred"], "thanks")
 
     def test_preferred_is_computed_live(self):
-        self.make("kudos", 10, 5)
-        self.make("thanks", 10, 1)
+        make_visits("kudos", 10, 5)
+        make_visits("thanks", 10, 1)
         self.assertEqual(self.stats()["preferred"], "kudos")
         Visit.objects.filter(variant="thanks").update(clicked_at=timezone.now())
         self.assertEqual(self.stats()["preferred"], "thanks")
@@ -230,20 +191,20 @@ class Rule09StatsTests(TestCase):
         self.stats()
 
     def test_tie_still_answers(self):
-        self.make("kudos", 4, 2)
-        self.make("thanks", 8, 4)
+        make_visits("kudos", 4, 2)
+        make_visits("thanks", 8, 4)
         self.stats()
         Visit.objects.update(clicked_at=None)
         self.stats()
 
     def test_variant_with_no_impressions_does_not_divide_by_zero(self):
-        self.make("thanks", 3, 1)
+        make_visits("thanks", 3, 1)
         self.assertEqual(self.stats()["preferred"], "thanks")
         Visit.objects.all().delete()
-        self.make("kudos", 3, 1)
+        make_visits("kudos", 3, 1)
         self.assertEqual(self.stats()["preferred"], "kudos")
         Visit.objects.all().delete()
-        self.make("thanks", 3, 0)
+        make_visits("thanks", 3, 0)
         self.stats()
 
 

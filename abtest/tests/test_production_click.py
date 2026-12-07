@@ -1,40 +1,12 @@
 """Rule 10: the click works the way the grading bot makes it, with production settings."""
-import re
-
-from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from abtest.models import Visit
 from config.settings import trusted_origins
 
-from .test_abtest import PAGE, buttons
+from .helpers import PAGE, Browser, buttons, csrf_token
 
 PRODUCTION_HOSTS = ["stagecraft.stream", "daunting-horizon.onrender.com"]
-
-
-class Browser:
-    """A new visitor on https://<host>, as the app sees them behind Render's proxy."""
-
-    def __init__(self, host, secure=True, origin=None):
-        self.client = Client(enforce_csrf_checks=True)
-        self.host = host
-        self.secure = secure
-        self.origin = origin or f"https://{host}"
-        self.headers = {"host": host, "x-forwarded-proto": "https"}
-
-    def get(self, path):
-        return self.client.get(path, secure=self.secure, headers=self.headers)
-
-    def click(self, token):
-        return self.client.post(
-            f"{PAGE}/click",
-            {"csrfmiddlewaretoken": token},
-            secure=self.secure,
-            headers={**self.headers, "origin": self.origin, "referer": f"https://{self.host}{PAGE}"},
-        )
-
-
-def csrf_token(response):
-    return re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', response.content.decode()).group(1)
 
 
 class TrustedOriginsTests(SimpleTestCase):
