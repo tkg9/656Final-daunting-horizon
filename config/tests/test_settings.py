@@ -58,6 +58,10 @@ class LoggingTests(SimpleTestCase):
         for field in ("%(q)s", "%(r)s"):
             self.assertNotIn(field, config["access_log_format"])
 
+    def test_a_slow_request_does_not_block_the_others(self):
+        config = runpy.run_path(str(settings.BASE_DIR / "gunicorn.conf.py"))
+        self.assertGreater(config["threads"], 1)
+
 
 class SecretKeyTests(SimpleTestCase):
     def test_refuses_to_start_with_debug_off_and_the_development_key(self):

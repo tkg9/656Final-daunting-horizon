@@ -37,6 +37,7 @@ workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.
 ## Logs and hosted settings
 
 Errors and one line per request go to stdout (`LOGGING` in `config/settings.py`, `gunicorn.conf.py`). The request line has the method, path, status and time, without the query string.
+Gunicorn serves requests on four threads, so a request that waits on the model does not hold up the rest of the site.
 With `DEBUG=0` the app does not start unless `SECRET_KEY` is set. The hosted services also set `ALLOWED_HOSTS`, `DATABASE_URL` and the two seed passwords.
 
 ## Workflow
