@@ -10,7 +10,7 @@
 <ol class="panel-list">
 {% for scene in scenes %}<li><span class="meta">{{ scene.number }}</span> {{ scene.heading }}</li>{% endfor %}
 </ol>
-{% if nobody_cast %}<p role="status">Nobody is cast in these scenes yet. <a href="{% url 'cast' production.pk %}">Cast the characters</a> to call their actors to later rehearsals.</p>{% endif %}
+{% if nobody_cast %}<p>Nobody is cast in these scenes yet. <a href="{% url 'cast' production.pk %}">Cast the characters</a> to call their actors to later rehearsals.</p>{% endif %}
 {% else %}<p class="empty">No scenes listed.</p>{% endif %}
 {% if can_record %}
 <h2>Record attendance</h2>
