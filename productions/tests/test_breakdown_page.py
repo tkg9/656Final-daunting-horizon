@@ -478,6 +478,42 @@ class SuggestionTests(BreakdownPageTestCase):
         self.assertContains(response, "Teapot is already in Items &amp; tasks.")
         self.assertNotContains(response, self.track_url(self.prop))
 
+    def redraft(self):
+        with override_settings(OPENROUTER_API_KEY="test-key"), patch(URLOPEN, return_value=full_reply()):
+            self.draft("director", action="restart")
+        return BreakdownSuggestion.objects.get(text="Teapot")
+
+    def test_draft_again_keeps_the_tracker_link(self):
+        self.as_role("stage_manager").post(self.track_url(self.prop))
+        item = ProductionItem.objects.get()
+        teapot = self.redraft()
+        self.assertNotEqual(teapot.pk, self.prop.pk)
+        self.assertEqual(teapot.item, item)
+        response = self.page("stage_manager")
+        self.assertContains(response, "In tracker", count=1)
+        self.assertNotContains(response, self.track_url(teapot))
+        self.as_role("stage_manager").post(self.track_url(teapot))
+        self.assertEqual(ProductionItem.objects.filter(name="Teapot").count(), 1)
+
+    def test_an_item_made_in_the_tracker_is_linked_by_kind_and_name(self):
+        teapot = ProductionItem.objects.create(production=self.production, name="  teapot ", kind="prop")
+        ProductionItem.objects.create(production=self.production, name="Sofa", kind="prop")
+        other = Production.objects.create(title="Hamlet", created_by=self.users["director"])
+        ProductionItem.objects.create(production=other, name="Red coat", kind="costume")
+        suggestion = self.redraft()
+        self.assertEqual(suggestion.item, teapot)
+        self.assertIsNone(BreakdownSuggestion.objects.get(text="Sofa").item)
+        self.assertIsNone(BreakdownSuggestion.objects.get(text="Red coat").item)
+
+    def test_add_reuses_a_matching_item_instead_of_creating_one(self):
+        teapot = ProductionItem.objects.create(production=self.production, name="TEAPOT", kind="prop")
+        response = self.as_role("stage_manager").post(self.track_url(self.prop), follow=True)
+        self.prop.refresh_from_db()
+        self.assertEqual(self.prop.item, teapot)
+        self.assertEqual(ProductionItem.objects.count(), 1)
+        self.assertContains(response, "Teapot is already in Items &amp; tasks.")
+        self.assertContains(response, "In tracker", count=1)
+
     def test_only_stage_managers_see_and_use_the_add_button(self):
         self.assertContains(self.page("stage_manager"), self.track_url(self.prop))
         for role in ("director", "executive_producer", "actor", "crew", "outsider"):

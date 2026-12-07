@@ -10,14 +10,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import script
-from .breakdown import draft_next_batch, saved_draft
+from .breakdown import add_to_tracker, draft_next_batch, saved_draft
 from .forms import (
     AttendanceForm, CompanyInviteForm, CueForm, ItemFilterForm, ProductionForm,
     ProductionInfoForm, ProductionItemForm, RehearsalForm, ScriptFileForm, ScriptForm,
 )
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
 from .models import (
-    ADMIN_ROLES, EDITOR_ROLES, Attendance, BreakdownSuggestion, Cue, Membership, ProductionItem, ProgramEntry,
+    ADMIN_ROLES, EDITOR_ROLES, Attendance, BreakdownSuggestion, Cue, Membership, ProgramEntry,
     Production, Scene,
 )
 from .poster import process_poster
@@ -169,8 +169,9 @@ def breakdown(request, pk):
 
 
 def _locked_suggestion(production, suggestion_pk):
-    suggestions = BreakdownSuggestion.objects.select_related("scene").select_for_update(of=("self",))
-    return get_object_or_404(suggestions, pk=suggestion_pk, scene__production=production)
+    # The production lock is the one drafting takes, so suggestion writes serialize with it.
+    Production.objects.select_for_update().only("pk").get(pk=production.pk)
+    return get_object_or_404(BreakdownSuggestion.objects.select_related("scene"), pk=suggestion_pk, scene__production=production)
 
 
 def _breakdown_redirect(production, suggestion):
@@ -200,9 +201,7 @@ def breakdown_suggestion_track(request, pk, suggestion_pk):
     suggestion = _locked_suggestion(production, suggestion_pk)
     if not suggestion.trackable:
         raise Http404
-    if suggestion.item_id is None:
-        suggestion.item = ProductionItem.objects.create(production=production, name=suggestion.text, kind=suggestion.kind, status="needed")
-        suggestion.save(update_fields=["item"])
+    if suggestion.item_id is None and add_to_tracker(production, suggestion):
         messages.success(request, f"Added {suggestion.text} to Items & tasks as Needed.")
     else:
         messages.info(request, f"{suggestion.text} is already in Items & tasks.")

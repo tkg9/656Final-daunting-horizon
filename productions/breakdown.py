@@ -27,7 +27,7 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 from . import script
-from .models import AiCall, BreakdownSuggestion, Character, Production, Scene
+from .models import AiCall, BreakdownSuggestion, Character, Production, ProductionItem, Scene
 
 logger = logging.getLogger(__name__)
 
@@ -226,14 +226,43 @@ def character(production, name, known):
     return known[name.lower()]
 
 
+def tracker_items(production):
+    """The production's props, costumes and set items, keyed the way a suggestion is matched to one."""
+    items = production.items.filter(kind__in=BreakdownSuggestion.TRACKABLE_KINDS).order_by("-pk")
+    return {_item_key(item.kind, item.name): item for item in items}
+
+
+def matching_item(items, kind, text):
+    return items.get(_item_key(kind, text))
+
+
+def _item_key(kind, name):
+    return kind, name.strip().lower()
+
+
+def add_to_tracker(production, suggestion):
+    """Link the suggestion to a matching item, creating one as Needed if there is none. Call with the production locked."""
+    item = matching_item(tracker_items(production), suggestion.kind, suggestion.text)
+    created = item is None
+    if created:
+        item = ProductionItem.objects.create(production=production, name=suggestion.text, kind=suggestion.kind, status="needed")
+    suggestion.item = item
+    suggestion.save(update_fields=["item"])
+    return created
+
+
 def _save(production, scenes, drafts):
     known = {c.name.lower(): c for c in production.characters.all()}
+    items = tracker_items(production)
     links, suggestions, now = [], [], timezone.now()
     for scene in scenes:
         draft = drafts[scene.number]
         for name in draft.characters:
             links.append(SceneLink(scene_id=scene.pk, character_id=character(production, name, known).pk))
-        suggestions += [BreakdownSuggestion(scene=scene, kind=kind, text=text) for kind, text in draft.suggestions]
+        suggestions += [
+            BreakdownSuggestion(scene=scene, kind=kind, text=text, item=matching_item(items, kind, text))
+            for kind, text in draft.suggestions
+        ]
         scene.drafted_at = now
         scene.draft_source = draft.source
     SceneLink.objects.filter(scene__in=scenes).delete()
