@@ -11,7 +11,7 @@ One line per person: who is working on what.
 
 ## Done
 
-- 2026-12-06, tkg9 with a coding agent, US-10 (#23): a Playwright layout check (`scripts/check_layout.py`) for every page at 390 and 1280 px; fixes for 44 px phone controls, 16 px script text and error summaries, one-line phone tabs with the current section in view; phone and desktop screenshots in `docs/mgt656/sprints/img/`.
+- 2026-12-06, tkg9 with a coding agent, US-10 (#23): a Playwright layout check (`scripts/check_layout.py`) for every page at 390 and 1280 px; fixes for 44 px phone controls and list links, 16 px script text, error summaries and phone messages, a readable cue sheet table, one-line phone tabs with the current section in view; phone and desktop screenshots in `docs/mgt656/sprints/img/`.
 
 - 2026-12-03, Hrishikesh / Codex, approved staging QA follow-up: created one isolated sample-play production; 28/29 HTTP checks passed, with only the known login redirect failure (#38). Verified rehearsal, attendance, cue and role restrictions; restored the grader account to Actor. Saved sanitized assertions in the QA report PR (#43).
 
