@@ -390,6 +390,37 @@ class DailyLimitTests(BreakdownPageTestCase):
         importlib.reload(config_settings)
 
 
+UNSTORABLE = ["\ud800", "\udfff"] + [chr(n) for n in range(0x20)] + ["\x7f"]
+
+
+@override_settings(OPENROUTER_API_KEY="test-key", AI_DAILY_CALL_LIMIT=1000)
+class UnstorableCharacterTests(BreakdownPageTestCase):
+    def reply_with(self, bad):
+        return model_reply([
+            {"number": 1, "characters": [f"AN{bad}NA", bad, "BEN"], "props": [f"Tea{bad}pot", "Lamp"],
+             "costumes": [f"Red{bad}coat", "Hat"], "set_pieces": [f"So{bad}fa", "Door"],
+             "cues": [{"kind": "sound", "text": f"Bell{bad}rings"}, {"kind": "lighting", "text": "Lights up"}]},
+            {"number": 2, "characters": ["CARL"]},
+        ])
+
+    def test_surrogates_and_control_characters_are_removed_from_every_text_position(self):
+        for bad in UNSTORABLE:
+            with self.subTest(character=hex(ord(bad))), patch(URLOPEN, return_value=self.reply_with(bad)):
+                Scene.objects.update(drafted_at=None, draft_source="")
+                response = self.draft()
+                self.assertRedirects(response, self.url)
+                scene = Scene.objects.get(number=1)
+                self.assertEqual(scene.draft_source, "llm")
+                joined = "" if not bad.isspace() else " "
+                names = list(Scene.characters.through.objects.filter(scene=scene).order_by("pk").values_list("character__name", flat=True))
+                texts = list(scene.suggestions.order_by("pk").values_list("text", flat=True))
+                self.assertEqual(names, [f"AN{joined}NA", "BEN"])
+                self.assertEqual(texts, [f"Tea{joined}pot", "Lamp", f"Red{joined}coat", "Hat", f"So{joined}fa", "Door",
+                                         f"Bell{joined}rings", "Lights up"])
+                for text in names + texts:
+                    self.assertNotIn(bad, text)
+
+
 class ScriptReplacementTests(BreakdownPageTestCase):
     def test_replacing_the_script_removes_the_draft_and_keeps_characters(self):
         self.draft()

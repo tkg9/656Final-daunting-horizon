@@ -277,8 +277,10 @@ def _as_list(value):
 
 
 def _clean(value, limit):
+    """Model or script text made storable: no surrogates or control characters, NFC, whitespace collapsed, cut to limit."""
     if not isinstance(value, str):
         return ""
+    value = "".join(c for c in value if c.isspace() or unicodedata.category(c) not in ("Cs", "Cc"))
     return " ".join(unicodedata.normalize("NFC", value).split())[:limit].strip()
 
 
