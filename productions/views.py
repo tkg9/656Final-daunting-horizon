@@ -18,7 +18,7 @@ from .forms import (
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
 from .models import ADMIN_ROLES, EDITOR_ROLES, Attendance, Cue, Membership, ProgramEntry, Production, Scene
 from .poster import process_poster
-from .program_photo import PhotoError, process_photo
+from .program_photo import EXPORT_HINT, PhotoError, process_photo
 
 EDITORS = EDITOR_ROLES
 PROGRAM_ENTRY_MESSAGE = "program-entry"
@@ -80,6 +80,7 @@ def production_detail(request, pk):
         "entry_messages": [m for m in messages.get_messages(request) if m.extra_tags == PROGRAM_ENTRY_MESSAGE],
         "entry_message_tag": PROGRAM_ENTRY_MESSAGE,
         "photo_max_bytes": settings.PROGRAM_PHOTO_MAX_BYTES,
+        "photo_refusal": f"That file cannot be used as a photo. {EXPORT_HINT}",
     })
 
 

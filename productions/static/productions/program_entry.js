@@ -101,7 +101,7 @@
 
     function refuse() {
       clearCrop();
-      note.textContent = "That file cannot be used as a photo. Export it as a JPEG or PNG and try again.";
+      note.textContent = form.dataset.refusal;
       input.value = "";
     }
 

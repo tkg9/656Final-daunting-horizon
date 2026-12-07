@@ -15,7 +15,7 @@
         <p>Your photo and bio for the printed program. Add both to finish this item.</p>
         <p{% if not entry.missing %} hidden{% endif %}>Still needed: <span data-missing>{{ entry.missing }}</span>.</p>
         {% if entry_messages %}<div>{% for message in entry_messages %}<p role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
-        <form method="post" action="{% url 'program-entry-photo-upload' production.pk %}" enctype="multipart/form-data" class="entry-photo" data-max-bytes="{{ photo_max_bytes }}">
+        <form method="post" action="{% url 'program-entry-photo-upload' production.pk %}" enctype="multipart/form-data" class="entry-photo" data-max-bytes="{{ photo_max_bytes }}" data-refusal="{{ photo_refusal }}">
           {% csrf_token %}
           <div class="entry-thumb">
             {% if entry.has_photo %}<img src="{% url 'program-entry-photo' production.pk membership.pk %}?v={{ entry.photo_updated_at|date:'U' }}" alt="Your program photo" width="96" height="96">{% else %}<span>No photo</span>{% endif %}

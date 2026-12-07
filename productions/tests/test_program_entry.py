@@ -11,7 +11,7 @@ from django.test import RequestFactory, TestCase
 from PIL import Image, features
 
 from productions.models import Membership, ProgramEntry, Production
-from productions.program_photo import DRAFT_MIN_SIDE, process_photo
+from productions.program_photo import DRAFT_MIN_SIDE, EXPORT_HINT, process_photo
 from productions.views import PROGRAM_ENTRY_MESSAGE, production_detail
 
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
@@ -469,6 +469,13 @@ class EntryMessageTests(ProgramEntryTestCase):
         self.assertEqual(page[:checklist].count('<p role="status">Photo saved.</p>'), 1)
         self.assertEqual(item.count('<p role="status">Photo saved.</p>'), 1)
         self.assertEqual(page.count("Photo saved."), 2)
+
+
+class BrowserRefusalTests(ProgramEntryTestCase):
+    def test_photo_form_carries_the_refusal_the_script_shows(self):
+        page = self.client.get(self.detail_url).content.decode()
+        form = re.search(r'<form[^>]*class="entry-photo"[^>]*>', page).group(0)
+        self.assertIn(f'data-refusal="That file cannot be used as a photo. {EXPORT_HINT}"', form)
 
 
 class StillNeededTests(ProgramEntryTestCase):
