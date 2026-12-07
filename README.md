@@ -175,6 +175,27 @@ script removes the old scenes' draft. `python manage.py seed` drafts the Demo pr
 breakdown from the script text (never the model) when none of it is drafted. Run
 `python manage.py migrate` to add the breakdown tables.
 
+## Casting (US-4)
+
+Every member can open **Cast** (after Script in the production nav). It lists each character
+in the production with the company member who plays it, or "Not cast". Characters come from
+the script breakdown, and a director can also add one by name (spaces trimmed and collapsed,
+1 to 80 characters, unique in the production ignoring case) or remove one, which also takes it
+off every scene's list of speaking characters.
+
+A director casts a character by choosing, from a list of the company's members with the actor
+role, an actor or "Not cast", and pressing **Save**. One actor can play several characters; a
+character has one actor. The server refuses a member of another production or a member with
+another role, so a hand-made request saves nothing. Only directors see the controls; every
+other role, including stage managers and executive producers, gets a 404 on every change.
+
+An actor sees **Your part** at the top of the page: each of their characters and the scenes
+where it speaks, linking to that scene on the Script page, or "You have not been cast yet."
+When an actor is removed from the company, or an admin changes their role to anything other
+than actor, their characters go back to "Not cast". `python manage.py seed` casts
+`member@example.com` as the Demo production's first character when nobody there is cast yet.
+Run `python manage.py migrate` to add the casting column.
+
 ## Program entry
 
 Every company member sees a **Program entry** checklist item on the production

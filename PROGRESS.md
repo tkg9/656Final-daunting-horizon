@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-06, tkg9 with a coding agent, US-4 (#11): Cast page for every member listing each character with its actor; directors add, remove and cast characters from the company's actors (server-validated, 404 for every other role); actors see Your part with their scenes linked to the script; casting cleared when an actor leaves or changes role; seed casts the member account.
+
 - 2026-12-06, tkg9 with a coding agent, US-3 (#9): saved script breakdown drafted on demand in batches that cover the whole script, with characters, props, costumes, set pieces and cues per scene, validated model JSON, parser fallback, a per-account daily model limit, suggestion removal and one-button add to Items & tasks.
 
 - 2026-12-03, Hrishikesh / Codex, approved staging QA follow-up: created one isolated sample-play production; 28/29 HTTP checks passed, with only the known login redirect failure (#38). Verified rehearsal, attendance, cue and role restrictions; restored the grader account to Actor. Saved sanitized assertions in the QA report PR (#43).
