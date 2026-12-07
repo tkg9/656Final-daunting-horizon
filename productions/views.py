@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Prefetch
 from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -253,8 +253,15 @@ def cast_add(request, pk):
     form = CharacterForm(request.POST, production=production)
     if not form.is_valid():
         return _render_cast(request, production, membership, add_form=form)
-    character = Character.objects.create(production=production, name=form.cleaned_data["name"])
-    messages.success(request, f"Added {character.name}.")
+    name = form.cleaned_data["name"]
+    try:
+        # A writer that skips the production lock can still insert the same name first.
+        with transaction.atomic():
+            Character.objects.create(production=production, name=name)
+    except IntegrityError:
+        form.add_error("name", CharacterForm.DUPLICATE.format(name))
+        return _render_cast(request, production, membership, add_form=form)
+    messages.success(request, f"Added {name}.")
     return redirect("cast", pk=pk)
 
 

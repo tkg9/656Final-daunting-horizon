@@ -1,5 +1,6 @@
 import re
 from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -249,6 +250,13 @@ class AddCharacterTests(CastTestCase):
         response = self.post_as("director", "cast-add", data={"name": "An\x01na"})
         self.assertContains(response, "There is already a character called ANNA.")
         self.assertEqual(self.snapshot(), before)
+
+    def test_a_duplicate_that_slips_past_the_check_is_refused_by_the_database(self):
+        with patch("productions.forms.CharacterForm.existing", return_value=None):
+            response = self.post_as("director", "cast-add", data={"name": "anna"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "There is already a character called anna.")
+        self.assertEqual(Character.objects.filter(production=self.production, name__iexact="anna").count(), 1)
 
     def test_the_same_name_in_another_production_is_allowed(self):
         other = Production.objects.create(title="Other", created_by=self.users["director"])

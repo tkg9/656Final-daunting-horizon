@@ -121,11 +121,17 @@ class ProductionItemForm(forms.ModelForm):
 
 
 class CharacterForm(forms.Form):
+    DUPLICATE = "There is already a character called {}."
+
     name = forms.CharField(label="Character name")
 
     def __init__(self, *args, production, **kwargs):
         super().__init__(*args, **kwargs)
         self.production = production
+
+    def existing(self, name):
+        # Same comparison as the unique_character_name constraint.
+        return self.production.characters.alias(lower_name=Lower("name")).filter(lower_name=Lower(Value(name))).first()
 
     def clean_name(self):
         name = clean_text(self.cleaned_data["name"])
@@ -134,10 +140,9 @@ class CharacterForm(forms.Form):
         limit = Character._meta.get_field("name").max_length
         if len(name) > limit:
             raise forms.ValidationError(f"Keep the name to {limit} characters or fewer.")
-        # Same comparison as the unique_character_name constraint.
-        existing = self.production.characters.alias(lower_name=Lower("name")).filter(lower_name=Lower(Value(name))).first()
+        existing = self.existing(name)
         if existing:
-            raise forms.ValidationError(f"There is already a character called {existing.name}.")
+            raise forms.ValidationError(self.DUPLICATE.format(existing.name))
         return name
 
 
