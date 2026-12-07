@@ -21,7 +21,14 @@ ENTRY = re.compile(r'<li class="program-book-entry">(.*?)</li>', re.S)
 
 def print_css():
     css = (Path(settings.BASE_DIR) / "static/stagecraft/site.css").read_text()
-    return "".join(re.findall(r"@media print\s*{(.*?)\n}", css, re.S))
+    blocks = []
+    for match in re.finditer(r"@media print\s*{", css):
+        depth, end = 1, match.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[end], 0)
+            end += 1
+        blocks.append(css[match.end():end - 1])
+    return "\n".join(blocks)
 
 
 class ProgramBookTestCase(TestCase):
