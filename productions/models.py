@@ -152,8 +152,10 @@ class RehearsalQuerySet(models.QuerySet):
         return self.prefetch_related(models.Prefetch("scenes", queryset=Scene.objects.defer("text").order_by("number")))
 
     def upcoming_for(self, user):
-        """Rehearsals from now on that this user has an attendance row for, soonest first, with their scenes."""
-        return self.filter(attendance__actor=user, starts_at__gte=timezone.now()).order_by("starts_at", "pk").with_scenes()
+        """Rehearsals from now on that this user has an attendance row for and whose production they are still in, soonest first, with their scenes."""
+        return self.filter(
+            attendance__actor=user, production__memberships__user=user, starts_at__gte=timezone.now(),
+        ).order_by("starts_at", "pk").with_scenes()
 
 
 class Rehearsal(models.Model):

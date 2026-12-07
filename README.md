@@ -79,14 +79,16 @@ The rehearsal list and the attendance page show each rehearsal's scenes. The att
 lists each called person with the character or characters that put them there, worked out
 from the rehearsal's scenes and the current casting each time the page is shown; someone
 called only through **Also call**, or whose casting has changed since, shows "Also called".
-When nobody is cast in the chosen scenes, the rehearsal is still created and the page says so,
-with a link to **Cast**. Replacing the script keeps every rehearsal and its attendance but
+When nobody is cast in the chosen scenes, the rehearsal is still created. Whenever a rehearsal has
+scenes and nobody on its call list is cast in them, the page says so, with a link to **Cast**.
+People cast after a rehearsal is created are not added to its call list. Replacing the script keeps every rehearsal and its attendance but
 drops its scene list, so everyone on it then shows "Also called". Who may open the rehearsal
 pages and record attendance is unchanged, and start times stay in UTC.
 
 `Character.objects.cast_in(scenes)` and `Rehearsal.characters_by_actor()` in
 `productions/models.py` work out who is called; `Rehearsal.objects.upcoming_for(user)` lists the
-rehearsals from now on that a user is called to, soonest first, with their scenes.
+rehearsals from now on that a user is called to, in productions they are still a member of,
+soonest first, with their scenes.
 `python manage.py seed` adds one Demo production rehearsal a week ahead for scenes 1 and 2
 when the production has no rehearsal. Run `python manage.py migrate` to add the rehearsal scenes table.
 

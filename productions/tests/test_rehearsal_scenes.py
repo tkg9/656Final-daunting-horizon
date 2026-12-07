@@ -1,10 +1,13 @@
+import threading
+import time
 from datetime import datetime, timedelta, timezone as dt_timezone
 from io import StringIO
+from unittest import skipUnless
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import connection
-from django.test import Client, TestCase
+from django.db import connection, transaction
+from django.test import Client, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +19,7 @@ from .test_workspace import WorkspaceTestCase, add_scenes
 
 EDITORS = ["director", "stage_manager"]
 NON_EDITORS = [role for role in ALL_ROLES if role not in EDITORS]
-NOBODY_CAST = "Nobody is cast in these scenes yet."
+NOBODY_CAST = "Nobody on this call list is cast in these scenes."
 SCENE_REFUSED = "Choose scenes from this production&#x27;s script."
 NEED_ONE = "Choose at least one scene or one actor to call."
 
@@ -118,12 +121,40 @@ class CallListQueryTests(RehearsalScenesTestCase):
         rehearsal("Not called", 2, call=False)
         other = Production.objects.create(title="Other", created_by=self.users["director"])
         add_scenes(other, SCRIPT)
+        Membership.objects.create(production=other, user=self.anna, role="actor")
         elsewhere = rehearsal("Elsewhere", 3, production=other)
         with self.assertNumQueries(2):
             rows = [(r.title, [s.number for s in r.scenes.all()]) for r in self.production.rehearsals.upcoming_for(self.anna)]
         self.assertEqual(rows, [("Sooner", [1]), ("Later", [1, 3])])
         self.assertEqual(list(Rehearsal.objects.upcoming_for(self.anna)), [sooner, elsewhere, later])
         self.assertEqual(list(Rehearsal.objects.upcoming_for(self.ben)), [])
+
+    def future_call(self, production, user, title):
+        made = Rehearsal.objects.create(production=production, title=title, starts_at=timezone.now() + timedelta(days=1), created_by=self.users["director"])
+        Attendance.objects.create(rehearsal=made, actor=user)
+        return made
+
+    def test_upcoming_for_leaves_out_a_production_the_user_was_removed_from(self):
+        kept = self.future_call(self.production, self.anna, "Kept")
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.anna, role="actor")
+        self.future_call(other, self.anna, "Left")
+        Membership.objects.filter(production=other, user=self.anna).delete()
+        self.assertEqual(list(Rehearsal.objects.upcoming_for(self.anna)), [kept])
+        self.assertEqual(list(other.rehearsals.upcoming_for(self.anna)), [])
+
+    def test_upcoming_for_gives_a_member_of_two_productions_each_rehearsal_once(self):
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.anna, role="actor")
+        for production in (self.production, other):
+            Membership.objects.create(production=production, user=get_user_model().objects.create_user(f"x{production.pk}@example.com"), role="actor")
+        here = self.future_call(self.production, self.anna, "Here")
+        there = self.future_call(other, self.anna, "There")
+        Attendance.objects.create(rehearsal=there, actor=self.ben)
+        with self.assertNumQueries(2):
+            rows = [(r.title, list(r.scenes.all())) for r in Rehearsal.objects.upcoming_for(self.anna)]
+        self.assertEqual(sorted(title for title, _ in rows), ["Here", "There"])
+        self.assertEqual(sorted(r.pk for r in Rehearsal.objects.upcoming_for(self.anna)), sorted([here.pk, there.pk]))
 
 
 class CreateRehearsalTests(RehearsalScenesTestCase):
@@ -186,6 +217,37 @@ class CreateRehearsalTests(RehearsalScenesTestCase):
     def test_the_nobody_cast_note_is_not_shown_when_someone_is_cast(self):
         response = self.post_as(self.users["director"], self.payload(scenes=(2, 3)), follow=True)
         self.assertNotContains(response, NOBODY_CAST)
+
+    def view(self, rehearsal):
+        self.client.force_login(self.users["director"])
+        return self.client.get(self.attendance_url(rehearsal))
+
+    def test_the_note_shows_when_the_called_actors_casting_is_removed_later(self):
+        rehearsal = self.create(scenes=(2,))
+        self.cast("BEN", None)
+        response = self.view(rehearsal)
+        self.assertContains(response, NOBODY_CAST)
+        self.assertEqual(self.called_as(response), {"ben@example.com": "Also called"})
+
+    def test_the_note_stays_when_someone_not_on_the_call_list_is_cast_later(self):
+        rehearsal = self.create(scenes=(3,), also=(self.ben,))
+        self.cast("CARA", self.spare)
+        response = self.view(rehearsal)
+        self.assertContains(response, NOBODY_CAST)
+        self.assertEqual(self.called_as(response), {"ben@example.com": "Also called"})
+
+    def test_an_actor_whose_role_changed_on_the_company_page_is_not_called(self):
+        self.client.force_login(self.users["director"])
+        self.client.post(reverse("company-role", args=[self.pk, self.member(self.ben).pk]), {"role": "crew"})
+        self.assertIsNone(Character.objects.get(production=self.production, name="BEN").actor)
+        rehearsal = self.create(scenes=(1, 2))
+        self.assertEqual(self.called(rehearsal), ["actor@example.com"])
+
+    def test_an_actor_whose_role_changed_while_still_linked_to_a_character_is_not_called(self):
+        Membership.objects.filter(production=self.production, user=self.ben).update(role="crew")
+        self.assertEqual(Character.objects.get(production=self.production, name="BEN").actor, self.member(self.ben))
+        rehearsal = self.create(scenes=(1, 2))
+        self.assertEqual(self.called(rehearsal), ["actor@example.com"])
 
     def test_the_form_lists_this_productions_scenes_in_order_and_only_its_actors(self):
         other = Production.objects.create(title="Other", created_by=self.users["director"])
@@ -442,3 +504,75 @@ class SeedRehearsalTests(TestCase):
         rehearsal.scenes.clear()
         call_command("seed", stdout=StringIO())
         self.assertEqual([(r.title, r.scenes.count()) for r in production.rehearsals.all()], [("Renamed", 0)])
+
+
+@skipUnless(connection.vendor == "postgresql", "Needs Postgres row locks; SQLite ignores select_for_update. Runs in CI.")
+class RehearsalCreateLockTests(TransactionTestCase):
+    def wait_for_a_lock_waiter(self):
+        with connection.cursor() as cursor:
+            for _ in range(300):
+                cursor.execute("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+                if cursor.fetchone()[0]:
+                    return True
+                time.sleep(0.1)
+        return False
+
+    def test_a_create_waits_for_a_script_replacement_and_validates_against_the_new_script(self):
+        User = get_user_model()
+        director = User.objects.create_user("director@example.com")
+        actor = User.objects.create_user("actor@example.com")
+        production = Production.objects.create(title="Our Town", created_by=director)
+        Membership.objects.create(production=production, user=director, role="director")
+        member = Membership.objects.create(production=production, user=actor, role="actor")
+        add_scenes(production, SCRIPT)
+        speak(production, {"ANNA": [1]})
+        Character.objects.filter(production=production, name="ANNA").update(actor=member)
+        data = {"title": "Run", "starts_at": "2026-12-15T17:00", "scenes": [production.scenes.get(number=1).pk]}
+        locked, release, created = threading.Event(), threading.Event(), threading.Event()
+        responses, errors = [], []
+
+        def replace_script():
+            # The same lock and writes as the script-replace view.
+            try:
+                with transaction.atomic():
+                    Production.objects.select_for_update().only("pk").get(pk=production.pk)
+                    locked.set()
+                    release.wait(timeout=30)
+                    production.scenes.all().delete()
+                    add_scenes(production, "SCENE 1. New.\nDORA: Hi.")
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                locked.set()
+                connection.close()
+
+        def create():
+            try:
+                client = Client()
+                client.force_login(director)
+                responses.append(client.post(reverse("rehearsal-list", args=[production.pk]), data))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                created.set()
+                connection.close()
+
+        replacer = threading.Thread(target=replace_script)
+        replacer.start()
+        self.assertTrue(locked.wait(timeout=30))
+        creator = threading.Thread(target=create)
+        creator.start()
+        try:
+            self.assertTrue(self.wait_for_a_lock_waiter())
+            self.assertFalse(created.is_set())
+        finally:
+            release.set()
+            replacer.join(timeout=60)
+            creator.join(timeout=60)
+        # Without the lock in the view the create validates the old scene first and fails on it at commit.
+        self.assertEqual(errors, [])
+        self.assertEqual(responses[0].status_code, 200)
+        self.assertContains(responses[0], SCENE_REFUSED)
+        self.assertFalse(Rehearsal.objects.exists())
+        self.assertFalse(Attendance.objects.exists())
+        self.assertEqual(list(production.scenes.values_list("heading", flat=True)), ["SCENE 1. New."])
