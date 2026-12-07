@@ -1,10 +1,13 @@
+import threading
+import time
 from datetime import datetime, timedelta, timezone as dt_timezone
 from io import StringIO
+from unittest import skipUnless
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import connection
-from django.test import Client, TestCase
+from django.db import connection, transaction
+from django.test import Client, TestCase, TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -501,3 +504,75 @@ class SeedRehearsalTests(TestCase):
         rehearsal.scenes.clear()
         call_command("seed", stdout=StringIO())
         self.assertEqual([(r.title, r.scenes.count()) for r in production.rehearsals.all()], [("Renamed", 0)])
+
+
+@skipUnless(connection.vendor == "postgresql", "Needs Postgres row locks; SQLite ignores select_for_update. Runs in CI.")
+class RehearsalCreateLockTests(TransactionTestCase):
+    def wait_for_a_lock_waiter(self):
+        with connection.cursor() as cursor:
+            for _ in range(300):
+                cursor.execute("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+                if cursor.fetchone()[0]:
+                    return True
+                time.sleep(0.1)
+        return False
+
+    def test_a_create_waits_for_a_script_replacement_and_validates_against_the_new_script(self):
+        User = get_user_model()
+        director = User.objects.create_user("director@example.com")
+        actor = User.objects.create_user("actor@example.com")
+        production = Production.objects.create(title="Our Town", created_by=director)
+        Membership.objects.create(production=production, user=director, role="director")
+        member = Membership.objects.create(production=production, user=actor, role="actor")
+        add_scenes(production, SCRIPT)
+        speak(production, {"ANNA": [1]})
+        Character.objects.filter(production=production, name="ANNA").update(actor=member)
+        data = {"title": "Run", "starts_at": "2026-12-15T17:00", "scenes": [production.scenes.get(number=1).pk]}
+        locked, release, created = threading.Event(), threading.Event(), threading.Event()
+        responses, errors = [], []
+
+        def replace_script():
+            # The same lock and writes as the script-replace view.
+            try:
+                with transaction.atomic():
+                    Production.objects.select_for_update().only("pk").get(pk=production.pk)
+                    locked.set()
+                    release.wait(timeout=30)
+                    production.scenes.all().delete()
+                    add_scenes(production, "SCENE 1. New.\nDORA: Hi.")
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                locked.set()
+                connection.close()
+
+        def create():
+            try:
+                client = Client()
+                client.force_login(director)
+                responses.append(client.post(reverse("rehearsal-list", args=[production.pk]), data))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                created.set()
+                connection.close()
+
+        replacer = threading.Thread(target=replace_script)
+        replacer.start()
+        self.assertTrue(locked.wait(timeout=30))
+        creator = threading.Thread(target=create)
+        creator.start()
+        try:
+            self.assertTrue(self.wait_for_a_lock_waiter())
+            self.assertFalse(created.is_set())
+        finally:
+            release.set()
+            replacer.join(timeout=60)
+            creator.join(timeout=60)
+        # Without the lock in the view the create validates the old scene first and fails on it at commit.
+        self.assertEqual(errors, [])
+        self.assertEqual(responses[0].status_code, 200)
+        self.assertContains(responses[0], SCENE_REFUSED)
+        self.assertFalse(Rehearsal.objects.exists())
+        self.assertFalse(Attendance.objects.exists())
+        self.assertEqual(list(production.scenes.values_list("heading", flat=True)), ["SCENE 1. New."])
