@@ -211,7 +211,7 @@ def _ask_model(batch, production, user):
         return {}, "limit"
     try:
         body = _chat(key, _prompt(batch))
-    except NETWORK_FAILURES as exc:
+    except (*NETWORK_FAILURES, ValueError) as exc:
         logger.warning("Breakdown model request failed for production %s: %s", production.pk, type(exc).__name__)
         return {}, "failed"
     replies = _read_reply(body, {scene.number for scene in batch})
@@ -348,7 +348,7 @@ def _chat(key, prompt):
         OPENROUTER_URL,
         data=json.dumps(payload).encode(),
         headers={
-            "Authorization": f"Bearer {key}",
+            "Authorization": _header_value(f"Bearer {key}"),
             "Content-Type": "application/json",
         },
         method="POST",
@@ -356,6 +356,14 @@ def _chat(key, prompt):
     # The timeout applies to each connect and read, not to the whole request.
     with urllib.request.urlopen(request, timeout=20) as response:
         return response.read(MAX_REPLY_BYTES + 1)
+
+
+def _header_value(value):
+    """The value, if http.client can send it as a header; otherwise ValueError."""
+    if "\r" in value or "\n" in value:
+        raise ValueError("header value contains a line break")
+    value.encode("latin-1")
+    return value
 
 
 def _read_reply(body, numbers):

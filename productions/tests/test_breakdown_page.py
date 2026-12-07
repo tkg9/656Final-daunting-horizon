@@ -382,6 +382,17 @@ class FallbackTests(BreakdownPageTestCase):
                 urlopen.assert_called_once()
                 self.assert_drafted_from_script(response, "the model did not return a usable breakdown")
 
+    def test_a_key_that_cannot_be_sent_as_a_header_is_drafted_from_the_script(self):
+        for key in ("abc\ndef", "abc\rdef", "key€"):
+            with self.subTest(key=repr(key)), override_settings(OPENROUTER_API_KEY=key), patch(URLOPEN) as urlopen:
+                Scene.objects.update(drafted_at=None, draft_source="")
+                AiCall.objects.all().delete()
+                response = self.draft()
+                urlopen.assert_not_called()
+                self.assertRedirects(response, self.url)
+                self.assertEqual(set(Scene.objects.values_list("draft_source", flat=True)), {"rules"})
+                self.assertEqual(AiCall.objects.count(), 1)
+
     @override_settings(OPENROUTER_API_KEY="test-key")
     def test_a_dropped_connection_is_drafted_from_the_script(self):
         for error in (http.client.RemoteDisconnected("closed"), http.client.IncompleteRead(b"")):
