@@ -17,7 +17,7 @@ from .forms import (
 )
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
 from .models import (
-    ADMIN_ROLES, EDITOR_ROLES, BreakdownSuggestion, Character, Cue, Membership, ProgramEntry,
+    ADMIN_ROLES, EDITOR_ROLES, ActorNote, BreakdownSuggestion, Character, Cue, Membership, ProgramEntry,
     Production, Scene,
 )
 from .poster import process_poster
@@ -217,12 +217,13 @@ def cast(request, pk):
 
 def _render_cast(request, production, membership, add_form=None, cast_form=None):
     is_director = membership.role == "director"
+    notes = Prefetch("notes", queryset=ActorNote.objects.with_author(), to_attr="note_list")
     return render(request, "productions/cast.html", {
         "production": production,
         "membership": membership,
         "characters": list(production.characters.select_related("actor__user")),
         "is_director": is_director,
-        "actors": list(production.memberships.filter(role="actor").select_related("user").order_by("user__username")) if is_director else [],
+        "actors": list(production.memberships.filter(role="actor").select_related("user").prefetch_related(notes).order_by("user__username")) if is_director else [],
         "add_form": add_form or CharacterForm(production=production),
         "cast_form": cast_form,
         "part": _part(membership) if membership.role == "actor" else None,

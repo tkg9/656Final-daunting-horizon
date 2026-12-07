@@ -1,9 +1,12 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
-from django.shortcuts import render
+from django.http import Http404, HttpResponseNotAllowed
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET
 
-from .models import Scene
+from .forms import ActorNoteForm
+from .models import ActorNote, Scene
 from .views import _membership
 
 
@@ -28,3 +31,39 @@ def my_part(request, pk):
         "notes": membership.notes.with_author(),
     })
 
+
+def _director(request, pk):
+    production, membership = _membership(request, pk)
+    if membership.role != "director":
+        raise Http404
+    return production
+
+
+def _notes_redirect(production, actor):
+    return redirect(reverse("cast", args=[production.pk]) + f"#notes-{actor.pk}")
+
+
+@login_required
+def actor_note_add(request, pk, membership_pk):
+    production = _director(request, pk)
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    actor = get_object_or_404(production.memberships.select_related("user"), pk=membership_pk, role="actor")
+    form = ActorNoteForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, f"Note for {actor.user.username} not added. {form.errors['text'][0]}")
+        return redirect("cast", pk=production.pk)
+    ActorNote.objects.create(actor=actor, author=request.user, text=form.cleaned_data["text"])
+    messages.success(request, f"Note added for {actor.user.username}.")
+    return _notes_redirect(production, actor)
+
+
+@login_required
+def actor_note_delete(request, pk, note_pk):
+    production = _director(request, pk)
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    note = get_object_or_404(ActorNote.objects.select_related("actor__user"), pk=note_pk, actor__production=production, author=request.user)
+    note.delete()
+    messages.success(request, f"Note for {note.actor.user.username} deleted.")
+    return _notes_redirect(production, note.actor)

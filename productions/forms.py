@@ -4,7 +4,7 @@ from django.db.models import Value
 from django.db.models.functions import Lower
 
 from .importers import ACCEPT
-from .models import Character, Cue, Membership, Production, ProductionItem, Rehearsal, Scene, ScriptLine, clean_text
+from .models import ActorNote, Character, Cue, Membership, Production, ProductionItem, Rehearsal, Scene, ScriptLine, clean_text
 
 
 class ProductionForm(forms.ModelForm):
@@ -175,3 +175,15 @@ class CastForm(forms.Form):
         name = character.name.replace("%", "%%")
         field.error_messages["invalid_choice"] = f"Could not cast {name}. Choose an actor in this company, or Not cast."
         field.queryset = character.production.memberships.filter(role="actor").select_related("user")
+
+
+class ActorNoteForm(forms.Form):
+    text = forms.CharField(label="Note", error_messages={"required": "Write a note first."})
+
+    def clean_text(self):
+        text = clean_text(self.cleaned_data["text"])
+        if not text:
+            raise forms.ValidationError("Write a note first.")
+        if len(text) > ActorNote.MAX_LENGTH:
+            raise forms.ValidationError(f"Keep the note to {ActorNote.MAX_LENGTH} characters or fewer.")
+        return text

@@ -71,5 +71,36 @@
       {{ add_form.as_p }}
       <button type="submit">{% icon "add" %}Add character</button>
     </form>
+
+    <h2 id="notes">Notes to actors</h2>
+    <p class="note">Each actor reads only the notes written to them, on their My part page.</p>
+    {% for actor in actors %}
+      <h3 id="notes-{{ actor.pk }}">{{ actor.user.username }}</h3>
+      {% if actor.note_list %}
+        <ul class="company">
+          {% for note in actor.note_list %}
+            <li>
+              <span>{{ note.text }}<br><small class="meta">From {% if note.author_is_member %}{{ note.author.username }}{% else %}a former member{% endif %}, {{ note.created_at|date:"M j, Y H:i" }} UTC</small></span>
+              {% if note.author_id == request.user.pk %}
+                <form method="post" action="{% url 'actor-note-delete' production.pk note.pk %}">
+                  {% csrf_token %}
+                  <button type="submit" class="ghost">{% icon "delete" %}Delete note</button>
+                </form>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty">No notes to {{ actor.user.username }} yet.</p>
+      {% endif %}
+      <form method="post" action="{% url 'actor-note-add' production.pk actor.pk %}">
+        {% csrf_token %}
+        <p><label for="note-{{ actor.pk }}">Note to {{ actor.user.username }}</label>
+          <textarea id="note-{{ actor.pk }}" name="text" rows="3" maxlength="2000" required></textarea></p>
+        <button type="submit">{% icon "add" %}Add note</button>
+      </form>
+    {% empty %}
+      <p class="empty">No actors in the company yet.</p>
+    {% endfor %}
   {% endif %}
 {% endblock %}

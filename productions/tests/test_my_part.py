@@ -2,13 +2,14 @@ from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from productions.models import ActorNote, Attendance, Character, Membership, Production, Rehearsal, Scene
 
-from .test_cast import ALL_ROLES, NON_ACTORS, SCRIPT, speak
+from .test_cast import ALL_ROLES, NON_ACTORS, NON_DIRECTORS, SCRIPT, speak
 from .test_workspace import WorkspaceTestCase, add_scenes, nav_links
 
 NOT_CAST = "You have not been cast yet."
@@ -281,6 +282,248 @@ class MyPartNotesTests(MyPartTestCase):
         self.assertNotIn("<script>", notes)
 
 
+class NotesPrivacyTests(MyPartTestCase):
+    """Two actors with notes: neither note is reachable by anyone but its actor and the directors."""
+
+    PAGES = ["production-detail", "production-info", "script-upload", "breakdown", "cast", "cue-sheet", "item-list", "company"]
+
+    def setUp(self):
+        super().setUp()
+        self.cast("ANNA", self.users["actor"])
+        self.cast("BEN", self.ben)
+        self.actor_note = self.note(self.users["actor"], "Note for actor alone.")
+        self.ben_note = self.note(self.ben, "Note for ben alone.")
+
+    def test_each_actor_sees_only_their_own_note(self):
+        main = self.main(self.page())
+        self.assertIn("Note for actor alone.", main)
+        self.assertNotIn("Note for ben alone.", main)
+        main = self.main(self.page(self.ben))
+        self.assertIn("Note for ben alone.", main)
+        self.assertNotIn("Note for actor alone.", main)
+
+    def test_no_page_shows_a_note_to_a_member_who_is_not_a_director(self):
+        users = {role: self.users[role] for role in NON_DIRECTORS}
+        users["ben"] = self.ben
+        for name, user in users.items():
+            self.client.force_login(user)
+            for page in self.PAGES:
+                with self.subTest(user=name, page=page):
+                    html = self.client.get(reverse(page, args=[self.pk])).content.decode()
+                    self.assertNotIn("Note for actor alone.", html)
+                    self.assertNotIn("Note for ben alone.", html)
+
+    def test_the_note_routes_return_no_note_to_another_actor(self):
+        self.client.force_login(self.ben)
+        routes = [
+            reverse("actor-note-add", args=[self.pk, self.member(self.users["actor"]).pk]),
+            reverse("actor-note-delete", args=[self.pk, self.actor_note.pk]),
+        ]
+        for url in routes:
+            with self.subTest(url=url):
+                for response in (self.client.get(url), self.client.post(url, {"text": "Mine now"})):
+                    self.assertEqual(response.status_code, 404)
+                    self.assertNotIn("Note for actor alone.", response.content.decode())
+        self.assertEqual(list(ActorNote.objects.order_by("pk").values_list("text", flat=True)), ["Note for actor alone.", "Note for ben alone."])
+
+    def test_only_directors_see_notes_on_the_cast_page(self):
+        response = self.get("director", "cast")
+        self.assertContains(response, "Note for actor alone.")
+        self.assertContains(response, "Note for ben alone.")
+        for role in NON_DIRECTORS:
+            with self.subTest(role=role):
+                response = self.get(role, "cast")
+                self.assertNotContains(response, "Notes to actors")
+                self.assertNotContains(response, "Note for")
+
+
+class NoteWriteTests(MyPartTestCase):
+    def add_url(self, user):
+        return reverse("actor-note-add", args=[self.pk, self.member(user).pk])
+
+    def post(self, url, data=None, user=None):
+        self.client.force_login(user or self.users["director"])
+        return self.client.post(url, data or {})
+
+    def test_the_cast_page_has_a_note_form_for_each_actor(self):
+        main = self.main(self.get("director", "cast"))
+        notes = main.split('id="notes"', 1)[1]
+        for user in (self.users["actor"], self.ben):
+            self.assertIn(f'id="notes-{self.member(user).pk}"', notes)
+            self.assertIn(f'action="{self.add_url(user)}"', notes)
+        self.assertEqual(notes.count('name="text"'), 2)
+        self.assertIn('maxlength="2000"', notes)
+        self.assertEqual(notes.count("No notes to"), 2)
+
+    def test_a_director_writes_a_note_to_one_actor(self):
+        response = self.post(self.add_url(self.users["actor"]), {"text": "  Hold   the pause. "})
+        member = self.member(self.users["actor"])
+        self.assertRedirects(response, reverse("cast", args=[self.pk]) + f"#notes-{member.pk}", fetch_redirect_response=False)
+        note = ActorNote.objects.get()
+        self.assertEqual((note.actor, note.author, note.text), (member, self.users["director"], "Hold the pause."))
+        self.assertEqual(list(self.member(self.ben).notes.all()), [])
+        response = self.get("director", "cast")
+        self.assertContains(response, "Note added for actor@example.com.")
+        self.assertContains(response, "Hold the pause.")
+
+    def test_two_thousand_characters_is_allowed_and_more_is_refused(self):
+        self.post(self.add_url(self.users["actor"]), {"text": "x" * 2000})
+        self.assertEqual(ActorNote.objects.get().text, "x" * 2000)
+        response = self.post(self.add_url(self.users["actor"]), {"text": "x" * 2001})
+        self.assertRedirects(response, reverse("cast", args=[self.pk]), fetch_redirect_response=False)
+        self.assertEqual(ActorNote.objects.count(), 1)
+        self.assertContains(self.get("director", "cast"), "Keep the note to 2000 characters or fewer.")
+
+    def test_an_empty_note_or_one_empty_after_cleaning_is_refused(self):
+        for text in ("", "   ", "\x07\x1b", "\N{NO-BREAK SPACE}"):
+            with self.subTest(text=repr(text)):
+                self.post(self.add_url(self.users["actor"]), {"text": text})
+                self.assertContains(self.get("director", "cast"), "Write a note first.")
+        self.post(self.add_url(self.users["actor"]), {})
+        self.assertFalse(ActorNote.objects.exists())
+
+    def test_control_characters_are_dropped(self):
+        self.post(self.add_url(self.users["actor"]), {"text": "Lou\x07der\x1b please"})
+        self.assertEqual(ActorNote.objects.get().text, "Louder please")
+
+    def test_a_note_to_a_member_who_is_not_an_actor_is_404(self):
+        for role in NON_ACTORS:
+            with self.subTest(role=role):
+                self.assertEqual(self.post(self.add_url(self.users[role]), {"text": "Hi"}).status_code, 404)
+        self.assertFalse(ActorNote.objects.exists())
+
+    def test_a_note_to_an_actor_of_another_production_is_404(self):
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.users["director"], role="director")
+        elsewhere = Membership.objects.create(production=other, user=self.outsider, role="actor")
+        url = reverse("actor-note-add", args=[self.pk, elsewhere.pk])
+        self.assertEqual(self.post(url, {"text": "Hi"}).status_code, 404)
+        self.assertFalse(ActorNote.objects.exists())
+
+    def test_a_director_deletes_a_note_they_wrote(self):
+        note = self.note(self.users["actor"], "Too loud.")
+        kept = self.note(self.users["actor"], "Keep this one.")
+        response = self.post(reverse("actor-note-delete", args=[self.pk, note.pk]))
+        self.assertRedirects(response, reverse("cast", args=[self.pk]) + f"#notes-{note.actor_id}", fetch_redirect_response=False)
+        self.assertEqual(list(ActorNote.objects.all()), [kept])
+
+    def test_a_director_cannot_delete_another_authors_note(self):
+        second = get_user_model().objects.create_user("second@example.com")
+        Membership.objects.create(production=self.production, user=second, role="director")
+        theirs = self.note(self.users["actor"], "Second director's note.", author=second)
+        orphan = self.note(self.users["actor"], "Author account deleted.", author=second)
+        ActorNote.objects.filter(pk=orphan.pk).update(author=None)
+        for note in (theirs, orphan):
+            with self.subTest(note=note.text):
+                self.assertEqual(self.post(reverse("actor-note-delete", args=[self.pk, note.pk])).status_code, 404)
+        self.assertEqual(ActorNote.objects.count(), 2)
+
+    def test_the_delete_button_is_only_on_the_directors_own_notes(self):
+        second = get_user_model().objects.create_user("second@example.com")
+        Membership.objects.create(production=self.production, user=second, role="director")
+        mine = self.note(self.users["actor"], "Mine.")
+        theirs = self.note(self.users["actor"], "Theirs.", author=second)
+        main = self.main(self.get("director", "cast"))
+        self.assertIn(reverse("actor-note-delete", args=[self.pk, mine.pk]), main)
+        self.assertNotIn(reverse("actor-note-delete", args=[self.pk, theirs.pk]), main)
+        self.assertEqual(main.count("Delete note"), 1)
+
+    def test_a_note_of_another_production_is_404(self):
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.users["director"], role="director")
+        elsewhere = Membership.objects.create(production=other, user=self.outsider, role="actor")
+        note = ActorNote.objects.create(actor=elsewhere, author=self.users["director"], text="Elsewhere.")
+        self.assertEqual(self.post(reverse("actor-note-delete", args=[self.pk, note.pk])).status_code, 404)
+        self.assertTrue(ActorNote.objects.filter(pk=note.pk).exists())
+
+
+class NotePermissionTests(MyPartTestCase):
+    def setUp(self):
+        super().setUp()
+        self.target = self.note(self.users["actor"], "Existing note.")
+
+    def routes(self):
+        return [
+            (reverse("actor-note-add", args=[self.pk, self.member(self.users["actor"]).pk]), {"text": "New note"}),
+            (reverse("actor-note-delete", args=[self.pk, self.target.pk]), {}),
+        ]
+
+    def snapshot(self):
+        return list(ActorNote.objects.order_by("pk").values_list("actor", "author", "text"))
+
+    def test_every_other_role_gets_404_by_get_and_post(self):
+        before = self.snapshot()
+        for role in NON_DIRECTORS:
+            self.client.force_login(self.users[role])
+            for url, data in self.routes():
+                with self.subTest(role=role, url=url):
+                    self.assertEqual(self.client.post(url, data).status_code, 404)
+                    self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_non_member_and_a_director_of_another_production_get_404(self):
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        other_director = get_user_model().objects.create_user("other-director@example.com")
+        Membership.objects.create(production=other, user=other_director, role="director")
+        before = self.snapshot()
+        for user in (self.outsider, other_director):
+            self.client.force_login(user)
+            for url, data in self.routes():
+                with self.subTest(user=user.username, url=url):
+                    self.assertEqual(self.client.post(url, data).status_code, 404)
+                    self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_logged_out_visitor_is_sent_to_login(self):
+        before = self.snapshot()
+        for url, data in self.routes():
+            with self.subTest(url=url):
+                for response in (self.client.post(url, data), self.client.get(url)):
+                    self.assertRedirects(response, f"{reverse('login')}?next={url}", fetch_redirect_response=False)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_director_get_is_405_and_changes_nothing(self):
+        before = self.snapshot()
+        self.client.force_login(self.users["director"])
+        for url, _ in self.routes():
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_writes_need_the_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.users["director"])
+        before = self.snapshot()
+        for url, data in self.routes():
+            with self.subTest(url=url):
+                self.assertEqual(client.post(url, data).status_code, 403)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_the_director_forms_carry_the_token(self):
+        notes = self.main(self.get("director", "cast")).split('id="notes"', 1)[1]
+        self.assertEqual(notes.count("<form"), 3)
+        self.assertEqual(notes.count("csrfmiddlewaretoken"), 3)
+
+
+class NoteRoleChangeTests(MyPartTestCase):
+    def test_a_member_who_stops_being_an_actor_keeps_their_notes_shown_nowhere(self):
+        note = self.note(self.users["actor"], "Kept but hidden.")
+        member = self.member(self.users["actor"])
+        self.client.force_login(self.users["director"])
+        self.client.post(reverse("company-role", args=[self.pk, member.pk]), {"role": "crew"})
+        self.assertEqual(self.member(self.users["actor"]).role, "crew")
+        self.assertTrue(ActorNote.objects.filter(pk=note.pk).exists())
+        cast = self.get("director", "cast")
+        self.assertNotContains(cast, "Kept but hidden.")
+        self.assertNotContains(cast, f'id="notes-{member.pk}"')
+        self.assertEqual(self.page().status_code, 404)
+
+    def test_removing_the_actor_from_the_company_deletes_their_notes(self):
+        self.note(self.users["actor"], "Gone with the member.")
+        self.member(self.users["actor"]).delete()
+        self.assertFalse(ActorNote.objects.exists())
+
+
 class NoteModelTests(MyPartTestCase):
     def test_notes_are_newest_first_by_default(self):
         older = self.note(self.users["actor"], "Older.", minutes_ago=5)
@@ -335,3 +578,17 @@ class MyPartQueryCountTests(MyPartTestCase):
         self.assertEqual(len(response.context["rehearsals"]), 9)
         self.assertEqual(len(response.context["notes"]), 9)
         self.assertEqual(few, many)
+
+    def test_the_cast_page_runs_the_same_queries_for_one_and_many_notes(self):
+        def count():
+            self.get("director", "cast")
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get(reverse("cast", args=[self.pk]))
+            return len(queries)
+        self.note(self.users["actor"], "One.")
+        few = count()
+        for n in range(6):
+            self.note(self.users["actor"], f"More {n}.")
+            self.note(self.ben, f"Ben {n}.")
+        self.assertEqual(count(), few)
+
