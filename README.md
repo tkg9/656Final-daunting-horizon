@@ -35,25 +35,35 @@ workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.
 
 ## Phone and desktop check (US-10)
 
-`scripts/check_layout.py` opens every page at 390 by 844 and 1280 by 800 in Google
-Chrome and checks the rules on issue #23: no sideways page scroll, prose at least
-16 px, phone links, buttons and fields at least 44 px tall, the section nav as a
-sidebar or a one-row tab row with the current section in view, tables and script
-text kept in their own box, and phone form fields full width under their label.
-It prints a table, exits 1 if a rule fails, and saves screenshots to
-`docs/mgt656/sprints/img/`. It only runs against a local server, and Playwright
-comes from `uv`, not `requirements.txt`. CI has no browser, so this script is the
-check for those rules; `brand/tests/test_layout.py` only checks that the viewport
-tag and the phone breakpoint are still there.
+`scripts/check_layout.py` opens these pages at 390 by 844 and 1280 by 800 in Google
+Chrome: home, login (and a failed login), My productions, and for each production the
+overview, Info, Script (and a script import message), Breakdown, Rehearsals, the first
+rehearsal's Attendance, Cue sheet, Items & tasks, Company (and an invite error). The app
+has no sign-up page, so none is opened. It checks the rules on issue #23: no sideways
+page scroll, prose at least 16 px (on a phone also messages, help text and errors),
+phone links, buttons and fields at least 44 px tall, the section nav as a sidebar or a
+one-row tab row with the current section in view, tables and script text kept in their
+own box, table headers that do not break inside a word, and phone form fields full
+width under their label. It prints a table and exits 1 if a rule fails or a page could
+not be measured (`--allow-skip PAGE` lets a named page be skipped). It only runs
+against `http://127.0.0.1` or `http://localhost`, and Playwright comes from `uv`, not
+`requirements.txt`. CI has no browser, so this script is the check for those rules;
+`brand/tests/test_layout.py` only checks that the viewport tag and the phone breakpoint
+are still there.
+
+Each run rewrites the screenshots in `docs/mgt656/sprints/img/` unless
+`--no-screenshots` is given.
 
 ```sh
 python manage.py seed && python manage.py runserver 127.0.0.1:8765
 LAYOUT_USERNAME=admin@example.com LAYOUT_PASSWORD=<seeded password> \
-  uv run --with playwright python scripts/check_layout.py http://127.0.0.1:8765
+  uv run --with playwright python scripts/check_layout.py http://127.0.0.1:8765 --no-screenshots
 ```
 
-Add `--production ID` (repeatable) to choose which productions to check, and
-`--no-screenshots` to measure only.
+Add `--production ID` (repeatable) to choose which productions to check. The account
+needs a production where it is a stage manager (for the import message) and one where
+it is a director or executive producer (for the invite error), and a rehearsal to open.
+With only the seeded data, add `--allow-skip script-import --allow-skip attendance`.
 
 ## Workflow
 
