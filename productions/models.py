@@ -1,3 +1,5 @@
+import unicodedata
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
@@ -8,6 +10,11 @@ from django.utils import timezone
 
 EDITOR_ROLES = ("director", "stage_manager")
 ADMIN_ROLES = ("director", "executive_producer")
+
+
+def normalize_name(value):
+    """Trim, collapse inner whitespace and compose to Unicode NFC, the rule the breakdown applies to names."""
+    return " ".join(unicodedata.normalize("NFC", value).split())
 
 
 class Production(models.Model):
@@ -72,6 +79,7 @@ class Membership(models.Model):
 class Character(models.Model):
     production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="characters")
     name = models.CharField(max_length=80)
+    actor = models.ForeignKey(Membership, on_delete=models.SET_NULL, null=True, blank=True, related_name="characters")
 
     class Meta:
         ordering = ["pk"]
@@ -79,6 +87,12 @@ class Character(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SceneQuerySet(models.QuerySet):
+    def for_actor(self, membership):
+        """Scenes where a character cast to this membership speaks, each once, in scene order."""
+        return self.filter(characters__actor=membership).distinct()
 
 
 class Scene(models.Model):
@@ -91,6 +105,8 @@ class Scene(models.Model):
     characters = models.ManyToManyField(Character, related_name="scenes", blank=True)
     drafted_at = models.DateTimeField(null=True, blank=True)
     draft_source = models.CharField(max_length=5, choices=DRAFT_SOURCES, blank=True)
+
+    objects = SceneQuerySet.as_manager()
 
     @transaction.atomic
     def save(self, *args, **kwargs):
