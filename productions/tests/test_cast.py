@@ -124,8 +124,13 @@ class CastPageAccessTests(CastTestCase):
         self.assertRedirects(response, f"{reverse('login')}?next={self.cast_url}", fetch_redirect_response=False)
 
     def test_the_page_itself_takes_no_post(self):
-        self.client.force_login(self.users["director"])
-        self.assertEqual(self.client.post(self.cast_url, {"name": "DAN"}).status_code, 405)
+        response = self.client.post(self.cast_url, {"name": "DAN"})
+        self.assertRedirects(response, f"{reverse('login')}?next={self.cast_url}", fetch_redirect_response=False)
+        outsider = get_user_model().objects.create_user("outsider@example.com")
+        for user in [*self.users.values(), outsider]:
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+                self.assertEqual(self.client.post(self.cast_url, {"name": "DAN"}).status_code, 405)
         self.assertFalse(Character.objects.filter(name="DAN").exists())
 
     def test_cast_is_in_the_nav_after_script_for_every_role(self):
