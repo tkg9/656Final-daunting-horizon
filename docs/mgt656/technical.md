@@ -68,7 +68,10 @@ Merging to `main` deploys staging automatically. Production does not follow:
 `scripts/promote.sh <commit>` promotes one commit through the Render API, and
 only after staging has served that same commit and passed the smoke check
 (`scripts/site_smoke.py`). It waits for the deploy, checks production the same
-way, and `--rollback` puts an earlier commit back. See "Deploying" in the README.
+way, and `--rollback` puts an earlier commit back. Its tests run the whole script
+in a throwaway repository with a stand-in for `curl` and the app itself as both
+sites, so every refusal and the full path are covered without touching Render.
+See "Deploying" in the README.
 
 - Code: `.github/workflows/test.yml`, `brand/tests/test_brand.py`,
   `productions/tests/test_workspace.py`, `scripts/promote.sh`,

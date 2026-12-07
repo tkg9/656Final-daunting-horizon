@@ -46,9 +46,9 @@ scripts/promote.sh --dry-run <commit>      # every check, no deploy
 scripts/promote.sh <commit>
 ```
 
-The script refuses a commit that is not on `main`, refuses when staging is serving a different commit or fails `scripts/site_smoke.py`, waits until the deploy is live or has failed, and then runs the same smoke check against production.
+The script refuses a commit that is not on `main`, refuses when staging is serving a different commit or fails `scripts/site_smoke.py`, prints the commit production is on, waits until the deploy is live or has failed, and then runs the same smoke check against production. It must not be run with `bash -x`, which would print the key; it refuses if it is.
 
-To roll back, promote the commit production was on before: `scripts/promote.sh --rollback <previous commit>`. That skips the staging checks. Migrations are not reversed, so read the migrations in between before rolling back across one.
+To roll back, promote the commit production was on before: `scripts/promote.sh --rollback <previous commit>`. The script printed that commit before it deployed, and prints the exact command if production fails its check. A rollback skips the staging checks. Migrations are not reversed, so read the migrations in between before rolling back across one.
 
 Do not promote while the course's A/B run is in progress. Production has to stay up and unchanged for it.
 
