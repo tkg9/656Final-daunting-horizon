@@ -2,7 +2,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Prefetch
 from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -12,12 +12,12 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from . import script
 from .breakdown import add_to_tracker, draft_next_batch, saved_draft
 from .forms import (
-    AttendanceForm, CompanyInviteForm, CueForm, ItemFilterForm, ProductionForm,
+    AttendanceForm, CastForm, CharacterForm, CompanyInviteForm, CueForm, ItemFilterForm, ProductionForm,
     ProductionInfoForm, ProductionItemForm, RehearsalForm, ScriptFileForm, ScriptForm,
 )
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
 from .models import (
-    ADMIN_ROLES, EDITOR_ROLES, Attendance, BreakdownSuggestion, Cue, Membership, ProgramEntry,
+    ADMIN_ROLES, EDITOR_ROLES, Attendance, BreakdownSuggestion, Character, Cue, Membership, ProgramEntry,
     Production, Scene,
 )
 from .poster import process_poster
@@ -206,6 +206,94 @@ def breakdown_suggestion_track(request, pk, suggestion_pk):
     else:
         messages.info(request, f"{suggestion.text} is already in Items & tasks.")
     return _breakdown_redirect(production, suggestion)
+
+
+@login_required
+@require_GET
+def cast(request, pk):
+    production, membership = _membership(request, pk)
+    return _render_cast(request, production, membership)
+
+
+def _render_cast(request, production, membership, add_form=None, cast_form=None):
+    is_director = membership.role == "director"
+    return render(request, "productions/cast.html", {
+        "production": production,
+        "membership": membership,
+        "characters": list(production.characters.select_related("actor__user")),
+        "is_director": is_director,
+        "actors": list(production.memberships.filter(role="actor").select_related("user").order_by("user__username")) if is_director else [],
+        "add_form": add_form or CharacterForm(production=production),
+        "cast_form": cast_form,
+        "part": _part(membership) if membership.role == "actor" else None,
+    })
+
+
+def _part(membership):
+    """The actor's characters, each with .part_scenes: the scenes where that character speaks."""
+    characters = list(membership.characters.all())
+    by_pk = {character.pk: character for character in characters}
+    for character in characters:
+        character.part_scenes = []
+    mine = Prefetch("characters", queryset=Character.objects.filter(actor=membership), to_attr="mine")
+    for scene in Scene.objects.for_actor(membership).defer("text").prefetch_related(mine):
+        for character in scene.mine:
+            by_pk[character.pk].part_scenes.append(scene)
+    return characters
+
+
+def _director(request, pk):
+    """Director check under the production lock the breakdown takes, so cast writes serialize with drafting."""
+    get_object_or_404(Production.objects.select_for_update().only("pk"), pk=pk)
+    production, membership = _membership(request, pk)
+    if membership.role != "director":
+        raise Http404
+    return production, membership
+
+
+@login_required
+@transaction.atomic
+def cast_add(request, pk):
+    production, membership = _director(request, pk)
+    if request.method != "POST":
+        return redirect("cast", pk=pk)
+    form = CharacterForm(request.POST, production=production)
+    if not form.is_valid():
+        return _render_cast(request, production, membership, add_form=form)
+    character = Character.objects.create(production=production, name=form.cleaned_data["name"])
+    messages.success(request, f"Added {character.name}.")
+    return redirect("cast", pk=pk)
+
+
+@login_required
+@transaction.atomic
+def cast_remove(request, pk, character_pk):
+    production, _ = _director(request, pk)
+    character = get_object_or_404(production.characters, pk=character_pk)
+    if request.method != "POST":
+        return redirect("cast", pk=pk)
+    character.delete()
+    messages.success(request, f"Removed {character.name}.")
+    return redirect("cast", pk=pk)
+
+
+@login_required
+@transaction.atomic
+def cast_actor(request, pk, character_pk):
+    production, membership = _director(request, pk)
+    character = get_object_or_404(production.characters.select_related("production"), pk=character_pk)
+    if request.method != "POST":
+        return redirect("cast", pk=pk)
+    form = CastForm(request.POST, character=character)
+    if not form.is_valid():
+        return _render_cast(request, production, membership, cast_form=form)
+    character.actor = form.cleaned_data["actor"]
+    character.save(update_fields=["actor"])
+    if character.actor:
+        messages.success(request, f"{character.name} is now played by {character.actor.user.username}.")
+    else:
+        messages.success(request, f"{character.name} is now not cast.")
+    return redirect("cast", pk=pk)
 
 
 @login_required

@@ -70,7 +70,7 @@ class WorkspaceNavTests(WorkspaceTestCase):
             with self.subTest(page=args[0]):
                 role = "director" if args[0] in ("production-info-edit", "company-remove") else "stage_manager"
                 links = nav_links(self.get(role, *args))
-                self.assertEqual([label for _, label, _ in links], ["Overview", "Info", "Script", "Rehearsals", "Cue sheet", "Items &amp; tasks", "Company"])
+                self.assertEqual([label for _, label, _ in links], ["Overview", "Info", "Script", "Cast", "Rehearsals", "Cue sheet", "Items &amp; tasks", "Company"])
                 current = [(href, mark) for href, _, mark in links if mark]
                 self.assertEqual(current, [(section_href, value)])
 
@@ -78,7 +78,7 @@ class WorkspaceNavTests(WorkspaceTestCase):
         for role in self.ROLES:
             with self.subTest(role=role):
                 labels = [label for _, label, _ in nav_links(self.get(role, "production-detail"))]
-                expected = ["Overview", "Info", "Script", "Rehearsals", "Cue sheet", "Items &amp; tasks", "Company"] if role in ("director", "stage_manager") else ["Overview", "Info", "Script", "Cue sheet", "Items &amp; tasks", "Company"]
+                expected = ["Overview", "Info", "Script", "Cast", "Rehearsals", "Cue sheet", "Items &amp; tasks", "Company"] if role in ("director", "stage_manager") else ["Overview", "Info", "Script", "Cast", "Cue sheet", "Items &amp; tasks", "Company"]
                 self.assertEqual(labels, expected)
 
     def test_non_editors_still_get_404_for_rehearsals(self):

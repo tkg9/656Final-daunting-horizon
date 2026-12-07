@@ -1,8 +1,10 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.db.models import Value
+from django.db.models.functions import Lower
 
 from .importers import ACCEPT
-from .models import Cue, Membership, Production, ProductionItem, Rehearsal, ScriptLine
+from .models import Character, Cue, Membership, Production, ProductionItem, Rehearsal, ScriptLine, normalize_name
 
 
 class ProductionForm(forms.ModelForm):
@@ -116,3 +118,37 @@ class ProductionItemForm(forms.ModelForm):
         field.queryset = production.memberships.select_related("user").order_by("user__username")
         field.label_from_instance = lambda member: f"{member.user.username} ({member.get_role_display()})"
         field.empty_label = "Unassigned"
+
+
+class CharacterForm(forms.Form):
+    name = forms.CharField(label="Character name")
+
+    def __init__(self, *args, production, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.production = production
+
+    def clean_name(self):
+        name = normalize_name(self.cleaned_data["name"])
+        if not name:
+            raise forms.ValidationError("Enter a name.")
+        limit = Character._meta.get_field("name").max_length
+        if len(name) > limit:
+            raise forms.ValidationError(f"Keep the name to {limit} characters or fewer.")
+        # Same comparison as the unique_character_name constraint.
+        existing = self.production.characters.alias(lower_name=Lower("name")).filter(lower_name=Lower(Value(name))).first()
+        if existing:
+            raise forms.ValidationError(f"There is already a character called {existing.name}.")
+        return name
+
+
+class CastForm(forms.Form):
+    actor = forms.ModelChoiceField(
+        queryset=Membership.objects.none(), required=False, empty_label="Not cast",
+        error_messages={"invalid_choice": "Choose an actor in this company, or Not cast."},
+    )
+
+    def __init__(self, *args, character, **kwargs):
+        super().__init__(*args, auto_id=f"cast-{character.pk}-%s", **kwargs)
+        field = self.fields["actor"]
+        field.label = f"Actor for {character.name}"
+        field.queryset = character.production.memberships.filter(role="actor").select_related("user")
