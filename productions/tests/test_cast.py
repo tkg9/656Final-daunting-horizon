@@ -23,6 +23,7 @@ E_ACUTE = "\N{LATIN SMALL LETTER E WITH ACUTE}"
 ALL_ROLES = [role for role, _ in Membership.ROLES]
 NON_DIRECTORS = [role for role in ALL_ROLES if role != "director"]
 NON_ACTORS = [role for role in ALL_ROLES if role != "actor"]
+REFUSED_ANNA = "Could not cast ANNA. Choose an actor in this company, or Not cast."
 
 
 def speak(production, links):
@@ -313,16 +314,18 @@ class CastCharacterTests(CastTestCase):
                 response = self.post_as("director", "cast-actor", self.characters["ANNA"].pk, data={"actor": self.member(role).pk})
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, 'role="alert"')
-                self.assertContains(response, "Choose an actor in this company, or Not cast.")
+                self.assertContains(response, REFUSED_ANNA)
         self.assertEqual(self.snapshot(), before)
 
     def test_a_member_of_another_production_is_refused_on_a_direct_post(self):
-        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        other = Production.objects.create(title="Elsewhere show", created_by=self.users["director"])
         foreign = Membership.objects.create(production=other, user=get_user_model().objects.create_user("elsewhere@example.com"), role="actor")
         before = self.snapshot()
         response = self.post_as("director", "cast-actor", self.characters["ANNA"].pk, data={"actor": foreign.pk})
-        self.assertContains(response, "Choose an actor in this company, or Not cast.")
+        self.assertContains(response, REFUSED_ANNA)
         self.assertContains(response, f'href="#cast-{self.characters["ANNA"].pk}-actor"')
+        self.assertNotContains(response, "elsewhere@example.com")
+        self.assertNotContains(response, "Elsewhere show")
         self.assertEqual(self.snapshot(), before)
 
     def test_a_bad_value_is_refused(self):
@@ -330,8 +333,15 @@ class CastCharacterTests(CastTestCase):
         for value in ["abc", "999999", "-1"]:
             with self.subTest(value=value):
                 response = self.post_as("director", "cast-actor", self.characters["ANNA"].pk, data={"actor": value})
-                self.assertContains(response, "Choose an actor in this company")
+                self.assertContains(response, REFUSED_ANNA)
         self.assertEqual(self.snapshot(), before)
+
+    def test_the_refusal_names_the_character_escaped(self):
+        odd = Character.objects.create(production=self.production, name="<b>Ann & 100%")
+        response = self.post_as("director", "cast-actor", odd.pk, data={"actor": self.member("crew").pk})
+        self.assertContains(response, "Could not cast &lt;b&gt;Ann &amp; 100%. Choose an actor in this company, or Not cast.")
+        self.assertNotContains(response, "<b>Ann")
+        self.assertIsNone(Character.objects.get(pk=odd.pk).actor)
 
     def test_a_character_of_another_production_is_404(self):
         other = Production.objects.create(title="Other", created_by=self.users["director"])

@@ -147,13 +147,12 @@ class CharacterForm(forms.Form):
 
 
 class CastForm(forms.Form):
-    actor = forms.ModelChoiceField(
-        queryset=Membership.objects.none(), required=False, empty_label="Not cast",
-        error_messages={"invalid_choice": "Choose an actor in this company, or Not cast."},
-    )
+    actor = forms.ModelChoiceField(queryset=Membership.objects.none(), required=False, empty_label="Not cast")
 
     def __init__(self, *args, character, **kwargs):
         super().__init__(*args, auto_id=f"cast-{character.pk}-%s", **kwargs)
         field = self.fields["actor"]
-        field.label = f"Actor for {character.name}"
+        # The field formats this message with %, so a % in the name is doubled.
+        name = character.name.replace("%", "%%")
+        field.error_messages["invalid_choice"] = f"Could not cast {name}. Choose an actor in this company, or Not cast."
         field.queryset = character.production.memberships.filter(role="actor").select_related("user")
