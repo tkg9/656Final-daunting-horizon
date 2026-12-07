@@ -33,6 +33,27 @@ Tests also run on every pull request (GitHub Actions).
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
 
+## Deploying
+
+Staging (`https://daunting-horizon-staging.onrender.com`) deploys on every merge to `main`.
+Production (`https://stagecraft.stream`) does not. It is promoted on purpose, one commit at a time, after staging has served that commit and passed the smoke check:
+
+```sh
+export RENDER_API_KEY=...                  # from the Render dashboard; never commit it
+export RENDER_STAGING_SERVICE_ID=srv-...
+export RENDER_PRODUCTION_SERVICE_ID=srv-...
+scripts/promote.sh --dry-run <commit>      # every check, no deploy
+scripts/promote.sh <commit>
+```
+
+The script refuses a commit that is not on `main`, refuses when staging is serving a different commit or fails `scripts/site_smoke.py`, waits until the deploy is live or has failed, and then runs the same smoke check against production.
+
+To roll back, promote the commit production was on before: `scripts/promote.sh --rollback <previous commit>`. That skips the staging checks. Migrations are not reversed, so read the migrations in between before rolling back across one.
+
+Do not promote while the course's A/B run is in progress. Production has to stay up and unchanged for it.
+
+Production sets `DEBUG=0`, `SECRET_KEY`, `ALLOWED_HOSTS=stagecraft.stream,www.stagecraft.stream,daunting-horizon.onrender.com`, its own `DATABASE_URL`, the two seed passwords, `OPENROUTER_API_KEY` and the Google sign-in variables. `render.yaml` describes staging.
+
 ## Workflow
 
 Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
