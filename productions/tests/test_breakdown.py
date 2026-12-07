@@ -24,8 +24,18 @@ class FakeResponse:
     def __exit__(self, *args):
         return False
 
-    def read(self):
+    def body(self):
         return json.dumps(self.payload).encode()
+
+    def read(self, amt=None):
+        return self.body()[:amt]
+
+
+class RawResponse(FakeResponse):
+    """A response whose body is the given bytes, as sent."""
+
+    def body(self):
+        return self.payload
 
 
 def llm_payload(content):

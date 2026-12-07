@@ -38,6 +38,7 @@ MAX_CHARS = 12000
 MAX_NAME_CHARS = 80
 MAX_TEXT_CHARS = 200
 MAX_ENTRIES = 40
+MAX_REPLY_BYTES = 200_000
 SUGGESTION_LISTS = {"props": "prop", "costumes": "costume", "set_pieces": "set"}
 CUE_KINDS = {"lighting": "lighting_cue", "sound": "sound_cue", "set": "set_cue"}
 NETWORK_FAILURES = (OSError, http.client.HTTPException)
@@ -350,13 +351,16 @@ def _chat(key, prompt):
         },
         method="POST",
     )
+    # The timeout applies to each connect and read, not to the whole request.
     with urllib.request.urlopen(request, timeout=20) as response:
-        return response.read()
+        return response.read(MAX_REPLY_BYTES + 1)
 
 
 def _read_reply(body, numbers):
     """Validated drafts from the raw response body, or None if any step fails. The body is untrusted."""
     try:
+        if len(body) > MAX_REPLY_BYTES:
+            raise ValueError("reply longer than MAX_REPLY_BYTES")
         text = json.loads(body.decode())["choices"][0]["message"]["content"].strip()
         if text.startswith("```"):
             text = text.split("\n", 1)[-1]

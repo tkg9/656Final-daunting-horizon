@@ -10,11 +10,11 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from productions.breakdown import MAX_CHARS
+from productions.breakdown import MAX_CHARS, MAX_REPLY_BYTES
 from productions.models import AiCall, BreakdownSuggestion, Character, Membership, Production, ProductionItem, Scene
 from productions.script import split_scenes
 
-from .test_breakdown import URLOPEN, FakeResponse, llm_payload, model_reply, sent_prompt
+from .test_breakdown import URLOPEN, FakeResponse, RawResponse, llm_payload, model_reply, sent_prompt
 
 SCRIPT = "SCENE 1. A room.\nANNA: Hi.\nBEN: Hello.\nSCENE 2. A street.\nCARL: Taxi!\nANNA: Wait."
 ROLES = ["director", "executive_producer", "stage_manager", "actor", "crew"]
@@ -404,15 +404,16 @@ class FallbackTests(BreakdownPageTestCase):
 
     @override_settings(OPENROUTER_API_KEY="test-key")
     def test_no_reply_body_gives_an_error_page(self):
-        class RawResponse(FakeResponse):
-            def read(self):
-                return self.payload
-
+        good = json.dumps({"scenes": [{"number": 1, "characters": ["ANNA"]}, {"number": 2, "characters": ["CARL"]}]})
+        padding = MAX_REPLY_BYTES + 1 - len(json.dumps(llm_payload(good)).encode())
+        too_long = json.dumps(llm_payload(good + " " * padding)).encode()
+        self.assertEqual(len(too_long), MAX_REPLY_BYTES + 1)
         bodies = {
             "nested content": json.dumps(llm_payload("[" * 100000)).encode(),
             "nested envelope": b"[" * 100000,
             "not utf-8": b"\xff\xfe\xfa",
             "content is a number": json.dumps(llm_payload(7)).encode(),
+            "valid but one byte over the size cap": too_long,
         }
         for name, body in bodies.items():
             with self.subTest(body=name), patch(URLOPEN, return_value=RawResponse(body)):
