@@ -225,6 +225,38 @@ than actor, their characters go back to "Not cast". `python manage.py seed` cast
 `member@example.com` as the Demo production's first character when nobody there is cast yet.
 Run `python manage.py migrate` to add the casting column.
 
+## My part and director notes (US-7)
+
+An actor sees **My part** second in the production nav, right after Overview. The page is
+always the signed-in member's own: there is no member id in its address. Every other role and
+every non-member gets a 404. It shows, in this order: the actor's characters, each linking to
+its scenes further down; the upcoming rehearsals they are called to, soonest first, with start
+time (UTC), title and scenes; notes from the director, newest first, with who wrote each and
+when; and each scene where one of their characters speaks, once each, with the full text and
+their own lines marked. An actor who is not cast sees "You have not been cast yet." and still
+sees their rehearsals and notes. The Cast page's **Your part** block links to it.
+
+Lines are not stored with a speaker, so `script.speakers()` in `productions/script.py` reads
+them with the rule the breakdown already uses to find speaking characters: a line that starts
+with an all-caps name (followed by a colon, or alone on its line) begins that character's
+speech, which runs until a blank line, a scene heading or the next speaker. A line is marked
+when its speaker matches one of the actor's character names, ignoring case. A character whose
+name does not appear that way in the script text still lists its scenes, with no line marked.
+
+On the Cast page, directors see **Notes to actors**: for each member with the actor role, the
+notes written to them and a box to add one (up to 2,000 characters; control characters are
+dropped and spaces collapsed, as for character names). A director can delete a note they
+wrote, and no other. The write and delete routes are POST only and need the CSRF token; every
+other role gets a 404. A note's author who has left the company, or whose account is deleted,
+shows as "a former member". An actor never sees another actor's notes, and no other member
+sees them at all.
+
+If a member stops being an actor, their notes are kept but shown nowhere: My part is a 404 for
+them and the notes block lists only current actors. Removing the member from the company
+deletes their notes. `python manage.py seed` adds one note from `admin@example.com` to
+`member@example.com` when the member has none. Run `python manage.py migrate` to add the notes
+table.
+
 ## Program entry
 
 Every company member sees a **Program entry** checklist item on the production
