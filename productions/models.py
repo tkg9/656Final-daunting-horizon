@@ -7,6 +7,7 @@ from django.utils import timezone
 
 EDITOR_ROLES = ("director", "stage_manager")
 ADMIN_ROLES = ("director", "executive_producer")
+PROGRAM_ROLES = ("director", "executive_producer", "stage_manager")
 
 
 class Production(models.Model):
@@ -66,6 +67,10 @@ class Membership(models.Model):
     @property
     def is_admin(self):
         return self.role in ADMIN_ROLES
+
+    @property
+    def sees_program(self):
+        return self.role in PROGRAM_ROLES
 
 
 class Scene(models.Model):
