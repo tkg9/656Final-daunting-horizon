@@ -116,7 +116,8 @@ class ProductionItemTests(TestCase):
         self.assertIsNone(self.item.responsible)
 
     def test_items_section_is_current_on_list_and_edit_pages(self):
-        for url, mark in [(self.list_url, "page"), (self.create_url, "true"), (self.edit_url, "true")]:
+        remove_url = reverse("item-remove", args=[self.production.pk, self.item.pk])
+        for url, mark in [(self.list_url, "page"), (self.create_url, "true"), (self.edit_url, "true"), (remove_url, "true")]:
             response = self.client.get(url)
             self.assertContains(response, f'href="{self.list_url}" aria-current="{mark}"')
 
