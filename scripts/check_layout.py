@@ -18,14 +18,16 @@ Inputs:
 
 Pages: home, login, login error, My productions, and per production the
 overview, Info, Script, Breakdown, Rehearsals, Attendance (first rehearsal),
-Cue sheet, Items & tasks, Company and a Company invite error. The app has no
+Cue sheet, Items & tasks, Company, a Script import message and a Company invite
+error. The app has no
 sign-up page, so none is opened.
 
 Outputs: a table on stdout; exit status 1 if any rule fails or a page is not
 measured, 2 on bad input. Screenshots go to docs/mgt656/sprints/img/ as
 <page>-phone.png, plus <page>-desktop.png for the overview, Script and Cue sheet.
 Side effects: logs in, and on the phone submits a wrong password and an unknown
-company email to show the error summaries. Nothing is saved by either.
+company email to show the error summaries, and imports a two-line text file into
+the Script page to show its status message. Nothing is saved by any of them.
 
 Run (needs Google Chrome; if it will not launch, run
 `uv run --with playwright playwright install chromium` and pass --bundled):
@@ -97,13 +99,16 @@ MEASURE = r"""
     deepest.slice(0, 3).forEach(el => out.problems.push(`wider than page: ${describe(el)} right=${Math.round(el.getBoundingClientRect().right)}`));
   }
 
-  // Body text: prose in main. Mono labels, metadata, notes and controls follow the brand label sizes.
-  const LABELS = 'h1,h2,h3,th,dt,label,small,.meta,.note,.tape,.helptext,.errorlist,.actions,.action,.back,button,select,option,textarea,summary,nav,[role=status],.error-summary > p,.card-title,.entry-thumb,script,style';
+  // Body text: prose in main. Mono labels, metadata, notes and controls follow the brand label sizes,
+  // except PHONE_TEXT: messages, help, errors, attendance names and item assignees must be body size on a phone.
+  const LABELS = 'h1,h2,h3,th,dt,label,small,.meta,.note,.tape,.helptext,.errorlist,.actions,.action,.back,button,select,option,textarea,summary,nav,[role=status],[role=alert]:not(.error-summary),.error-summary > p,.card-title,.entry-thumb,script,style';
+  const PHONE_TEXT = '.helptext,.errorlist,[role=status],[role=alert]:not(.error-summary),label[for^="id_actor_"],.panel-list h3 + .meta,.entry-body small';
   let minText = null;
   const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const el = walker.currentNode.parentElement;
-    if (!walker.currentNode.textContent.trim() || el.closest(LABELS) || !visible(el)) continue;
+    const label = el.closest(LABELS), mustRead = phone && el.closest(PHONE_TEXT);
+    if (!walker.currentNode.textContent.trim() || (label && !(mustRead && label.contains(mustRead))) || !visible(el)) continue;
     const size = parseFloat(getComputedStyle(el).fontSize);
     if (size < MIN_TEXT) out.problems.push(`text ${size}px: ${describe(el)}`);
     if (minText === null || size < minText) minText = size;
@@ -112,8 +117,10 @@ MEASURE = r"""
 
   if (phone) {
     let minControl = null;
-    const CONTROLS = '.workspace-nav a, .site-nav a, .site-nav button, main button, main input:not([type=hidden]), main select, main textarea, main summary, main .action, main .actions a';
+    // Links in tables, lists and back links are the only route to a page or action; a card title link stretches over its card.
+    const CONTROLS = '.workspace-nav a, .site-nav a, .site-nav button, main button, main input:not([type=hidden]), main select, main textarea, main summary, main .action, main .actions a, main td a, main li a, main dd a, main .back a';
     for (const el of document.querySelectorAll(CONTROLS)) {
+      if (el.closest('.card-title')) continue;
       const target = ['checkbox', 'radio'].includes(el.type) ? (el.closest('label') || el) : el;
       if (!visible(target)) continue;
       const h = Math.round(target.getBoundingClientRect().height * 10) / 10;
@@ -139,6 +146,25 @@ MEASURE = r"""
       overflows: nav.scrollWidth > nav.clientWidth + 1, scrollable: scrollable(nav),
       beside: nr.right <= workspaceMain.left + 0.5,
     };
+  }
+
+  // Desktop: table headers and links in table cells never break inside a word.
+  if (!phone) {
+    for (const cell of main.querySelectorAll('th, td a')) {
+      if (!visible(cell)) continue;
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      let broken = false;
+      while (texts.nextNode() && !broken) {
+        const node = texts.currentNode;
+        for (const word of node.textContent.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].filter(r => r.width).map(r => Math.round(r.top))).size > 1) broken = true;
+        }
+      }
+      if (broken) out.problems.push(`breaks inside a word: ${describe(cell)}`);
+    }
   }
 
   // Wide content: each table and pre, or the scroll box around it, stays inside the page.
@@ -246,9 +272,12 @@ class Run:
         self.measure(page, name, width, shot)
         return True
 
-    def measure(self, page, name, width, shot=None, expect_errors=False):
+    def measure(self, page, name, width, shot=None, expect_errors=False, expect_status=False):
         page.evaluate('document.fonts.ready.then(() => true)')
-        row, fails = check(name, width, page.evaluate(MEASURE, width == 'phone'), expect_errors)
+        m = page.evaluate(MEASURE, width == 'phone')
+        if expect_status and not page.query_selector('main [role=status]:visible'):
+            m['problems'].append('expected a status message, none shown')
+        row, fails = check(name, width, m, expect_errors)
         self.rows.append(row)
         self.failures += [f'{name} {width}: {f}' for f in fails]
         if shot and self.screenshots:
@@ -304,7 +333,7 @@ def check_width(browser, run, width, username, password, production_ids):
             sys.exit('No production found on My productions; pass --production.')
         production_ids = [int(re.search(r'/productions/(\d+)/', link.get_attribute('href')).group(1))]
 
-    invite_checked = not phone
+    invite_checked = import_checked = not phone
     for index, pk in enumerate(production_ids):
         suffix = f' #{pk}' if len(production_ids) > 1 else ''
         attendance = None
@@ -319,6 +348,13 @@ def check_width(browser, run, width, username, password, production_ids):
             shot = name if index == 0 and (phone or name in DESKTOP_SHOTS) else None
             if not run.visit(page, name + suffix, width, path, shot):
                 continue
+            if name == 'script' and not import_checked and page.query_selector('#script-import'):
+                page.set_input_files('#script-import input[type=file]', files=[
+                    {'name': 'layout-check.txt', 'mimeType': 'text/plain', 'buffer': b'SCENE 1. A test.\nA: Hello.\n'}])
+                with page.expect_navigation():
+                    page.click('#script-import button[type=submit]')
+                run.measure(page, 'script-import' + suffix, width, expect_status=True)
+                import_checked = True
             if name == 'rehearsals':
                 link = page.query_selector('main a[href*="/attendance/"]')
                 attendance = link and urlparse(link.get_attribute('href')).path
@@ -330,6 +366,8 @@ def check_width(browser, run, width, username, password, production_ids):
                 invite_checked = True
     if not invite_checked:
         run.skip('company-error', width, 'no production where the account can invite')
+    if not import_checked:
+        run.skip('script-import', width, 'no production where the account can import a script')
     context.close()
     return production_ids
 
