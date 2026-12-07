@@ -1,8 +1,10 @@
 from datetime import timedelta
+from io import StringIO
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.db import connection
-from django.test import Client
+from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -592,3 +594,18 @@ class MyPartQueryCountTests(MyPartTestCase):
             self.note(self.ben, f"Ben {n}.")
         self.assertEqual(count(), few)
 
+
+class SeedNoteTests(TestCase):
+    def test_seed_adds_one_note_to_the_member_only_when_they_have_none(self):
+        call_command("seed", stdout=StringIO())
+        call_command("seed", stdout=StringIO())
+        production = Production.objects.get(title="Demo production")
+        member = production.memberships.get(user__username="member@example.com")
+        note = member.notes.get()
+        self.assertEqual(note.author.username, "admin@example.com")
+        self.client.force_login(member.user)
+        self.assertContains(self.client.get(reverse("my-part", args=[production.pk])), note.text)
+        note.text = "Edited."
+        note.save()
+        call_command("seed", stdout=StringIO())
+        self.assertEqual(list(member.notes.values_list("text", flat=True)), ["Edited."])
