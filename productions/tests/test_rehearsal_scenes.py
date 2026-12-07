@@ -233,6 +233,19 @@ class CreateRehearsalTests(RehearsalScenesTestCase):
         self.assertContains(response, NOBODY_CAST)
         self.assertEqual(self.called_as(response), {"ben@example.com": "Also called"})
 
+    def test_an_actor_whose_role_changed_on_the_company_page_is_not_called(self):
+        self.client.force_login(self.users["director"])
+        self.client.post(reverse("company-role", args=[self.pk, self.member(self.ben).pk]), {"role": "crew"})
+        self.assertIsNone(Character.objects.get(production=self.production, name="BEN").actor)
+        rehearsal = self.create(scenes=(1, 2))
+        self.assertEqual(self.called(rehearsal), ["actor@example.com"])
+
+    def test_an_actor_whose_role_changed_while_still_linked_to_a_character_is_not_called(self):
+        Membership.objects.filter(production=self.production, user=self.ben).update(role="crew")
+        self.assertEqual(Character.objects.get(production=self.production, name="BEN").actor, self.member(self.ben))
+        rehearsal = self.create(scenes=(1, 2))
+        self.assertEqual(self.called(rehearsal), ["actor@example.com"])
+
     def test_the_form_lists_this_productions_scenes_in_order_and_only_its_actors(self):
         other = Production.objects.create(title="Other", created_by=self.users["director"])
         add_scenes(other, "SCENE 1. Elsewhere.\nZED: Hi.")
