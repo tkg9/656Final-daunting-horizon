@@ -435,18 +435,37 @@ class EntryMessageTests(ProgramEntryTestCase):
         r = self.client.post(self.bio_url, {"bio": "y" * 501}, follow=True)
         self.assert_in_item(r, '<p role="alert">Keep your bio to 500 characters or fewer.')
 
-    def test_other_messages_stay_above_the_checklist(self):
+    def render_detail(self, *queued):
+        """Render the Overview page with (level, text, extra_tags) messages already queued."""
         request = RequestFactory().get(self.detail_url)
         request.user = self.alice
         request.session = SessionStore()
         request._messages = FallbackStorage(request)
-        messages.info(request, "Something else happened.")
-        messages.success(request, "Photo saved.", extra_tags=PROGRAM_ENTRY_MESSAGE)
-        page = production_detail(request, self.production.pk).content.decode()
+        for level, text, extra_tags in queued:
+            messages.add_message(request, level, text, extra_tags=extra_tags)
+        return production_detail(request, self.production.pk).content.decode()
+
+    def test_other_messages_stay_above_the_checklist(self):
+        page = self.render_detail(
+            (messages.INFO, "Something else happened.", ""),
+            (messages.SUCCESS, "Photo saved.", PROGRAM_ENTRY_MESSAGE),
+        )
         above = page[:page.index("Your checklist")]
         self.assertIn('<p role="status">Something else happened.</p>', above)
         self.assertNotIn("Photo saved.", above)
         self.assertEqual(page.count("Photo saved."), 1)
+
+    def test_other_message_with_the_same_text_as_an_entry_message_stays_above_the_checklist(self):
+        page = self.render_detail(
+            (messages.SUCCESS, "Photo saved.", ""),
+            (messages.SUCCESS, "Photo saved.", PROGRAM_ENTRY_MESSAGE),
+        )
+        checklist = page.index("Your checklist")
+        start = page.rindex("<details", 0, page.index('id="program-entry"'))
+        item = page[start:page.index('class="entry-photo"', start)]
+        self.assertEqual(page[:checklist].count('<p role="status">Photo saved.</p>'), 1)
+        self.assertEqual(item.count('<p role="status">Photo saved.</p>'), 1)
+        self.assertEqual(page.count("Photo saved."), 2)
 
 
 class StillNeededTests(ProgramEntryTestCase):

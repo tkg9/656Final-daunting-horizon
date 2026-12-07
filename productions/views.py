@@ -78,6 +78,7 @@ def production_detail(request, pk):
         "upcoming": _upcoming_rehearsals(production) if membership.can_edit else [],
         "entry": ProgramEntry.objects.get_or_create(membership=membership)[0],
         "entry_messages": [m for m in messages.get_messages(request) if m.extra_tags == PROGRAM_ENTRY_MESSAGE],
+        "entry_message_tag": PROGRAM_ENTRY_MESSAGE,
         "photo_max_bytes": settings.PROGRAM_PHOTO_MAX_BYTES,
     })
 

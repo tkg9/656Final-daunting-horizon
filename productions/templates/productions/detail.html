@@ -5,7 +5,7 @@
   <h1>{{ production.title }}</h1>
   <p>Your role: <span class="tape">{{ membership.get_role_display }}</span></p>
 
-  {% for message in messages %}{% if message not in entry_messages %}<p role="status">{{ message }}</p>{% endif %}{% endfor %}
+  {% for message in messages %}{% if message.extra_tags != entry_message_tag %}<p role="status">{{ message }}</p>{% endif %}{% endfor %}
 
   <h2>Your checklist</h2>
   <div class="checklist">
