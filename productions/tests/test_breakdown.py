@@ -1,11 +1,13 @@
 import json
+import threading
 import unicodedata
 import urllib.error
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 
 from productions import breakdown
 from productions.breakdown import MAX_CHARS, OPENROUTER_URL
@@ -347,3 +349,33 @@ class RequestOutsideTransactionTests(TestCase):
         urlopen.assert_not_called()
         self.assertEqual(result.reason, "limit")
         self.assertEqual(AiCall.objects.count(), 1)
+
+
+@skipUnless(connection.vendor == "postgresql", "Needs Postgres row locks; SQLite ignores select_for_update. Runs in CI.")
+@override_settings(AI_DAILY_CALL_LIMIT=3)
+class DailyLimitConcurrencyTests(TransactionTestCase):
+    def test_two_requests_at_once_one_below_the_limit_let_exactly_one_through(self):
+        user = get_user_model().objects.create_user("dir@example.com")
+        production = Production.objects.create(title="Our Town", created_by=user)
+        for _ in range(2):
+            AiCall.objects.create(user=user, production=production)
+        barrier = threading.Barrier(2)
+        allowed, errors = [], []
+
+        def press():
+            try:
+                barrier.wait(timeout=30)
+                allowed.append(breakdown._record_call(user, production))
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=press) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=60)
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(allowed), [False, True])
+        self.assertEqual(AiCall.objects.filter(user=user).count(), 3)
