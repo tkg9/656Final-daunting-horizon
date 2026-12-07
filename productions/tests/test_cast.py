@@ -1,6 +1,8 @@
 import re
+from io import StringIO
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.db import connection
 from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
@@ -488,6 +490,20 @@ class YourPartTests(CastTestCase):
         response = self.get("actor", "script-upload")
         for number in (1, 2, 3):
             self.assertContains(response, f'id="scene-{number}"', count=1)
+
+
+class SeedCastingTests(TestCase):
+    def test_seed_casts_the_member_once_and_keeps_later_changes(self):
+        call_command("seed", stdout=StringIO())
+        production = Production.objects.get(title="Demo production")
+        member = production.memberships.get(user__username="member@example.com")
+        self.assertEqual([(c.name, c.actor) for c in production.characters.all()], [("MAYA", member), ("THEO", None), ("JUNE", None)])
+        self.client.force_login(member.user)
+        self.assertEqual([c.name for c in self.client.get(reverse("cast", args=[production.pk])).context["part"]], ["MAYA"])
+        production.characters.filter(name="MAYA").update(actor=None)
+        production.characters.filter(name="THEO").update(actor=member)
+        call_command("seed", stdout=StringIO())
+        self.assertEqual([(c.name, c.actor) for c in production.characters.all()], [("MAYA", None), ("THEO", member), ("JUNE", None)])
 
 
 class CastQueryCountTests(CastTestCase):
