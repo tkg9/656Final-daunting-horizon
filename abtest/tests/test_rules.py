@@ -95,6 +95,20 @@ class Rule05ImpressionTests(TestCase):
         stats = self.client.get(f"{PAGE}/stats").json()
         self.assertEqual(stats["kudos"]["impressions"] + stats["thanks"]["impressions"], 5)
 
+    def test_head_returns_200_and_stores_no_visit(self):
+        r = self.client.head(PAGE)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Visit.objects.count(), 0)
+
+    def test_get_after_head_stores_one_impression_as_before(self):
+        self.client.head(PAGE)
+        r = self.client.get(PAGE)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(buttons(r.content.decode()), [Visit.objects.get().variant])
+        self.client.head(PAGE)
+        self.assertEqual(Visit.objects.count(), 1)
+        self.assertEqual(view(self.client), Visit.objects.get().variant)
+
 
 class Rule06ClickTests(TestCase):
     def test_button_submits_a_post_form_to_the_server(self):

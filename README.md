@@ -46,7 +46,8 @@ the team nickname `daunting-horizon`), and its live results are at
 - The page is public, lists the team nicknames, and has one `<button id="abtest">`
   whose text, `kudos` or `thanks`, is written by the server. It has no JavaScript.
 - Each new visitor gets a variant at random, 50/50, kept in their session. Their
-  first view stores one impression (a `Visit` row with a timestamp); reloads add nothing.
+  first view stores one impression (a `Visit` row with a timestamp); reloads add
+  nothing. A HEAD request is answered with an empty 200 and stores nothing.
 - The button posts a form to `/bdcabb0/click`, which stores at most one click per
   visitor (`clicked_at`) and redirects back to the page without a new impression
   or a new variant.
