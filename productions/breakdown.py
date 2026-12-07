@@ -244,9 +244,11 @@ def character(production, name, known):
 
 
 def tracker_items(production):
-    """The production's props, costumes and set items, keyed the way a suggestion is matched to one."""
-    items = production.items.filter(kind__in=BreakdownSuggestion.TRACKABLE_KINDS).order_by("-pk")
-    return {_item_key(item.kind, item.name): item for item in items}
+    """The production's props, costumes and set items, keyed the way a suggestion is matched to one; the oldest wins."""
+    items = {}
+    for item in production.items.filter(kind__in=BreakdownSuggestion.TRACKABLE_KINDS).order_by("pk"):
+        items.setdefault(_item_key(item.kind, item.name), item)
+    return items
 
 
 def matching_item(items, kind, text):
@@ -254,7 +256,7 @@ def matching_item(items, kind, text):
 
 
 def _item_key(kind, name):
-    return kind, name.strip().lower()
+    return kind, _clean(name, MAX_TEXT_CHARS).lower()
 
 
 def add_to_tracker(production, suggestion):

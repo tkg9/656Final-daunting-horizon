@@ -646,6 +646,27 @@ class SuggestionTests(BreakdownPageTestCase):
         self.assertContains(response, "Teapot is already in Items &amp; tasks.")
         self.assertContains(response, "In tracker", count=1)
 
+    def test_item_names_are_normalised_like_suggestion_text(self):
+        coat = ProductionItem.objects.create(production=self.production, name=" red   COAT ", kind="costume")
+        cafe = ProductionItem.objects.create(production=self.production, name="Café\ttable", kind="set")
+        self.as_role("stage_manager").post(self.track_url(self.costume))
+        self.costume.refresh_from_db()
+        self.assertEqual(self.costume.item, coat)
+        reply = model_reply([{"number": 1, "characters": ["ANNA"], "set_pieces": ["Café table"]}])
+        with override_settings(OPENROUTER_API_KEY="test-key"), patch(URLOPEN, return_value=reply):
+            self.draft("director", action="restart")
+        self.assertEqual(BreakdownSuggestion.objects.get(text="Café table").item, cafe)
+        self.assertEqual(ProductionItem.objects.count(), 2)
+
+    def test_the_oldest_of_two_matching_items_is_linked(self):
+        oldest = ProductionItem.objects.create(production=self.production, name="Teapot", kind="prop")
+        ProductionItem.objects.create(production=self.production, name="teapot", kind="prop")
+        self.as_role("stage_manager").post(self.track_url(self.prop))
+        self.prop.refresh_from_db()
+        self.assertEqual(self.prop.item, oldest)
+        self.assertEqual(self.redraft().item, oldest)
+        self.assertEqual(ProductionItem.objects.count(), 2)
+
     def test_only_stage_managers_see_and_use_the_add_button(self):
         self.assertContains(self.page("stage_manager"), self.track_url(self.prop))
         for role in ("director", "executive_producer", "actor", "crew", "outsider"):
