@@ -607,14 +607,19 @@ class MyPartQueryCountTests(MyPartTestCase):
         def count():
             self.get("director", "cast")
             with CaptureQueriesContext(connection) as queries:
-                self.client.get(reverse("cast", args=[self.pk]))
-            return len(queries)
+                response = self.client.get(reverse("cast", args=[self.pk]))
+            return len(queries), response
         self.note(self.users["actor"], "One.")
-        few = count()
+        few, _ = count()
         for n in range(6):
+            extra = get_user_model().objects.create_user(f"extra{n}@example.com")
+            Membership.objects.create(production=self.production, user=extra, role="actor")
+            self.note(extra, f"Extra {n}.")
             self.note(self.users["actor"], f"More {n}.")
-            self.note(self.ben, f"Ben {n}.")
-        self.assertEqual(count(), few)
+        many, response = count()
+        self.assertEqual(len(response.context["actors"]), 8)
+        self.assertEqual(sum(len(actor.note_list) for actor in response.context["actors"]), 13)
+        self.assertEqual(many, few)
 
 
 class SeedNoteTests(TestCase):
