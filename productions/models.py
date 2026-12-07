@@ -12,8 +12,9 @@ EDITOR_ROLES = ("director", "stage_manager")
 ADMIN_ROLES = ("director", "executive_producer")
 
 
-def normalize_name(value):
-    """Trim, collapse inner whitespace and compose to Unicode NFC, the rule the breakdown applies to names."""
+def clean_text(value):
+    """Names and item text made storable: no surrogates or control characters, NFC, whitespace collapsed and trimmed."""
+    value = "".join(c for c in value if c.isspace() or unicodedata.category(c) not in ("Cs", "Cc"))
     return " ".join(unicodedata.normalize("NFC", value).split())
 
 

@@ -8,7 +8,7 @@ from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from productions.models import Character, Membership, Production, Scene, normalize_name
+from productions.models import Character, Membership, Production, Scene, clean_text
 
 from .test_workspace import WorkspaceTestCase, add_scenes, nav_links
 
@@ -76,9 +76,11 @@ class CastingModelTests(TestCase):
         self.assertEqual(list(self.actor.characters.values_list("name", flat=True)), ["CARA"])
         self.assertEqual(list(second.characters.values_list("name", flat=True)), ["ANNA"])
 
-    def test_normalize_name_trims_collapses_and_composes(self):
-        self.assertEqual(normalize_name(f"  Jose{ACUTE} \t  de\n la  Cruz "), f"Jos{E_ACUTE} de la Cruz")
-        self.assertEqual(normalize_name(" \N{NO-BREAK SPACE} "), "")
+    def test_clean_text_trims_collapses_composes_and_drops_control_characters(self):
+        self.assertEqual(clean_text(f"  Jose{ACUTE} \t  de\n la  Cruz "), f"Jos{E_ACUTE} de la Cruz")
+        self.assertEqual(clean_text(" \N{NO-BREAK SPACE} "), "")
+        self.assertEqual(clean_text("Ann\x07a\x1b"), "Anna")
+        self.assertEqual(clean_text("Ann\x0ba \ud800B"), "Ann a B")
 
 
 class CastTestCase(WorkspaceTestCase):
@@ -228,6 +230,24 @@ class AddCharacterTests(CastTestCase):
         before = self.snapshot()
         response = self.post_as("director", "cast-add", data={"name": f"Jose{ACUTE}"})
         self.assertContains(response, f"There is already a character called Jos{E_ACUTE}.")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_control_characters_are_dropped_as_the_breakdown_drops_them(self):
+        self.post_as("director", "cast-add", data={"name": "Da\x07n"})
+        self.assertTrue(Character.objects.filter(production=self.production, name="Dan").exists())
+        self.assertFalse(Character.objects.filter(name__contains="\x07").exists())
+
+    def test_a_name_that_is_empty_after_cleaning_is_refused(self):
+        before = self.snapshot()
+        response = self.post_as("director", "cast-add", data={"name": "\x07\x1b \x7f"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Enter a name.")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_name_differing_only_by_a_control_character_is_a_duplicate(self):
+        before = self.snapshot()
+        response = self.post_as("director", "cast-add", data={"name": "An\x01na"})
+        self.assertContains(response, "There is already a character called ANNA.")
         self.assertEqual(self.snapshot(), before)
 
     def test_the_same_name_in_another_production_is_allowed(self):

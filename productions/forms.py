@@ -4,7 +4,7 @@ from django.db.models import Value
 from django.db.models.functions import Lower
 
 from .importers import ACCEPT
-from .models import Character, Cue, Membership, Production, ProductionItem, Rehearsal, ScriptLine, normalize_name
+from .models import Character, Cue, Membership, Production, ProductionItem, Rehearsal, ScriptLine, clean_text
 
 
 class ProductionForm(forms.ModelForm):
@@ -128,7 +128,7 @@ class CharacterForm(forms.Form):
         self.production = production
 
     def clean_name(self):
-        name = normalize_name(self.cleaned_data["name"])
+        name = clean_text(self.cleaned_data["name"])
         if not name:
             raise forms.ValidationError("Enter a name.")
         limit = Character._meta.get_field("name").max_length
