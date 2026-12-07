@@ -88,6 +88,7 @@
       size: form.elements.crop_size,
     };
     const maxBytes = Number(form.dataset.maxBytes);
+    const acceptedTypes = input.accept.split(",").map((type) => type.trim());
     const MAX_ZOOM = 4;
     let objectUrl = null;
     let box = null;
@@ -96,6 +97,12 @@
       cropper.hidden = true;
       Object.values(fields).forEach((field) => { field.value = ""; });
       box = null;
+    }
+
+    function refuse() {
+      clearCrop();
+      note.textContent = "That file cannot be used as a photo. Export it as a JPEG or PNG and try again.";
+      input.value = "";
     }
 
     function clamp(value, low, high) {
@@ -145,16 +152,17 @@
         input.value = "";
         return;
       }
+      if (file.type && !acceptedTypes.includes(file.type)) {
+        refuse();
+        return;
+      }
       objectUrl = URL.createObjectURL(file);
       image.onload = () => {
         cropper.hidden = false;
         const shortSide = Math.min(image.naturalWidth, image.naturalHeight);
         setBox((image.naturalWidth - shortSide) / 2, (image.naturalHeight - shortSide) / 2, shortSide);
       };
-      image.onerror = () => {
-        clearCrop();
-        note.textContent = "This browser can't preview that file. It will be centred when uploaded.";
-      };
+      image.onerror = refuse;
       image.src = objectUrl;
     });
 
