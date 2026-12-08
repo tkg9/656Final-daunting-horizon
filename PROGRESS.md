@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-06, tkg9 with a coding agent, CI lint (#59): the `test` check runs `ruff check .` before the tests; four findings on `main` fixed.
+
 - 2026-12-06, tkg9 with a coding agent, deliberate production deploys (#54): production no longer deploys on merge; `scripts/promote.sh <commit>` promotes a commit after staging has served it and passed the smoke check, waits for the deploy and checks production. README has a Deploying section.
 
 - 2026-12-03, Hrishikesh / Codex, approved staging QA follow-up: created one isolated sample-play production; 28/29 HTTP checks passed, with only the known login redirect failure (#38). Verified rehearsal, attendance, cue and role restrictions; restored the grader account to Actor. Saved sanitized assertions in the QA report PR (#43).

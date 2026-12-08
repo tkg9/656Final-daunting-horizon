@@ -115,7 +115,6 @@ def build_logo():
     pad = 14
     width, height = tape_w + 2 * pad, tag_y + tag_h + 2 * pad
     tape_c = (tape_w / 2, tape_h / 2)
-    tag_c = (tag_x + tag_w / 2, tag_y + tag_h / 2)
 
     def wordmark(tag=True, title="StageCraft"):
         parts = [

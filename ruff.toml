@@ -1,0 +1,6 @@
+# Lint rules for CI and local use: pyflakes and the pycodestyle error rules.
+target-version = "py313"
+extend-exclude = [".claude"]
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
