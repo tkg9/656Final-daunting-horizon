@@ -5,4 +5,9 @@
 {% if item %}{% page_header "Edit item" back_url=list_url back_label="Back to items and tasks" %}{% else %}{% page_header "Add item" back_url=list_url back_label="Back to items and tasks" %}{% endif %}
 {% include "productions/_form_errors.html" %}
 <form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save item</button></form>
+{% if item %}
+{% url 'item-remove' production.pk item.pk as remove_url %}
+<h2>Remove item</h2>
+<p class="actions">{% action remove_url "Remove" "delete" %}</p>
+{% endif %}
 {% endblock %}
