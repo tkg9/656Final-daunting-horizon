@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-06, tkg9 with a coding agent, US-15 (#51): Program book page for directors, executive producers and stage managers listing every member's photo and bio, with complete counts, an incomplete-only filter, print rules and a constant query count; no new rows or migrations.
+
 - 2026-12-06, tkg9 with a coding agent, US-16 (#52): stage managers can remove an item from Items & tasks through a Remove link on the edit page, a confirmation page and a POST that returns to the list with a message; other roles, non-members and items from other productions get 404; README section for Items and tasks.
 
 - 2026-12-06, tkg9 with a coding agent, A/B page (#53): a test for each counting rule, including the click under production settings (HTTPS behind the proxy, CSRF on, both production hosts) and a simulated bot run; `clear_abtest_visits` command that names the database and deletes test visits; README section with the clearing step. Two small behaviour changes from review: a HEAD request stores no visit, and `/bdcabb0/` and `/bdcabb0/stats/` redirect to the paths without the slash.

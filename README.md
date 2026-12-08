@@ -254,6 +254,27 @@ any member's program photo (the data for a director-assembled program).
 Run `python manage.py migrate` to create the `ProgramEntry` table. Pillow is a new
 dependency (`pip install -r requirements.txt`).
 
+## Program book (US-15)
+
+Directors, executive producers and stage managers see **Program** in the section
+nav, just before Company (`/productions/<id>/program/`). Actors, crew and
+non-members get a 404. The page lists every company member in the Company page's
+order with their name, role, program photo and bio, and marks each entry complete
+(a photo and a non-blank bio) or incomplete. The header says how many are complete,
+for example "7 of 12 complete".
+
+- **Filter**: **Show incomplete only** links to `?show=incomplete`; **Show everyone**
+  returns to the full list. No JavaScript.
+- **Photos** load from the existing private photo route, so only members of the
+  production can see them. The page reads whether a photo exists without loading the
+  photo bytes, so it runs the same number of queries for any company size.
+- **Read only**: opening the page creates no program entries. A member who has never
+  opened their entry shows as incomplete, with "No photo yet" and "No bio yet".
+- **Print**: the browser's print dialog (or Save as PDF) hides the site header,
+  section nav and filter link, and keeps each member's photo and bio together.
+
+No migration is needed.
+
 ## Sample script
 
 [`samples/somulation-2026.txt`](samples/somulation-2026.txt) is a real script,

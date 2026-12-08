@@ -8,5 +8,6 @@ Newest at the bottom. The person running a prompt updates its row.
 | [Run a linter in CI](2026-12-06-tkg9-ci-lint.md) | tkg9 | 2026-12-06 | in review | 2026-12-06 | #64 | Issue #59 |
 | [Harden production before the A/B run](2026-12-06-tkg9-production-hardening.md) | tkg9 | 2026-12-06 | in review | 2026-12-06 | #61 | Issue #58 |
 | [Promote production on purpose](2026-12-06-tkg9-promote-script.md) | tkg9 | 2026-12-06 | in review | 2026-12-06 | [#66](https://github.com/tkg9/656Final-daunting-horizon/pull/66) | Issue #54 |
+| [Program book](2026-12-06-tkg9-us15-program-book.md) | tkg9 | 2026-12-06 | in progress | 2026-12-06 | [#67](https://github.com/tkg9/656Final-daunting-horizon/pull/67) | US-15 (#51) |
 | [Remove an item from Items & tasks](2026-12-06-tkg9-us16-remove-item.md) | tkg9 | 2026-12-06 | in progress | 2026-12-06 | [#65](https://github.com/tkg9/656Final-daunting-horizon/pull/65) | US-16 (#52) |
 | [Program photo upload](2026-12-07-tkg9-program-photo-upload.md) | tkg9 | 2026-12-07 | in progress | 2026-12-07 | [#72](https://github.com/tkg9/656Final-daunting-horizon/pull/72) | Bug #69 |
