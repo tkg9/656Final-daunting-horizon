@@ -16,6 +16,10 @@ services:
         generateValue: true
       - key: DATABASE_URL
         sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_MEMBER_PASSWORD
+        sync: false
       - key: OPENROUTER_API_KEY
         sync: false
       - key: GOOGLE_CLIENT_ID
