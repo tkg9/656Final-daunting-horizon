@@ -1,14 +1,18 @@
 import io
-import os
 import re
-from unittest import mock
+from unittest import mock, skipUnless
 
+from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.contrib.sessions.backends.db import SessionStore
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
-from PIL import Image
+from django.test import RequestFactory, TestCase
+from PIL import Image, features
 
 from productions.models import Membership, ProgramEntry, Production
+from productions.program_photo import DRAFT_MIN_SIDE, EXPORT_HINT, process_photo
+from productions.views import PROGRAM_ENTRY_MESSAGE, production_detail
 
 AJAX = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 
@@ -17,6 +21,25 @@ def image_bytes(size=(600, 300), fmt="PNG", color=(200, 30, 30), **save_args):
     out = io.BytesIO()
     Image.new("RGB", size, color).save(out, fmt, **save_args)
     return out.getvalue()
+
+
+def mpo_bytes(main, **save_args):
+    out = io.BytesIO()
+    main.save(out, "MPO", save_all=True, append_images=[Image.new("RGB", (64, 64), (0, 255, 0))], **save_args)
+    data = out.getvalue()
+    assert Image.open(io.BytesIO(data)).format == "MPO"
+    return data
+
+
+def rotated_bands():
+    """A 900x300 picture in red, green and blue bands, stored turned for EXIF orientation 6. Returns (image, exif)."""
+    displayed = Image.new("RGB", (900, 300), (255, 0, 0))
+    displayed.paste((0, 255, 0), (300, 0, 600, 300))
+    displayed.paste((0, 0, 255), (600, 0, 900, 300))
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    # Orientation 6 means "rotate 90 degrees clockwise to display", so store it turned the other way.
+    return displayed.transpose(Image.Transpose.ROTATE_90), exif
 
 
 def upload(data, name="me.png"):
@@ -47,12 +70,20 @@ class ProgramEntryTestCase(TestCase):
     def post_photo(self, data, follow=True, **fields):
         return self.client.post(self.photo_url, {"photo": upload(data), **fields}, follow=follow)
 
+    def assert_crop_lands_in_middle_band(self, data):
+        """Crop a square inside the displayed green band of a rotated_bands() upload."""
+        self.post_photo(data, crop_x="350", crop_y="50", crop_size="200")
+        photo = self.photo_image()
+        for point in [(20, 20), (300, 300), (580, 580)]:
+            r, g, b = photo.getpixel(point)
+            self.assertTrue(g > 200 and r < 60 and b < 60, f"crop inside the green middle band at {point}")
+
 
 class BioTests(ProgramEntryTestCase):
     def test_autosave_saves_and_returns_json(self):
         r = self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX)
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json(), {"saved": True, "complete": False, "length": 12})
+        self.assertEqual(r.json(), {"saved": True, "complete": False, "missing": "a photo", "length": 12})
         self.assertEqual(self.entry().bio, "Plays Emily.")
 
     def test_bio_of_500_is_accepted_and_501_is_rejected_without_truncating(self):
@@ -132,17 +163,11 @@ class PhotoUploadTests(ProgramEntryTestCase):
         self.assertFalse(self.entry().has_photo)
 
     def test_exif_rotated_jpeg_crop_applies_to_displayed_orientation(self):
-        # Stored 300x600 with orientation 6 (rotate 90 CW to display): displays as 600x300.
-        stored = Image.new("RGB", (300, 600), (255, 0, 0))
-        stored.paste((0, 0, 255), (0, 300, 300, 600))
-        exif = Image.Exif()
-        exif[0x0112] = 6
+        stored, exif = rotated_bands()
         out = io.BytesIO()
         stored.save(out, "JPEG", quality=95, exif=exif)
-        # Displayed: the stored bottom half becomes the left half, so left = blue, right = red.
-        self.post_photo(out.getvalue(), crop_x="0", crop_y="0", crop_size="300")
-        r, g, b = self.photo_image().getpixel((200, 200))
-        self.assertTrue(b > 200 and r < 60, "left square of the displayed image is blue")
+        self.assertEqual(Image.open(io.BytesIO(out.getvalue())).format, "JPEG")
+        self.assert_crop_lands_in_middle_band(out.getvalue())
 
     def test_webp_gif_and_transparent_png_are_accepted(self):
         self.post_photo(image_bytes(fmt="WEBP"))
@@ -174,7 +199,7 @@ class PhotoUploadTests(ProgramEntryTestCase):
 
     def test_unsupported_image_format_is_rejected(self):
         r = self.post_photo(image_bytes(fmt="BMP"))
-        self.assertContains(r, "Upload a JPEG, PNG, WebP or GIF")
+        self.assertContains(r, "That photo is not a JPEG, PNG, WebP or GIF. Export it as a JPEG or PNG and try again.")
         self.assertFalse(self.entry().has_photo)
 
     def test_truncated_image_is_rejected(self):
@@ -314,3 +339,168 @@ class LargeJpegDraftTests(TestCase):
         r, g, b = result.convert("RGB").getpixel((200, 200))
         self.assertGreater(r, 200)
         self.assertLess(g, 60)
+
+
+class MpoPhotoTests(ProgramEntryTestCase):
+    def test_mpo_is_accepted_and_only_the_main_picture_is_saved(self):
+        r = self.post_photo(mpo_bytes(Image.new("RGB", (600, 300), (255, 0, 0))))
+        self.assertContains(r, "Photo saved.")
+        photo = self.photo_image()
+        self.assertEqual((photo.format, photo.size), ("JPEG", (600, 600)))
+        r, g, b = photo.getpixel((300, 300))
+        self.assertTrue(r > 200 and g < 60, "the main red picture is saved, not the green second one")
+
+    def test_exif_rotated_mpo_crop_applies_to_displayed_orientation(self):
+        stored, exif = rotated_bands()
+        self.assert_crop_lands_in_middle_band(mpo_bytes(stored, quality=95, exif=exif))
+
+    def test_large_mpo_is_decoded_small_and_crop_still_lands(self):
+        source = Image.new("RGB", (6000, 4000), (255, 255, 255))
+        source.paste((255, 0, 0), (3000, 1000, 5000, 3000))
+        self.assertGreater(min(source.size), DRAFT_MIN_SIDE)
+        data = mpo_bytes(source, quality=90)
+        opened = []
+        real_load = Image.Image.load
+
+        def spy(image):
+            opened.append(image.size)
+            return real_load(image)
+
+        with mock.patch.object(Image.Image, "load", spy):
+            jpeg = process_photo(upload(data, "big.jpg"), {"crop_x": "3000", "crop_y": "1000", "crop_size": "2000"})
+        result = Image.open(io.BytesIO(jpeg))
+        self.assertEqual(result.size, (600, 600))
+        self.assertLess(max(w * h for w, h in opened), 6000 * 4000)
+        r, g, b = result.convert("RGB").getpixel((200, 200))
+        self.assertTrue(r > 200 and g < 60)
+
+
+class RefusalWordingTests(ProgramEntryTestCase):
+    HINT = "Export it as a JPEG or PNG and try again."
+
+    def assert_refused(self, data, name):
+        r = self.client.post(self.photo_url, {"photo": upload(data, name)}, follow=True)
+        self.assertContains(r, self.HINT)
+        self.assertFalse(self.entry().has_photo)
+
+    def test_recognised_formats_the_server_cannot_use_say_what_to_do(self):
+        self.assert_refused(image_bytes(fmt="TIFF"), "me.tiff")
+        self.assert_refused(image_bytes(fmt="BMP"), "me.bmp")
+
+    @skipUnless(features.check("avif"), "this Pillow cannot write AVIF")
+    def test_avif_says_what_to_do(self):
+        self.assert_refused(image_bytes(fmt="AVIF"), "me.avif")
+
+    def test_heic_and_non_images_say_what_to_do(self):
+        heic = b"\0\0\0\x18ftypheic\0\0\0\0mif1heic" + b"\0" * 64
+        self.assert_refused(heic, "IMG_0001.HEIC")
+        self.assert_refused(b"%PDF-1.4 not an image", "me.pdf")
+
+
+class EntryMessageTests(ProgramEntryTestCase):
+    def item(self, response):
+        """The Program entry item, from its opening tag to the start of the photo form."""
+        page = response.content.decode()
+        start = page.rindex("<details", 0, page.index('id="program-entry"'))
+        return page[start:page.index('class="entry-photo"', start)]
+
+    def above_checklist(self, response):
+        page = response.content.decode()
+        return page[:page.index("Your checklist")]
+
+    def assert_in_item(self, response, role, text):
+        self.assertEqual(response.redirect_chain[-1][0], self.detail_url + "#program-entry")
+        item = self.item(response)
+        self.assertRegex(item, r"^<details[^>]*\sopen\b")
+        html = f'<p role="{role}">{text}'
+        self.assertRegex(item, re.escape(html) + r"[^<]*</p></div>\s*<form[^>]*$", "directly above the photo form")
+        self.assertNotIn(text, self.above_checklist(response))
+
+    def test_refused_photo_is_an_alert_inside_the_open_item(self):
+        r = self.post_photo(image_bytes(fmt="BMP"))
+        self.assert_in_item(r, "alert", "That photo is not a JPEG, PNG, WebP or GIF.")
+
+    def test_missing_photo_is_an_alert_inside_the_item(self):
+        r = self.client.post(self.photo_url, {}, follow=True)
+        self.assert_in_item(r, "alert", "Choose a photo to upload.")
+
+    def test_saved_photo_is_a_status_and_keeps_a_complete_item_open_once(self):
+        self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX)
+        r = self.post_photo(image_bytes())
+        self.assertTrue(self.entry().is_complete)
+        self.assert_in_item(r, "status", "Photo saved.")
+        again = self.client.get(self.detail_url)
+        self.assertNotRegex(self.item(again), r"^<details[^>]*\sopen\b")
+        self.assertNotContains(again, "Photo saved.")
+
+    def test_bio_messages_without_js_are_inside_the_item(self):
+        r = self.client.post(self.bio_url, {"bio": "Plays Emily."}, follow=True)
+        self.assert_in_item(r, "status", "Bio saved.")
+        r = self.client.post(self.bio_url, {"bio": "y" * 501}, follow=True)
+        self.assert_in_item(r, "alert", "Keep your bio to 500 characters or fewer.")
+
+    def render_detail(self, *queued):
+        """Render the Overview page with (level, text, extra_tags) messages already queued."""
+        request = RequestFactory().get(self.detail_url)
+        request.user = self.alice
+        request.session = SessionStore()
+        request._messages = FallbackStorage(request)
+        for level, text, extra_tags in queued:
+            messages.add_message(request, level, text, extra_tags=extra_tags)
+        return production_detail(request, self.production.pk).content.decode()
+
+    def test_other_messages_stay_above_the_checklist(self):
+        page = self.render_detail(
+            (messages.INFO, "Something else happened.", ""),
+            (messages.SUCCESS, "Photo saved.", PROGRAM_ENTRY_MESSAGE),
+        )
+        above = page[:page.index("Your checklist")]
+        self.assertIn('<p role="status">Something else happened.</p>', above)
+        self.assertNotIn("Photo saved.", above)
+        self.assertEqual(page.count("Photo saved."), 1)
+
+    def test_other_message_with_the_same_text_as_an_entry_message_stays_above_the_checklist(self):
+        page = self.render_detail(
+            (messages.SUCCESS, "Photo saved.", ""),
+            (messages.SUCCESS, "Photo saved.", PROGRAM_ENTRY_MESSAGE),
+        )
+        checklist = page.index("Your checklist")
+        start = page.rindex("<details", 0, page.index('id="program-entry"'))
+        item = page[start:page.index('class="entry-photo"', start)]
+        self.assertEqual(page[:checklist].count('<p role="status">Photo saved.</p>'), 1)
+        self.assertEqual(item.count('<p role="status">Photo saved.</p>'), 1)
+        self.assertEqual(page.count("Photo saved."), 2)
+
+
+class BrowserRefusalTests(ProgramEntryTestCase):
+    def test_photo_form_carries_the_refusal_the_script_shows(self):
+        page = self.client.get(self.detail_url).content.decode()
+        form = re.search(r'<form[^>]*class="entry-photo"[^>]*>', page).group(0)
+        self.assertIn(f'data-refusal="That file cannot be used as a photo. {EXPORT_HINT}"', form)
+
+
+class StillNeededTests(ProgramEntryTestCase):
+    def test_missing_names_what_is_still_needed(self):
+        entry = ProgramEntry(membership=self.alice_membership)
+        self.assertEqual(entry.missing, "a photo and a bio")
+        entry.bio = "  \n "
+        self.assertEqual(entry.missing, "a photo and a bio")
+        entry.bio = "Plays Emily."
+        self.assertEqual(entry.missing, "a photo")
+        entry.photo = image_bytes()
+        self.assertEqual(entry.missing, "")
+        entry.bio = ""
+        self.assertEqual(entry.missing, "a bio")
+
+    def test_page_says_what_is_still_needed_until_complete(self):
+        self.assertContains(self.client.get(self.detail_url), "<p>Still needed: <span data-missing>a photo and a bio</span>.</p>")
+        self.post_photo(image_bytes())
+        self.assertContains(self.client.get(self.detail_url), "<p>Still needed: <span data-missing>a bio</span>.</p>")
+        self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX)
+        self.assertContains(self.client.get(self.detail_url), "<p hidden>Still needed: <span data-missing></span>.</p>")
+
+    def test_autosave_returns_what_is_still_needed(self):
+        self.assertEqual(self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX).json()["missing"], "a photo")
+        self.post_photo(image_bytes())
+        self.assertEqual(self.client.post(self.bio_url, {"bio": "Plays Emily."}, **AJAX).json()["missing"], "")
+        self.assertEqual(self.client.post(self.bio_url, {"bio": " "}, **AJAX).json()["missing"], "a bio")

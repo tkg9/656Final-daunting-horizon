@@ -11,6 +11,7 @@
     const count = form.querySelector("[data-count]");
     const status = form.querySelector(".entry-save-status");
     const tape = root.querySelector("summary .tape");
+    const missing = root.querySelector("[data-missing]");
     const DEBOUNCE_MS = 800;
     const RETRY_MS = 3000;
     let timer = null;
@@ -19,9 +20,11 @@
 
     form.querySelector(".entry-save").hidden = true;
 
-    function setComplete(complete) {
+    function setComplete(complete, stillNeeded) {
       tape.textContent = complete ? "Done" : "To do";
       tape.classList.toggle("go", complete);
+      missing.textContent = stillNeeded;
+      missing.parentElement.hidden = !stillNeeded;
     }
 
     function schedule(delay) {
@@ -50,7 +53,7 @@
         }
         if (!response.ok || !data.saved) throw new Error("save failed");
         lastSaved = sent;
-        setComplete(data.complete);
+        setComplete(data.complete, data.missing);
         status.textContent = "Saved";
       } catch (error) {
         status.textContent = "Couldn't save — retrying";
@@ -85,6 +88,7 @@
       size: form.elements.crop_size,
     };
     const maxBytes = Number(form.dataset.maxBytes);
+    const acceptedTypes = input.accept.split(",").map((type) => type.trim());
     const MAX_ZOOM = 4;
     let objectUrl = null;
     let box = null;
@@ -93,6 +97,12 @@
       cropper.hidden = true;
       Object.values(fields).forEach((field) => { field.value = ""; });
       box = null;
+    }
+
+    function refuse() {
+      clearCrop();
+      note.textContent = form.dataset.refusal;
+      input.value = "";
     }
 
     function clamp(value, low, high) {
@@ -142,16 +152,17 @@
         input.value = "";
         return;
       }
+      if (file.type && !acceptedTypes.includes(file.type)) {
+        refuse();
+        return;
+      }
       objectUrl = URL.createObjectURL(file);
       image.onload = () => {
         cropper.hidden = false;
         const shortSide = Math.min(image.naturalWidth, image.naturalHeight);
         setBox((image.naturalWidth - shortSide) / 2, (image.naturalHeight - shortSide) / 2, shortSide);
       };
-      image.onerror = () => {
-        clearCrop();
-        note.textContent = "This browser can't preview that file. It will be centred when uploaded.";
-      };
+      image.onerror = refuse;
       image.src = objectUrl;
     });
 
