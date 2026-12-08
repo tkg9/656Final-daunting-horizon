@@ -11,7 +11,7 @@ One line per person: who is working on what.
 
 ## Done
 
-- 2026-12-07, tkg9 with a coding agent, check scripts (part of #55): `scripts/site_smoke.py --write-local` also removes an item, casts the actor, calls them to a rehearsal by scene, writes them a note and checks My part, the note route and Program by role; `scripts/check_layout.py` also measures Cast, the rehearsal form with its scene checklist, Program, the item removal confirmation and My part (optional actor account) at both widths.
+- 2026-12-07, tkg9 with a coding agent, check scripts (part of #55): `scripts/site_smoke.py --write-local` also removes an item, casts the actor, calls them to a rehearsal by scene, writes them a note and checks My part, the note route and Program by role; `scripts/check_layout.py` also measures Cast, the rehearsal form with its scene checklist, Program, the item removal confirmation and My part (optional actor account) at both widths. After review: the layout check fails, and says a rehearsal may have been saved, if the server ever accepts its rehearsal form; a wrong actor password exits 2 before anything is measured; tests with a fake browser cover every page.
 
 - 2026-12-07, tkg9 with a coding agent, US-7 (#14): actors get My part with their characters, upcoming calls, director notes and their scenes with their own lines marked; directors write and delete their own notes to one actor from the Cast page (director only, 404 for every other role); no member can read another actor's notes; seed adds one note.
 
