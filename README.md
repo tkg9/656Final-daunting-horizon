@@ -350,6 +350,47 @@ than actor, their characters go back to "Not cast". `python manage.py seed` cast
 `member@example.com` as the Demo production's first character when nobody there is cast yet.
 Run `python manage.py migrate` to add the casting column.
 
+## My part and director notes (US-7)
+
+An actor sees **My part** second in the production nav, right after Overview. The page is
+always the signed-in member's own: there is no member id in its address. Every other role and
+every non-member gets a 404. It shows, in this order: the actor's characters, each linking to
+its scenes further down; the upcoming rehearsals they are called to, soonest first, with start
+time (UTC), title and scenes; notes from the director, newest first, with who wrote each and
+when; and each scene where one of their characters speaks, once each, with the full text and
+their own lines marked. An actor who is not cast sees "You have not been cast yet." and still
+sees their rehearsals and notes. The Cast page's **Your part** block links to it.
+
+Lines are not stored with a speaker, so `script.speakers()` in `productions/script.py` reads
+them with the same cue rule the breakdown uses to find speaking characters (`script.cue()`).
+A line that starts with an all-caps name, followed by a colon or alone on its line, begins that
+character's speech, which runs until a blank line, a scene heading or the next cue. A trailing
+bracketed direction is dropped (`MAYA (V.O.):` is MAYA) and inner spaces are collapsed. A line
+whose text before a colon is in capitals but is not a readable name (`GUARD 1:`, `MAYA & THEO:`,
+`MAYA [ASIDE]:`) ends the speech, and its lines are nobody's, so another character's lines are
+never marked as yours. A line is marked when its speaker matches one of the actor's character
+names, ignoring case. Limits: a stage direction straight after a speech, with no blank line, is
+marked with the speech; a cue written another way (for example `MAYA. Hi.`) is not read; and a
+character whose name does not appear as a cue still lists its scenes, with no line marked.
+Because the breakdown's rules draft uses the same cue rule, it now also finds a character whose
+every cue carries a bracketed direction.
+
+On the Cast page, directors see **Notes to actors**: for each member with the actor role, the
+notes written to them and a box to add one. Line breaks are kept: each line is cleaned as a
+character name is (`clean_paragraphs()` beside `clean_text()` in `productions/models.py`), runs of
+blank lines become one, and the 2,000-character limit and the not-empty rule apply after
+cleaning. A director can delete a note they
+wrote, and no other. The write and delete routes are POST only and need the CSRF token; every
+other role gets a 404. A note's author who has left the company, or whose account is deleted,
+shows as "a former member". An actor never sees another actor's notes, and no other member
+sees them at all.
+
+If a member stops being an actor, their notes are kept but shown nowhere: My part is a 404 for
+them and the notes block lists only current actors. Removing the member from the company
+deletes their notes. `python manage.py seed` adds one note from `admin@example.com` to
+`member@example.com` when the member has none. Run `python manage.py migrate` to add the notes
+table.
+
 ## Program entry
 
 Every company member sees a **Program entry** checklist item on the production

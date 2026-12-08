@@ -1,0 +1,52 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}My part · {{ production.title }}{% endblock %}
+{% block workspace %}
+  {% page_header "My part" lead="Your characters, calls and notes in "|add:production.title %}
+
+  <h2 id="characters">Characters</h2>
+  {% for character in characters %}
+    <h3>{{ character.name }}</h3>
+    {% if character.part_scenes %}
+      <ol class="panel-list">
+        {% for scene in character.part_scenes %}<li><a href="#scene-{{ scene.number }}"><span class="meta">{{ scene.number }}</span> {{ scene.heading }}</a></li>{% endfor %}
+      </ol>
+    {% else %}
+      <p>{{ character.name }} does not speak in any scene yet.</p>
+    {% endif %}
+  {% empty %}
+    <p class="empty">You have not been cast yet.</p>
+  {% endfor %}
+
+  <h2 id="rehearsals">Upcoming rehearsals</h2>
+  {% if rehearsals %}
+    <ul class="panel-list">
+      {% for rehearsal in rehearsals %}
+        <li><span><span class="meta">{{ rehearsal.starts_at|date:"D M j, Y H:i" }} UTC</span><br><strong>{{ rehearsal.title }}</strong>{% if rehearsal.scenes.all %}<br><small>{% for scene in rehearsal.scenes.all %}{{ scene.number }} {{ scene.heading }}{% if not forloop.last %} · {% endif %}{% endfor %}</small>{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">You are not called to any upcoming rehearsal.</p>
+  {% endif %}
+
+  <h2 id="notes">Notes from the director</h2>
+  {% if notes %}
+    <ul class="panel-list">
+      {% for note in notes %}
+        <li>{% include "productions/_note.html" %}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No notes yet.</p>
+  {% endif %}
+
+  {% if scenes %}
+    <h2 id="scenes">Your scenes</h2>
+    <p class="note">Your lines are marked.</p>
+    {% for scene in scenes %}
+      <h3 id="scene-{{ scene.number }}">{{ scene.number }}. {{ scene.heading }}</h3>
+      <p class="meta">{% for character in scene.own_characters %}{{ character.name }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+      <pre>{% for text, own in scene.marked %}{% if own %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif %}{% if not forloop.last %}
+{% endif %}{% endfor %}</pre>
+    {% endfor %}
+  {% endif %}
+{% endblock %}

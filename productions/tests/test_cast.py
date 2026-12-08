@@ -443,7 +443,8 @@ class CastPermissionTests(CastTestCase):
 
     def test_director_forms_post_to_the_write_routes_with_a_token(self):
         main = self.get("director", "cast").content.decode().split('class="workspace-main"', 1)[1]
-        self.assertEqual(main.count("csrfmiddlewaretoken"), len(self.characters) * 2 + 1)
+        note_forms = self.production.memberships.filter(role="actor").count()
+        self.assertEqual(main.count("csrfmiddlewaretoken"), len(self.characters) * 2 + 1 + note_forms)
         response = self.get("director", "cast")
         self.assertContains(response, f'action="{reverse("cast-add", args=[self.pk])}"')
 

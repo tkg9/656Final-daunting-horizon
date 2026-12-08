@@ -79,6 +79,8 @@ class WorkspaceNavTests(WorkspaceTestCase):
             with self.subTest(role=role):
                 labels = [label for _, label, _ in nav_links(self.get(role, "production-detail"))]
                 expected = ["Overview", "Info", "Script", "Cast", "Rehearsals", "Cue sheet", "Items &amp; tasks", "Program", "Company"] if role in ("director", "stage_manager") else ["Overview", "Info", "Script", "Cast", "Cue sheet", "Items &amp; tasks", "Company"]
+                if role == "actor":
+                    expected.insert(1, "My part")
                 self.assertEqual(labels, expected)
 
     def test_non_editors_still_get_404_for_rehearsals(self):

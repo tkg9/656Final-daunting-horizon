@@ -243,6 +243,7 @@ ol.panel-list li { justify-content: flex-start; }
   .screen-only { display: none; }
   .lead { color: #000; }
   .program-book-entry { break-inside: avoid; }
+  mark { font-weight: 800; text-decoration: underline; }
 }
 
 /* Cast page: a long character name on "Remove <name>" wraps instead of overflowing */
@@ -258,3 +259,6 @@ ol.panel-list li { justify-content: flex-start; }
 .checklist > div { margin: 6px 0; }
 .checklist label { display: flex; align-items: center; gap: 8px; font: 17px var(--display); letter-spacing: 0; text-transform: none; color: var(--ink); overflow-wrap: anywhere; }
 .checklist input[type=checkbox] { flex: none; }
+
+/* My part: the actor's own lines in the scene text */
+mark { padding: 0 2px; border-radius: 2px; background: var(--tape); color: var(--deck); -webkit-box-decoration-break: clone; box-decoration-break: clone; }

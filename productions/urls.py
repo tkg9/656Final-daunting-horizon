@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import part_views, views
 
 urlpatterns = [
     path("productions/<int:pk>/items/", views.item_list, name="item-list"),
@@ -33,6 +33,9 @@ urlpatterns = [
     path("productions/<int:pk>/cast/add/", views.cast_add, name="cast-add"),
     path("productions/<int:pk>/cast/<int:character_pk>/remove/", views.cast_remove, name="cast-remove"),
     path("productions/<int:pk>/cast/<int:character_pk>/actor/", views.cast_actor, name="cast-actor"),
+    path("productions/<int:pk>/my-part/", part_views.my_part, name="my-part"),
+    path("productions/<int:pk>/actors/<int:membership_pk>/notes/", part_views.actor_note_add, name="actor-note-add"),
+    path("productions/<int:pk>/notes/<int:note_pk>/delete/", part_views.actor_note_delete, name="actor-note-delete"),
     path("productions/<int:pk>/breakdown/", views.breakdown, name="breakdown"),
     path("productions/<int:pk>/breakdown/suggestions/<int:suggestion_pk>/remove/", views.breakdown_suggestion_remove, name="breakdown-suggestion-remove"),
     path("productions/<int:pk>/breakdown/suggestions/<int:suggestion_pk>/track/", views.breakdown_suggestion_track, name="breakdown-suggestion-track"),
