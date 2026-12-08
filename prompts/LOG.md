@@ -16,4 +16,4 @@ Newest at the bottom. The person running a prompt updates its row.
 | [Program photo upload](2026-12-07-tkg9-program-photo-upload.md) | tkg9 | 2026-12-07 | done | 2026-12-07 | [#72](https://github.com/tkg9/656Final-daunting-horizon/pull/72) | Bug #69 |
 | [Schedule rehearsals for chosen scenes](2026-12-07-tkg9-us5-rehearsal-scenes.md) | tkg9 | 2026-12-07 | done | 2026-12-07 | [#71](https://github.com/tkg9/656Final-daunting-horizon/pull/71) | US-5 (#12, #47, #48), stacked on #68 |
 | [My part page for actors and notes from the director](2026-12-07-tkg9-us7-my-part.md) | tkg9 | 2026-12-07 | done | 2026-12-07 | [#73](https://github.com/tkg9/656Final-daunting-horizon/pull/73) | US-7 (#14, #49, #50), stacked on #71 |
-| [Sprint 4 report, technical notes and README](2026-12-07-tkg9-sprint4-docs.md) | tkg9 | 2026-12-07 | in progress | 2026-12-07 | | Issue #56 |
+| [Sprint 4 report, technical notes and README](2026-12-07-tkg9-sprint4-docs.md) | tkg9 | 2026-12-07 | in progress | 2026-12-07 | [#76](https://github.com/tkg9/656Final-daunting-horizon/pull/76) | Issue #56 |
