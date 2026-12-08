@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-06, tkg9 with a coding agent, US-10 (#23): a Playwright layout check (`scripts/check_layout.py`) for every page at 390 and 1280 px; fixes for 44 px phone controls and list links, 16 px script text, error summaries and phone messages, a readable cue sheet table, one-line phone tabs with the current section in view; phone and desktop screenshots in `docs/mgt656/sprints/img/`.
+
 - 2026-12-06, tkg9 with a coding agent, US-15 (#51): Program book page for directors, executive producers and stage managers listing every member's photo and bio, with complete counts, an incomplete-only filter, print rules and a constant query count; no new rows or migrations.
 
 - 2026-12-06, tkg9 with a coding agent, US-16 (#52): stage managers can remove an item from Items & tasks through a Remove link on the edit page, a confirmation page and a POST that returns to the list with a message; other roles, non-members and items from other productions get 404; README section for Items and tasks.

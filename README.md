@@ -64,6 +64,38 @@ Do not promote while the course's A/B run is in progress. Production has to stay
 
 Production sets `DEBUG=0`, `SECRET_KEY`, `ALLOWED_HOSTS=stagecraft.stream,www.stagecraft.stream,daunting-horizon.onrender.com`, its own `DATABASE_URL`, the two seed passwords, `OPENROUTER_API_KEY` and the Google sign-in variables. `render.yaml` describes staging.
 
+## Phone and desktop check (US-10)
+
+`scripts/check_layout.py` opens these pages at 390 by 844 and 1280 by 800 in Google
+Chrome: home, login (and a failed login), My productions, and for each production the
+overview, Info, Script (and a script import message), Breakdown, Rehearsals, the first
+rehearsal's Attendance, Cue sheet, Items & tasks, Company (and an invite error). The app
+has no sign-up page, so none is opened. It checks the rules on issue #23: no sideways
+page scroll, prose at least 16 px (on a phone also messages, help text and errors),
+phone links, buttons and fields at least 44 px tall, the section nav as a sidebar or a
+one-row tab row with the current section in view, tables and script text kept in their
+own box, table headers that do not break inside a word, and phone form fields full
+width under their label. It prints a table and exits 1 if a rule fails or a page could
+not be measured (`--allow-skip PAGE` lets a named page be skipped). It only runs
+against `http://127.0.0.1` or `http://localhost`, and Playwright comes from `uv`, not
+`requirements.txt`. CI has no browser, so this script is the check for those rules;
+`brand/tests/test_layout.py` only checks that the viewport tag and the phone breakpoint
+are still there.
+
+Each run rewrites the screenshots in `docs/mgt656/sprints/img/` unless
+`--no-screenshots` is given.
+
+```sh
+python manage.py seed && python manage.py runserver 127.0.0.1:8765
+LAYOUT_USERNAME=admin@example.com LAYOUT_PASSWORD=<seeded password> \
+  uv run --with playwright python scripts/check_layout.py http://127.0.0.1:8765 --no-screenshots
+```
+
+Add `--production ID` (repeatable) to choose which productions to check. The account
+needs to be a director in one of them (for the import message and the invite error), and
+one of them needs a rehearsal. With only the seeded data there is no rehearsal, so add
+`--allow-skip attendance`.
+
 ## Workflow
 
 Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
