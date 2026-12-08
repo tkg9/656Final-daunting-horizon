@@ -11,9 +11,13 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-07, tkg9 with a coding agent, Sprint 4 docs (#56): sprint-4.md; technical.md with the AI item, deliberate promotion and the current testing strategy (614 tests); user stories matched to the issues and the project board; README sections ordered like the section nav, with stale lines fixed; prompt log rows marked done; screenshots retaken. What works on staging is still to be confirmed with the grader accounts (#55).
+
 - 2026-12-07, tkg9 with a coding agent, US-7 (#14): actors get My part with their characters, upcoming calls, director notes and their scenes with their own lines marked; directors write and delete their own notes to one actor from the Cast page (director only, 404 for every other role); no member can read another actor's notes; seed adds one note.
 
 - 2026-12-07, tkg9 with a coding agent, US-5 (#12): rehearsals are created for chosen scenes; every actor cast in those scenes is called once, more can be added with Also call, and a rehearsal needs a scene or an actor; the rehearsal list and attendance page show the scenes and the character that calls each person ("Also called" otherwise); an uncast scene links to Cast; replacing the script keeps attendance; seed adds a demo rehearsal.
+
+- 2026-12-07, tkg9 with a coding agent, bug #69: a refused program photo now says why inside the Program entry item, and phone JPEGs with a second embedded picture (MPO) are accepted (#72).
 
 - 2026-12-06, tkg9 with a coding agent, US-4 (#11): Cast page for every member listing each character with its actor; directors add, remove and cast characters from the company's actors (server-validated, 404 for every other role); actors see Your part with their scenes linked to the script; casting cleared when an actor leaves or changes role; seed casts the member account.
 
