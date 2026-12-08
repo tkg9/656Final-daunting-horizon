@@ -1,0 +1,10 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Remove item · {{ production.title }}{% endblock %}
+{% block workspace %}
+{% url 'item-list' production.pk as list_url %}
+{% url 'item-edit' production.pk item.pk as edit_url %}
+{% page_header "Remove item" back_url=list_url back_label="Back to items and tasks" %}
+<p>{{ item.name }} ({{ item.get_kind_display }}) will be removed from items and tasks. This cannot be undone.</p>
+<form method="post">{% csrf_token %}<button type="submit" class="danger">Remove</button></form>
+<p class="actions">{% action edit_url "Cancel" %}</p>
+{% endblock %}

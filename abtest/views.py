@@ -1,7 +1,7 @@
 import random
 
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -23,6 +23,9 @@ def _current_visit(request):
 
 
 def page(request):
+    # A HEAD is not a page view, so it stores no impression.
+    if request.method == "HEAD":
+        return HttpResponse(content_type="text/html; charset=utf-8")
     visit = _current_visit(request)
     return render(request, "abtest/page.html", {
         "variant": visit.variant,
