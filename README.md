@@ -68,6 +68,48 @@ Production sets `DEBUG=0`, `SECRET_KEY`, `ALLOWED_HOSTS=stagecraft.stream,www.st
 
 Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
 
+## A/B test page
+
+The course A/B test page is `/bdcabb0` (the first 7 characters of the SHA-1 of
+the team nickname `daunting-horizon`), and its live results are at
+`/bdcabb0/stats`. The code is in `abtest/`; `abtest/tests/` has a test for each rule.
+
+- The page is public, lists the team nicknames, and has one `<button id="abtest">`
+  whose text, `kudos` or `thanks`, is written by the server. It has no JavaScript.
+- Each new visitor gets a variant at random, 50/50, kept in their session. Their
+  first view stores one impression (a `Visit` row with a timestamp); reloads add
+  nothing. A HEAD request is answered with an empty 200 and stores nothing.
+- The button posts a form to `/bdcabb0/click`, which stores at most one click per
+  visitor (`clicked_at`) and redirects back to the page without a new impression
+  or a new variant.
+- `/bdcabb0/stats` returns JSON with impressions and clicks per variant and
+  `preferred`, the variant with the higher click rate (clicks divided by
+  impressions). With no data or a tie it answers `kudos`.
+- `/bdcabb0/` and `/bdcabb0/stats/` permanently redirect to the paths without the
+  slash. The redirect stores no visit.
+
+Test visits count in the graded run, so delete them just before it. The free web
+service has no shell, so run the command from a developer machine against the
+production database. To keep the URL out of shell history on macOS, copy the
+production `DATABASE_URL` from the Render dashboard and paste it with `pbpaste`:
+
+1. Check first. This deletes nothing:
+
+   ```sh
+   DATABASE_URL="$(pbpaste)" python manage.py clear_abtest_visits
+   ```
+
+   The first line names the database (engine, host and name). Confirm the host is
+   the production database, not `sqlite3 file db.sqlite3` or staging, and that the
+   impression and click counts are what you expect.
+2. Delete:
+
+   ```sh
+   DATABASE_URL="$(pbpaste)" python manage.py clear_abtest_visits --yes
+   ```
+
+After that, do not open `/bdcabb0` on production: every visit is stored.
+
 ## Production workspace (US-10)
 
 Inside a production, every page shares a section nav (Overview, Info, Script, Rehearsals,

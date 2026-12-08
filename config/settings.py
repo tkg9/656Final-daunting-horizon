@@ -35,8 +35,13 @@ DEBUG = os.environ.get('DEBUG', '1') == '1'
 if not DEBUG and SECRET_KEY in ('', DEV_SECRET_KEY):
     raise ImproperlyConfigured('Set SECRET_KEY when DEBUG is off.')
 
+
+def trusted_origins(hosts):
+    return [f'https://{h}' for h in hosts if h not in ('localhost', '127.0.0.1')]
+
+
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
-CSRF_TRUSTED_ORIGINS = [f'https://{h}' for h in ALLOWED_HOSTS if h not in ('localhost', '127.0.0.1')]
+CSRF_TRUSTED_ORIGINS = trusted_origins(ALLOWED_HOSTS)
 
 
 # Application definition

@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-06, tkg9 with a coding agent, A/B page (#53): a test for each counting rule, including the click under production settings (HTTPS behind the proxy, CSRF on, both production hosts) and a simulated bot run; `clear_abtest_visits` command that names the database and deletes test visits; README section with the clearing step. Two small behaviour changes from review: a HEAD request stores no visit, and `/bdcabb0/` and `/bdcabb0/stats/` redirect to the paths without the slash.
+
 - 2026-12-06, tkg9 with a coding agent, production hardening (#58): database connections are checked before reuse, errors and one line per request go to stdout, the seed command reads its passwords from the environment only, and the app refuses to start with DEBUG off and the development key.
 
 - 2026-12-06, tkg9 with a coding agent, CI lint (#59): the `test` check runs `ruff check .` before the tests; four findings on `main` fixed.
