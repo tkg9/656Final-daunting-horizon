@@ -13,6 +13,8 @@ Inputs:
                       optional: an account with the actor role in the productions
                       checked, for My part. Set both or neither. Without them My
                       part is not measured, which fails unless --allow-skip my-part.
+                      The actor signs in once before anything is measured; a
+                      wrong password stops the run with exit status 2.
   --production ID     production to check; repeat to check several. Default:
                       the first card on My productions. Screenshots come from
                       the first production.
@@ -33,10 +35,14 @@ measured, 2 on bad input. Screenshots go to docs/mgt656/sprints/img/ as
 <page>-phone.png, plus <page>-desktop.png for the overview, Script and Cue sheet.
 Side effects: logs in, and on the phone submits a wrong password and an unknown
 company email to show the error summaries, and imports a two-line text file into
-the Script page to show its status message. At each width it submits the
-rehearsal form with a title and time but no scene or actor, which the server
-refuses, and opens an item's removal page without pressing Remove. Nothing is
-saved by any of them.
+the Script page to show its status message, and at each width opens an item's
+removal page without pressing Remove. Nothing is saved by any of them.
+At each width it also submits the rehearsal form with a start time but no
+title, no scene and no actor. The server's validation refuses that for two
+separate reasons, so nothing is saved. If the server accepts it anyway (the page
+moves to an attendance page, or the form and its error summary are gone), a
+rehearsal may have been saved: the run records that as a failure saying so,
+does not measure the page, and the rehearsal must be deleted by hand.
 
 Run (needs Google Chrome; if it will not launch, run
 `uv run --with playwright playwright install chromium` and pass --bundled):
@@ -67,6 +73,7 @@ PRODUCTION_PAGES = [
     ('program', 'program/'), ('company', 'company/'),
 ]
 ACTOR_ENV = ('LAYOUT_ACTOR_USERNAME', 'LAYOUT_ACTOR_PASSWORD')
+ACTOR_LOGIN_FAILED = f'Actor login failed: check {ACTOR_ENV[0]} and {ACTOR_ENV[1]}.'
 
 
 def local_base_url(url):
@@ -250,7 +257,7 @@ def check(name, width, m, expect_errors=False):
     if expect_errors and not m.get('errorBoxes'):
         fails.append('expected an error summary, none shown')
     controls = f"{m['minControl']:g}" if m.get('minControl') is not None else '-'
-    forms = '-'
+    forms = f"{m['errorBoxes']} error box" if m.get('errorBoxes') else '-'
     if width == 'phone' and (m['fields'] or m.get('errorBoxes')):
         forms = f"{m['fields']} fields" + (f", {m['errorBoxes']} error box" if m.get('errorBoxes') else '')
     min_text = f"{m['minText']:g}" if m['minText'] is not None else '-'
@@ -274,6 +281,11 @@ class Run:
         self.skipped.append(f'{name} {width}')
         if not allowed:
             self.failures.append(f'{name} {width}: not measured ({reason})')
+
+    def fail(self, name, width, reason):
+        """Record a failure for a page that must not be measured; --allow-skip does not cover it."""
+        self.rows.append([name, width, '-', '-', '-', '-', '-', '-', f'FAIL: {reason}'])
+        self.failures.append(f'{name} {width}: {reason}')
 
     def visit(self, page, name, width, path, shot=None):
         """Open path and measure it; a page that does not return 200 counts as not measured."""
@@ -355,13 +367,18 @@ def import_message(run, page, name, width):
 
 
 def rehearsal_form_error(run, page, name, width):
-    """Rehearsals: submit the form with no scene or actor and measure the error the server shows."""
+    """Rehearsals: submit the form with no title, scene or actor, which the server refuses, and measure its errors."""
     if not page.query_selector('main input[name=scenes]'):
         return False
-    page.fill('#id_title', 'Layout check')
+    page.evaluate("document.querySelector('main form[method=post]').noValidate = true")
+    page.fill('#id_title', '')
     page.fill('#id_starts_at', '2030-01-07T18:00')
     with page.expect_navigation():
         page.click('main form[method=post] button[type=submit]')
+    path = urlparse(page.url).path
+    if '/attendance/' in path or not (page.query_selector('main .error-summary') and page.query_selector('main input[name=scenes]')):
+        run.fail(name, width, f'the server did not refuse the rehearsal form (now on {path}); a rehearsal may have been saved')
+        return True
     run.measure(page, name, width, expect_errors=True)
     return True
 
@@ -400,6 +417,15 @@ EXTRAS = {
 }
 
 
+def actor_logs_in(browser, base, actor):
+    """Sign in once as the actor before anything is measured, so a wrong password stops the run at once."""
+    context, page = new_page(browser, 'desktop')
+    try:
+        return log_in(page, base, *actor)
+    finally:
+        context.close()
+
+
 def check_my_part(browser, run, width, production_ids, *, actor):
     """Measure My part in each production, signed in as the actor in a browser context of its own."""
     if actor is None:
@@ -409,7 +435,7 @@ def check_my_part(browser, run, width, production_ids, *, actor):
     context, page = new_page(browser, width)
     try:
         if not log_in(page, run.base, *actor):
-            sys.exit(f'Actor login failed: check {ACTOR_ENV[0]} and {ACTOR_ENV[1]}.')
+            sys.exit(ACTOR_LOGIN_FAILED)
         for index, pk in enumerate(production_ids):
             shot = 'my-part' if index == 0 and width == 'phone' else None
             run.visit(page, 'my-part' + suffix(pk, production_ids), width, f'/productions/{pk}/my-part/', shot)
@@ -495,6 +521,9 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch() if args.bundled else p.chromium.launch(channel='chrome')
         try:
+            if actor and not actor_logs_in(browser, base, actor):
+                print(ACTOR_LOGIN_FAILED, file=sys.stderr)
+                sys.exit(2)
             ids = check_width(browser, run, 'phone', args.production, account=(username, password), actor=actor)
             check_width(browser, run, 'desktop', ids, account=(username, password), actor=actor)
         finally:
