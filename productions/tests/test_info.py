@@ -11,7 +11,7 @@ from PIL import Image
 from productions.models import Membership, Production
 
 from .test_company import ADMINS, ALL_ROLES, NON_ADMINS, CompanyTestCase
-from .test_program_entry import image_bytes, upload
+from .test_program_entry import image_bytes, mpo_bytes, upload
 
 INFO = {
     "tagline": "Small town, big questions.",
@@ -227,7 +227,7 @@ class PosterEndpointTests(InfoTestCase):
         self.client.force_login(self.users["director"])
         cases = [
             ({"poster": upload(b"not an image at all", "poster.txt")}, "could not be read as an image"),
-            ({"poster": upload(image_bytes((100, 100), "BMP"), "poster.bmp")}, "Upload a JPEG, PNG, WebP or GIF poster."),
+            ({"poster": upload(image_bytes((100, 100), "BMP"), "poster.bmp")}, "That poster is not a JPEG, PNG, WebP or GIF. Export it as a JPEG or PNG and try again."),
             ({"poster": upload(image_bytes((400, 400), "PNG")[:200])}, "could not be read as an image"),
             ({}, "Choose a poster to upload."),
         ]
@@ -235,6 +235,21 @@ class PosterEndpointTests(InfoTestCase):
             with self.subTest(message=message):
                 self.assertContains(self.client.post(self.upload_url, data, follow=True), message)
         self.assertEqual(bytes(Production.objects.get(pk=self.pk).poster), before)
+
+    def test_phone_jpeg_with_a_second_picture_is_accepted(self):
+        response = self.post_poster(data=mpo_bytes(Image.new("RGB", (800, 1200), (255, 0, 0))), name="poster.jpg")
+        self.assertContains(response, "Poster saved.")
+        poster = Image.open(io.BytesIO(bytes(Production.objects.get(pk=self.pk).poster)))
+        self.assertEqual((poster.format, poster.size), ("JPEG", (800, 1200)))
+        r, g, b = poster.getpixel((400, 600))
+        self.assertTrue(r > 200 and g < 60, "the main red picture is saved, not the green second one")
+
+    def test_refusal_is_at_the_top_of_the_edit_page_with_no_anchor_past_it(self):
+        response = self.post_poster(data=image_bytes((100, 100), "TIFF"), name="poster.tiff")
+        self.assertEqual(response.redirect_chain[-1][0], self.edit_url)
+        page = response.content.decode()
+        top = page[:page.index("<h2>Details</h2>")]
+        self.assertIn('<p role="status">That poster is not a JPEG, PNG, WebP or GIF. Export it as a JPEG or PNG and try again.</p>', top)
 
     @override_settings(POSTER_MAX_BYTES=2000)
     def test_oversize_upload_is_rejected(self):

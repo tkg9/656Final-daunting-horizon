@@ -29,7 +29,8 @@ Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key
 python manage.py test
 ```
 
-Tests also run on every pull request (GitHub Actions).
+Tests and the linter run on every pull request (GitHub Actions), and a failure blocks the merge.
+Run the linter locally with `pipx run ruff==0.17.6 check .` (or `uvx ruff@0.17.6 check .`). The rules are in `ruff.toml`.
 
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
@@ -41,6 +42,27 @@ The test runner refuses network connections to other machines (`config/test_runn
 Errors and one line per request go to stdout (`LOGGING` in `config/settings.py`, `gunicorn.conf.py`). The request line has the method, path, status and time, without the query string.
 Gunicorn serves requests on four threads, so a request that waits on the model does not hold up the rest of the site.
 With `DEBUG=0` the app does not start unless `SECRET_KEY` is set. The hosted services also set `ALLOWED_HOSTS`, `DATABASE_URL` and the two seed passwords.
+
+## Deploying
+
+Staging (`https://daunting-horizon-staging.onrender.com`) deploys on every merge to `main`.
+Production (`https://stagecraft.stream`) does not. It is promoted on purpose, one commit at a time, after staging has served that commit and passed the smoke check:
+
+```sh
+export RENDER_API_KEY=...                  # from the Render dashboard; never commit it
+export RENDER_STAGING_SERVICE_ID=srv-...
+export RENDER_PRODUCTION_SERVICE_ID=srv-...
+scripts/promote.sh --dry-run <commit>      # every check, no deploy
+scripts/promote.sh <commit>
+```
+
+The script refuses a commit that is not on `main`, refuses when staging is serving a different commit or fails `scripts/site_smoke.py`, prints the commit production is on, waits until the deploy is live or has failed, and then runs the same smoke check against production. It must not be run with `bash -x`, which would print the key; it refuses if it is.
+
+To roll back, promote the commit production was on before: `scripts/promote.sh --rollback <previous commit>`. The script printed that commit before it deployed, and prints the exact command if production fails its check. A rollback skips the staging checks. Migrations are not reversed, so read the migrations in between before rolling back across one.
+
+Do not promote while the course's A/B run is in progress. Production has to stay up and unchanged for it.
+
+Production sets `DEBUG=0`, `SECRET_KEY`, `ALLOWED_HOSTS=stagecraft.stream,www.stagecraft.stream,daunting-horizon.onrender.com`, its own `DATABASE_URL`, the two seed passwords, `OPENROUTER_API_KEY` and the Google sign-in variables. `render.yaml` describes staging.
 
 ## Workflow
 
@@ -152,10 +174,10 @@ One-time Google Cloud setup, in the project that holds the OAuth client:
 ## Program entry
 
 Every company member sees a **Program entry** checklist item on the production
-page. It is open while the entry is incomplete and closes with a **Done** label
-once the member has both a photo and a bio. Each member sees and edits only their
-own entry; any member of the production can load any member's program photo
-(the data for a director-assembled program).
+page. It is open while the entry is incomplete, says what is still needed, and
+closes with a **Done** label once the member has both a photo and a bio. Each
+member sees and edits only their own entry; any member of the production can load
+any member's program photo (the data for a director-assembled program).
 
 - **Bio**: up to 500 characters, autosaved about 800 ms after typing stops and on
   blur. Without JavaScript, the Save bio button submits the same endpoint.
@@ -163,7 +185,11 @@ own entry; any member of the production can load any member's program photo
   Members drag and zoom a square crop (arrow keys and +/- also work). The server
   applies EXIF orientation, crops, resizes to 600x600, and stores a metadata-free
   JPEG in the database, since Render's free filesystem is ephemeral. The original
-  upload is never kept.
+  upload is never kept. A phone JPEG that carries a second embedded picture (Pillow
+  reports it as `MPO`) is read as a JPEG, for the poster too. A file the server cannot
+  use (HEIC, TIFF, or not an image) is refused with a message inside the Program
+  entry item that says to export it as a JPEG or PNG; the browser refuses it as soon
+  as it is chosen when it can already tell.
 
 Run `python manage.py migrate` to create the `ProgramEntry` table. Pillow is a new
 dependency (`pip install -r requirements.txt`).
