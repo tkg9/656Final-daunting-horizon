@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-06, tkg9 with a coding agent, production hardening (#58): database connections are checked before reuse, errors and one line per request go to stdout, the seed command reads its passwords from the environment only, and the app refuses to start with DEBUG off and the development key.
+
 - 2026-12-06, tkg9 with a coding agent, CI lint (#59): the `test` check runs `ruff check .` before the tests; four findings on `main` fixed.
 
 - 2026-12-06, tkg9 with a coding agent, deliberate production deploys (#54): production no longer deploys on merge; `scripts/promote.sh <commit>` promotes a commit after staging has served it and passed the smoke check, waits for the deploy and checks production. README has a Deploying section.

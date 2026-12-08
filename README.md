@@ -15,11 +15,12 @@ MGT 656 (Fall 2026) final project, team daunting-horizon.
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed        # grader accounts
+SEED_ADMIN_PASSWORD=choose-one SEED_MEMBER_PASSWORD=choose-another python manage.py seed   # grader accounts and demo data
 python manage.py runserver   # http://127.0.0.1:8000
 ```
 
 Without `DATABASE_URL` the app uses a local SQLite file; staging uses Postgres.
+`seed` creates `admin@example.com` and `member@example.com` with the passwords in `SEED_ADMIN_PASSWORD` and `SEED_MEMBER_PASSWORD`. Choose your own for local use; no password is kept in the repo. `seed` also runs without them: an account whose variable is missing keeps the password it has, and a new one cannot log in until the variable is set.
 Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key, the breakdown is parsed from the script text. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`.
 
 ## Test
@@ -33,6 +34,14 @@ Run the linter locally with `pipx run ruff==0.17.6 check .` (or `uvx ruff@0.17.6
 
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
+
+The test runner refuses network connections to other machines (`config/test_runner.py`), so a test that forgets to mock an outside service fails instead of calling it.
+
+## Logs and hosted settings
+
+Errors and one line per request go to stdout (`LOGGING` in `config/settings.py`, `gunicorn.conf.py`). The request line has the method, path, status and time, without the query string.
+Gunicorn serves requests on four threads, so a request that waits on the model does not hold up the rest of the site.
+With `DEBUG=0` the app does not start unless `SECRET_KEY` is set. The hosted services also set `ALLOWED_HOSTS`, `DATABASE_URL` and the two seed passwords.
 
 ## Deploying
 
