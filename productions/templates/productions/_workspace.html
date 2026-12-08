@@ -9,7 +9,7 @@
       <li><a href="{% url 'script-upload' production.pk %}"{% if url_name == 'script-upload' %} aria-current="page"{% elif url_name == 'breakdown' %} aria-current="true"{% endif %}>{% icon "script" %}Script</a></li>
       {% if membership.can_edit %}<li><a href="{% url 'rehearsal-list' production.pk %}"{% if url_name == 'rehearsal-list' %} aria-current="page"{% elif url_name == 'rehearsal-attendance' %} aria-current="true"{% endif %}>{% icon "rehearsal" %}Rehearsals</a></li>{% endif %}
       <li><a href="{% url 'cue-sheet' production.pk %}"{% if url_name == 'cue-sheet' %} aria-current="page"{% elif url_name == 'cue-create' or url_name == 'cue-edit' %} aria-current="true"{% endif %}>{% icon "cue-sheet" %}Cue sheet</a></li>
-      <li><a href="{% url 'item-list' production.pk %}"{% if url_name == 'item-list' %} aria-current="page"{% elif url_name == 'item-create' or url_name == 'item-edit' %} aria-current="true"{% endif %}>{% icon "production" %}Items &amp; tasks</a></li>
+      <li><a href="{% url 'item-list' production.pk %}"{% if url_name == 'item-list' %} aria-current="page"{% elif url_name == 'item-create' or url_name == 'item-edit' or url_name == 'item-remove' %} aria-current="true"{% endif %}>{% icon "production" %}Items &amp; tasks</a></li>
       {% if membership.sees_program %}<li><a href="{% url 'program-book' production.pk %}"{% if url_name == 'program-book' %} aria-current="page"{% endif %}>{% icon "check" %}Program</a></li>{% endif %}
       <li><a href="{% url 'company' production.pk %}"{% if url_name == 'company' or url_name == 'company-invite' %} aria-current="page"{% elif url_name == 'company-remove' %} aria-current="true"{% endif %}>{% icon "company" %}Company</a></li>
     </ul>

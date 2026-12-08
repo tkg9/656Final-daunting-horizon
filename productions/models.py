@@ -167,6 +167,11 @@ class ProgramEntry(models.Model):
     def is_complete(self):
         return self.counts_as_complete(self.has_photo, self.bio)
 
+    @property
+    def missing(self):
+        parts = [("a photo", self.has_photo), ("a bio", bool(self.bio.strip()))]
+        return " and ".join(name for name, present in parts if not present)
+
     def set_photo(self, jpeg_bytes):
         self.photo = jpeg_bytes
         self.photo_updated_at = timezone.now()

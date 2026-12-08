@@ -13,6 +13,16 @@ One line per person: who is working on what.
 
 - 2026-12-06, tkg9 with a coding agent, US-15 (#51): Program book page for directors, executive producers and stage managers listing every member's photo and bio, with complete counts, an incomplete-only filter, print rules and a constant query count; no new rows or migrations.
 
+- 2026-12-06, tkg9 with a coding agent, US-16 (#52): stage managers can remove an item from Items & tasks through a Remove link on the edit page, a confirmation page and a POST that returns to the list with a message; other roles, non-members and items from other productions get 404; README section for Items and tasks.
+
+- 2026-12-06, tkg9 with a coding agent, A/B page (#53): a test for each counting rule, including the click under production settings (HTTPS behind the proxy, CSRF on, both production hosts) and a simulated bot run; `clear_abtest_visits` command that names the database and deletes test visits; README section with the clearing step. Two small behaviour changes from review: a HEAD request stores no visit, and `/bdcabb0/` and `/bdcabb0/stats/` redirect to the paths without the slash.
+
+- 2026-12-06, tkg9 with a coding agent, production hardening (#58): database connections are checked before reuse, errors and one line per request go to stdout, the seed command reads its passwords from the environment only, and the app refuses to start with DEBUG off and the development key.
+
+- 2026-12-06, tkg9 with a coding agent, CI lint (#59): the `test` check runs `ruff check .` before the tests; four findings on `main` fixed.
+
+- 2026-12-06, tkg9 with a coding agent, deliberate production deploys (#54): production no longer deploys on merge; `scripts/promote.sh <commit>` promotes a commit after staging has served it and passed the smoke check, waits for the deploy and checks production. README has a Deploying section.
+
 - 2026-12-03, Hrishikesh / Codex, approved staging QA follow-up: created one isolated sample-play production; 28/29 HTTP checks passed, with only the known login redirect failure (#38). Verified rehearsal, attendance, cue and role restrictions; restored the grader account to Actor. Saved sanitized assertions in the QA report PR (#43).
 
 - 2026-12-03, Hrishikesh / Codex, scripted site QA: tested production/staging public routes read-only and the sample-play workflow locally; 29 HTTP checks pass with proposed fixes. Added a repeatable HTTP runner, theatre-script fixture and report linking import/parsing fixes (#40, #42) and the existing login fix (#38). Shared staging writes were not performed.
