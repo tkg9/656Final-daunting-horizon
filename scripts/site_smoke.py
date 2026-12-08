@@ -19,8 +19,10 @@ and saves the sample script, drafts the breakdown from the script text, adds
 the actor to the company, creates a rehearsal, checks what the actor may open,
 makes the actor a stage manager for a while to record attendance, add a cue and
 add and remove an item, then makes them an actor again. It then casts the actor
-as MAYA, schedules a rehearsal for a scene MAYA speaks in, writes the actor a
-note, and checks My part, the note route and the Program page by role.
+as O’NEILL, who speaks only in scene 1, schedules one rehearsal for scene 1 and
+one for scene 2 with nobody under Also call, writes the actor a note, and checks
+My part (only the scene 1 rehearsal is listed), the note route and the Program
+page by role.
 
 Outputs: one PASS or FAIL line per check; exit status 1 if any check fails.
 No credentials, session cookies, or response bodies are written to the report.
@@ -185,88 +187,117 @@ def local_write(site, sample):
                 site.check('cue references prevent script replacement', status == 200 and 'Remove its cues' in body and 'JOSÉ' in body, status)
             else:
                 site.check('script lines available for cue selection', False, status)
-            remove_item(site, actor, base)
+            remove_item(site, base, stage_manager=actor)
         finally:
             site.request(role_path, {'role': 'actor'})
         status, _, _ = actor.request(base + 'cues/new/')
         site.check('actor cannot open cue editing', status == 404, status)
     else:
         site.check('company role control available for QA member', False, status)
-    cast_and_my_part(site, actor, base, actor_username)
+    casting_and_my_part(site, actor, base, actor_username)
     print('QA data retained in the disposable local database; existing productions were untouched.')
 
 
-def remove_item(site, manager, base):
-    """As a stage manager, add an item, remove it through its edit page and the confirmation page."""
+def form_with(body, marker):
+    """The first <form> in body that contains marker, or '' when there is none."""
+    return next((block for block in re.findall(r'<form\b.*?</form>', body, re.S) if marker in block), '')
+
+
+def remove_item(site, base, *, stage_manager):
+    """Add an item, then remove it through its edit page and the confirmation page."""
     name = 'QA lantern'
-    status, _, body = manager.post(base + 'items/new/', {'name': name, 'kind': 'prop', 'status': 'needed', 'responsible': ''})
+    status, _, body = stage_manager.request(base + 'items/new/', {'name': name, 'kind': 'prop', 'status': 'needed', 'responsible': ''})
     site.check('stage manager adds an item', status == 200 and f'<h3>{name}</h3>' in body, status)
     edit = re.search(rf'href="([^"]+)" aria-label="Edit {name}"', body)
     remove = None
     if edit:
-        status, _, body = manager.request(html.unescape(edit[1]))
+        status, _, body = stage_manager.request(html.unescape(edit[1]))
         remove = re.search(r'href="([^"]+/remove/)"', body)
     if not remove:
         site.check('item edit page links to its removal', False, status)
         return
     remove_path = html.unescape(remove[1])
-    status, _, body = manager.request(remove_path)
+    status, _, body = stage_manager.request(remove_path)
     site.check('item removal asks for confirmation', status == 200 and f'{name} (Prop) will be removed' in body, status)
-    status, _, body = manager.post(remove_path, {})
+    status, _, body = stage_manager.request(remove_path, {})
     site.check('removed item is gone from the list', status == 200 and f'<h3>{name}</h3>' not in body and f'{name} was removed' in body, status)
 
 
-def cast_and_my_part(site, actor, base, actor_username):
-    """Cast the actor, call them by scene, write them a note, then check My part, the note route and Program."""
-    character, scene_heading = 'MAYA', 'SCENE 2. On stage.'
+def casting_and_my_part(site, actor, base, actor_username):
+    """Cast the actor as O’NEILL, who speaks only in scene 1, call rehearsals by scene, write a note, then check My part and Program."""
     user = html.escape(actor_username)
-    status, _, cast = site.request(base + 'cast/')
-    form = next((block for block in re.findall(r'<form\b.*?</form>', cast, re.S) if f'aria-label="Actor for {character}"' in block), '')
-    option = re.search(rf'<option value="(\d+)">{re.escape(user)}</option>', form)
-    if not option:
-        site.check(f'cast form offers the actor for {character}', False, status)
+    character, scene, other_scene = 'O’NEILL', 'SCENE 1. The loading dock.', 'SCENE 2. On stage.'
+    cast = cast_actor(site, base, user, character)
+    if cast is None:
         return
-    status, _, cast = site.request(html.unescape(re.search(r'action="([^"]+)"', form)[1]), {'actor': option[1]})
-    site.check(f'cast the actor as {character}', status == 200 and re.search(rf'<strong>{character}</strong>\s*<span>{re.escape(user)}</span>', cast) is not None, status)
-
-    status, _, body = site.request(base + 'rehearsals/')
-    scene = re.search(rf'name="scenes" value="(\d+)"[^>]*>\s*\d+ · {re.escape(scene_heading)}</label>', body)
-    attendance_path = None
-    if scene:
-        starts = (datetime.now(timezone.utc) + timedelta(days=14)).strftime('%Y-%m-%dT17:00')
-        status, url, body = site.post(base + 'rehearsals/', {'title': 'QA scene rehearsal', 'starts_at': starts, 'scenes': scene[1]})
-        attendance_path = urllib.parse.urlsplit(url).path
-        called = re.search(rf'<strong>{re.escape(user)}</strong> <span class="meta">([^<]*)</span>', body)
-        site.check(f'rehearsal for a {character} scene calls the cast actor', status == 200 and '/attendance/' in attendance_path and called is not None and character in called[1].split(', '), status)
-    else:
-        site.check(f'rehearsal form offers {scene_heading}', False, status)
-
-    note_form = next((block for block in re.findall(r'<form\b.*?</form>', cast, re.S) if f'Note to {user}</label>' in block), '')
-    note_action = re.search(r'action="([^"]+/notes/)"', note_form)
-    note = 'QA note: hold the lantern higher in scene 2.'
-    if note_action:
-        note_path = html.unescape(note_action[1])
-        status, _, body = site.request(note_path, {'text': note})
-        site.check('director writes a note to the actor', status == 200 and note in body, status)
-        status, _, _ = actor.request(note_path, {'text': 'QA note the actor must not write.'})
-        site.check('actor cannot write a note with direct POST', status == 404, status)
-    else:
-        site.check('note form for the actor on the Cast page', False, status)
-
-    status, _, body = actor.request(base + 'my-part/')
-    marked = [html.unescape(text) for text in re.findall(r'<mark>(.*?)</mark>', body, re.S)]
-    site.check('My part opens for the actor', status == 200, status)
-    site.check(f'My part names {character}', status == 200 and f'<h3>{character}</h3>' in body, status)
-    site.check(f'My part shows {scene_heading}', status == 200 and re.search(rf'<h3 id="scene-\d+">\d+\. {re.escape(scene_heading)}</h3>', body) is not None, status)
-    site.check(f'My part marks a {character} line', any(text.startswith(f'{character}:') for text in marked), status)
-    site.check('My part does not mark a JOSÉ line', 'JOSÉ: We made it.' in body and not any(text.startswith('JOSÉ:') for text in marked), status)
-    site.check('My part lists the scene rehearsal', attendance_path is not None and 'QA scene rehearsal' in body, status)
-    site.check('My part shows the note', note in body, status)
-
+    scene_rehearsal(site, base, user, scene, 'QA scene rehearsal', character)
+    scene_rehearsal(site, base, user, other_scene, 'QA rehearsal without the actor', None)
+    note = write_note(site, actor, cast, user)
+    my_part(site, actor, base, character, scene, note)
     status, _, body = site.request(base + 'program/')
     site.check('director opens Program', status == 200 and re.search(r'\d+ of \d+ complete', body) is not None, status)
     status, _, _ = actor.request(base + 'program/')
     site.check('actor cannot open Program', status == 404, status)
+
+
+def cast_actor(site, base, user, character):
+    """As the director, cast the actor from the Cast page; return the Cast page, or None if it cannot."""
+    status, _, cast = site.request(base + 'cast/')
+    form = form_with(cast, f'aria-label="Actor for {character}"')
+    option = re.search(rf'<option value="(\d+)">{re.escape(user)}</option>', form)
+    if not option:
+        site.check(f'cast form offers the actor for {character}', False, status)
+        return None
+    status, _, cast = site.request(html.unescape(re.search(r'action="([^"]+)"', form)[1]), {'actor': option[1]})
+    site.check(f'cast the actor as {character}', status == 200 and re.search(rf'<strong>{character}</strong>\s*<span>{re.escape(user)}</span>', cast) is not None, status)
+    return cast
+
+
+def scene_rehearsal(site, base, user, scene_heading, title, character):
+    """Create a rehearsal for one scene with nobody under Also call; the actor must be called only for their character."""
+    status, _, body = site.request(base + 'rehearsals/')
+    scene = re.search(rf'name="scenes" value="(\d+)"[^>]*>\s*\d+ · {re.escape(scene_heading)}</label>', body)
+    if not scene:
+        site.check(f'rehearsal form offers {scene_heading}', False, status)
+        return
+    starts = (datetime.now(timezone.utc) + timedelta(days=14)).strftime('%Y-%m-%dT17:00')
+    status, url, body = site.request(base + 'rehearsals/', {'title': title, 'starts_at': starts, 'scenes': scene[1]})
+    created = status == 200 and '/attendance/' in urllib.parse.urlsplit(url).path
+    called = re.search(rf'<strong>{re.escape(user)}</strong> <span class="meta">([^<]*)</span>', body)
+    if character:
+        site.check(f'rehearsal for an {character} scene calls the cast actor', created and called is not None and character in called[1].split(', '), status)
+    else:
+        site.check('rehearsal for another scene does not call the actor', created and called is None, status)
+
+
+def write_note(site, actor, cast, user):
+    """As the director, write the actor a note from the Cast page; the actor must not be able to post one."""
+    note = 'QA note: hold the lantern higher in scene 1.'
+    action = re.search(r'action="([^"]+/notes/)"', form_with(cast, f'Note to {user}</label>'))
+    if not action:
+        site.check('note form for the actor on the Cast page', False, None)
+        return note
+    note_path = html.unescape(action[1])
+    status, _, body = site.request(note_path, {'text': note})
+    site.check('director writes a note to the actor', status == 200 and note in body, status)
+    status, _, _ = actor.request(note_path, {'text': 'QA note the actor must not write.'})
+    site.check('actor cannot write a note with direct POST', status == 404, status)
+    return note
+
+
+def my_part(site, actor, base, character, scene_heading, note):
+    """As the actor, check My part: character, scene, marked lines, rehearsals and the note."""
+    status, _, body = actor.request(base + 'my-part/')
+    ok = status == 200
+    marked = [html.unescape(text) for text in re.findall(r'<mark>(.*?)</mark>', body, re.S)]
+    site.check('My part opens for the actor', ok, status)
+    site.check(f'My part names {character}', ok and f'<h3>{character}</h3>' in body, status)
+    site.check(f'My part shows {scene_heading}', ok and re.search(rf'<h3 id="scene-\d+">\d+\. {re.escape(scene_heading)}</h3>', body) is not None, status)
+    site.check(f'My part marks a line of {character}', ok and any(text.startswith(f'{character}:') for text in marked), status)
+    site.check('My part does not mark a JOSÉ line', ok and 'JOSÉ: The lantern is ready.' in body and not any(text.startswith('JOSÉ:') for text in marked), status)
+    site.check('My part lists the scene rehearsal', ok and 'QA scene rehearsal' in body, status)
+    site.check('My part does not list a rehearsal the actor is not called to', ok and 'QA rehearsal without the actor' not in body, status)
+    site.check('My part shows the note', ok and note in body, status)
 
 
 def main():
