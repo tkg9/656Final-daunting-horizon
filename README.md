@@ -15,11 +15,12 @@ MGT 656 (Fall 2026) final project, team daunting-horizon.
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed        # grader accounts
+SEED_ADMIN_PASSWORD=choose-one SEED_MEMBER_PASSWORD=choose-another python manage.py seed   # grader accounts and demo data
 python manage.py runserver   # http://127.0.0.1:8000
 ```
 
 Without `DATABASE_URL` the app uses a local SQLite file; staging uses Postgres.
+`seed` creates `admin@example.com` and `member@example.com` with the passwords in `SEED_ADMIN_PASSWORD` and `SEED_MEMBER_PASSWORD`. Choose your own for local use; no password is kept in the repo. `seed` also runs without them: an account whose variable is missing keeps the password it has, and a new one cannot log in until the variable is set.
 Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key, pressing Draft breakdown drafts from the script text. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`, and `AI_DAILY_CALL_LIMIT` (default 40) caps model requests per account in any 24 hours.
 
 ## Test
@@ -28,14 +29,118 @@ Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key
 python manage.py test
 ```
 
-Tests also run on every pull request (GitHub Actions).
+Tests and the linter run on every pull request (GitHub Actions), and a failure blocks the merge.
+Run the linter locally with `pipx run ruff==0.17.6 check .` (or `uvx ruff@0.17.6 check .`). The rules are in `ruff.toml`.
 
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
 
+The test runner refuses network connections to other machines (`config/test_runner.py`), so a test that forgets to mock an outside service fails instead of calling it.
+
+## Logs and hosted settings
+
+Errors and one line per request go to stdout (`LOGGING` in `config/settings.py`, `gunicorn.conf.py`). The request line has the method, path, status and time, without the query string.
+Gunicorn serves requests on four threads, so a request that waits on the model does not hold up the rest of the site.
+With `DEBUG=0` the app does not start unless `SECRET_KEY` is set. The hosted services also set `ALLOWED_HOSTS`, `DATABASE_URL` and the two seed passwords.
+
+## Deploying
+
+Staging (`https://daunting-horizon-staging.onrender.com`) deploys on every merge to `main`.
+Production (`https://stagecraft.stream`) does not. It is promoted on purpose, one commit at a time, after staging has served that commit and passed the smoke check:
+
+```sh
+export RENDER_API_KEY=...                  # from the Render dashboard; never commit it
+export RENDER_STAGING_SERVICE_ID=srv-...
+export RENDER_PRODUCTION_SERVICE_ID=srv-...
+scripts/promote.sh --dry-run <commit>      # every check, no deploy
+scripts/promote.sh <commit>
+```
+
+The script refuses a commit that is not on `main`, refuses when staging is serving a different commit or fails `scripts/site_smoke.py`, prints the commit production is on, waits until the deploy is live or has failed, and then runs the same smoke check against production. It must not be run with `bash -x`, which would print the key; it refuses if it is.
+
+To roll back, promote the commit production was on before: `scripts/promote.sh --rollback <previous commit>`. The script printed that commit before it deployed, and prints the exact command if production fails its check. A rollback skips the staging checks. Migrations are not reversed, so read the migrations in between before rolling back across one.
+
+Do not promote while the course's A/B run is in progress. Production has to stay up and unchanged for it.
+
+Production sets `DEBUG=0`, `SECRET_KEY`, `ALLOWED_HOSTS=stagecraft.stream,www.stagecraft.stream,daunting-horizon.onrender.com`, its own `DATABASE_URL`, the two seed passwords, `OPENROUTER_API_KEY` and the Google sign-in variables. `render.yaml` describes staging.
+
+## Phone and desktop check (US-10)
+
+`scripts/check_layout.py` opens these pages at 390 by 844 and 1280 by 800 in Google
+Chrome: home, login (and a failed login), My productions, and for each production the
+overview, Info, Script (and a script import message), Breakdown, Rehearsals, the first
+rehearsal's Attendance, Cue sheet, Items & tasks, Company (and an invite error). The app
+has no sign-up page, so none is opened. It checks the rules on issue #23: no sideways
+page scroll, prose at least 16 px (on a phone also messages, help text and errors),
+phone links, buttons and fields at least 44 px tall, the section nav as a sidebar or a
+one-row tab row with the current section in view, tables and script text kept in their
+own box, table headers that do not break inside a word, and phone form fields full
+width under their label. It prints a table and exits 1 if a rule fails or a page could
+not be measured (`--allow-skip PAGE` lets a named page be skipped). It only runs
+against `http://127.0.0.1` or `http://localhost`, and Playwright comes from `uv`, not
+`requirements.txt`. CI has no browser, so this script is the check for those rules;
+`brand/tests/test_layout.py` only checks that the viewport tag and the phone breakpoint
+are still there.
+
+Each run rewrites the screenshots in `docs/mgt656/sprints/img/` unless
+`--no-screenshots` is given.
+
+```sh
+python manage.py seed && python manage.py runserver 127.0.0.1:8765
+LAYOUT_USERNAME=admin@example.com LAYOUT_PASSWORD=<seeded password> \
+  uv run --with playwright python scripts/check_layout.py http://127.0.0.1:8765 --no-screenshots
+```
+
+Add `--production ID` (repeatable) to choose which productions to check. The account
+needs to be a director in one of them (for the import message and the invite error), and
+one of them needs a rehearsal. With only the seeded data there is no rehearsal, so add
+`--allow-skip attendance`.
+
 ## Workflow
 
 Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
+
+## A/B test page
+
+The course A/B test page is `/bdcabb0` (the first 7 characters of the SHA-1 of
+the team nickname `daunting-horizon`), and its live results are at
+`/bdcabb0/stats`. The code is in `abtest/`; `abtest/tests/` has a test for each rule.
+
+- The page is public, lists the team nicknames, and has one `<button id="abtest">`
+  whose text, `kudos` or `thanks`, is written by the server. It has no JavaScript.
+- Each new visitor gets a variant at random, 50/50, kept in their session. Their
+  first view stores one impression (a `Visit` row with a timestamp); reloads add
+  nothing. A HEAD request is answered with an empty 200 and stores nothing.
+- The button posts a form to `/bdcabb0/click`, which stores at most one click per
+  visitor (`clicked_at`) and redirects back to the page without a new impression
+  or a new variant.
+- `/bdcabb0/stats` returns JSON with impressions and clicks per variant and
+  `preferred`, the variant with the higher click rate (clicks divided by
+  impressions). With no data or a tie it answers `kudos`.
+- `/bdcabb0/` and `/bdcabb0/stats/` permanently redirect to the paths without the
+  slash. The redirect stores no visit.
+
+Test visits count in the graded run, so delete them just before it. The free web
+service has no shell, so run the command from a developer machine against the
+production database. To keep the URL out of shell history on macOS, copy the
+production `DATABASE_URL` from the Render dashboard and paste it with `pbpaste`:
+
+1. Check first. This deletes nothing:
+
+   ```sh
+   DATABASE_URL="$(pbpaste)" python manage.py clear_abtest_visits
+   ```
+
+   The first line names the database (engine, host and name). Confirm the host is
+   the production database, not `sqlite3 file db.sqlite3` or staging, and that the
+   impression and click counts are what you expect.
+2. Delete:
+
+   ```sh
+   DATABASE_URL="$(pbpaste)" python manage.py clear_abtest_visits --yes
+   ```
+
+After that, do not open `/bdcabb0` on production: every visit is stored.
 
 ## Production workspace (US-10)
 
@@ -106,6 +211,24 @@ headers. Run `python manage.py migrate` to create the cue tables and backfill
 line references for existing scenes. Lines include scene headings and blank
 lines, numbered from 1 within each scene. Replacing a script is blocked while
 it has cues, protecting existing references; remove cues explicitly first.
+
+## Items and tasks (US-9)
+
+Open a production's **Items & tasks** to track the props, costumes, set items and
+tasks the show needs. Each item has a name, a type (prop, costume, set or task), a
+status (Needed, In progress or Ready) and an optional responsible company member.
+Every member of the production can read the list and filter it by type. Only stage
+managers see **Add item** and **Edit**. Every other role gets a 404 on the add, edit
+and remove pages, even with a direct request, and so does an item ID from another
+production. Removing a company member keeps the items assigned to them, unassigned.
+
+To remove an item added by mistake, a stage manager opens its edit page and selects
+**Remove**. A confirmation page names the item and its type and says the removal
+cannot be undone; **Cancel** returns to the edit page. Nothing is deleted until
+**Remove** is pressed on that page. The item is then deleted and the list shows a
+message naming it.
+
+Run `python manage.py migrate` to create the items table.
 
 ## Company and admins (US-1 / issue #7)
 
@@ -271,10 +394,10 @@ table.
 ## Program entry
 
 Every company member sees a **Program entry** checklist item on the production
-page. It is open while the entry is incomplete and closes with a **Done** label
-once the member has both a photo and a bio. Each member sees and edits only their
-own entry; any member of the production can load any member's program photo
-(the data for a director-assembled program).
+page. It is open while the entry is incomplete, says what is still needed, and
+closes with a **Done** label once the member has both a photo and a bio. Each
+member sees and edits only their own entry; any member of the production can load
+any member's program photo (the data for a director-assembled program).
 
 - **Bio**: up to 500 characters, autosaved about 800 ms after typing stops and on
   blur. Without JavaScript, the Save bio button submits the same endpoint.
@@ -282,10 +405,35 @@ own entry; any member of the production can load any member's program photo
   Members drag and zoom a square crop (arrow keys and +/- also work). The server
   applies EXIF orientation, crops, resizes to 600x600, and stores a metadata-free
   JPEG in the database, since Render's free filesystem is ephemeral. The original
-  upload is never kept.
+  upload is never kept. A phone JPEG that carries a second embedded picture (Pillow
+  reports it as `MPO`) is read as a JPEG, for the poster too. A file the server cannot
+  use (HEIC, TIFF, or not an image) is refused with a message inside the Program
+  entry item that says to export it as a JPEG or PNG; the browser refuses it as soon
+  as it is chosen when it can already tell.
 
 Run `python manage.py migrate` to create the `ProgramEntry` table. Pillow is a new
 dependency (`pip install -r requirements.txt`).
+
+## Program book (US-15)
+
+Directors, executive producers and stage managers see **Program** in the section
+nav, just before Company (`/productions/<id>/program/`). Actors, crew and
+non-members get a 404. The page lists every company member in the Company page's
+order with their name, role, program photo and bio, and marks each entry complete
+(a photo and a non-blank bio) or incomplete. The header says how many are complete,
+for example "7 of 12 complete".
+
+- **Filter**: **Show incomplete only** links to `?show=incomplete`; **Show everyone**
+  returns to the full list. No JavaScript.
+- **Photos** load from the existing private photo route, so only members of the
+  production can see them. The page reads whether a photo exists without loading the
+  photo bytes, so it runs the same number of queries for any company size.
+- **Read only**: opening the page creates no program entries. A member who has never
+  opened their entry shows as incomplete, with "No photo yet" and "No bio yet".
+- **Print**: the browser's print dialog (or Save as PDF) hides the site header,
+  section nav and filter link, and keeps each member's photo and bio together.
+
+No migration is needed.
 
 ## Sample script
 

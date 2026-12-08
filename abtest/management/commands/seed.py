@@ -1,13 +1,15 @@
 """Create the grader accounts and a demo production. Safe to rerun.
 
-The demo production's script breakdown is drafted from the script text (never
-the model) when none of its scenes has been drafted yet. The member account is
-cast as its first character when no character there has an actor. When the
-production has no rehearsal, one is added a week ahead for scenes 1 and 2.
-The member gets one note from the admin account when they have none.
-
-Run: python manage.py seed
-Passwords come from SEED_ADMIN_PASSWORD / SEED_MEMBER_PASSWORD when set.
+Inputs: SEED_ADMIN_PASSWORD and SEED_MEMBER_PASSWORD in the environment.
+Side effects: creates or updates admin@example.com and member@example.com and the
+Demo production. An account whose variable is missing keeps the password it has;
+a new one gets no usable password. The demo production's script breakdown is
+drafted from the script text (never the model) when none of its scenes has been
+drafted yet. The member account is cast as its first character when no character
+there has an actor. When the production has no rehearsal, one is added a week
+ahead for scenes 1 and 2. The member gets one note from the admin account when
+they have none.
+Run: SEED_ADMIN_PASSWORD=... SEED_MEMBER_PASSWORD=... python manage.py seed
 """
 import os
 from datetime import timedelta
@@ -42,8 +44,8 @@ DEMO_INFO = {
 DEMO_NOTE = "Good energy in scene 1. Take a beat after Theo asks about the ladder before you answer."
 
 ACCOUNTS = [
-    ("admin@example.com", "SEED_ADMIN_PASSWORD", "stage-door-lantern", True),
-    ("member@example.com", "SEED_MEMBER_PASSWORD", "curtain-call-rope", False),
+    ("admin@example.com", "SEED_ADMIN_PASSWORD", True),
+    ("member@example.com", "SEED_MEMBER_PASSWORD", False),
 ]
 
 
@@ -52,12 +54,19 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         User = get_user_model()
-        for email, env_var, default_password, is_admin in ACCOUNTS:
+        for email, env_var, is_admin in ACCOUNTS:
             user, created = User.objects.get_or_create(username=email, defaults={"email": email})
-            user.set_password(os.environ.get(env_var, default_password))
+            password = os.environ.get(env_var)
+            if password:
+                user.set_password(password)
+            elif created:
+                user.set_unusable_password()
             user.is_staff = user.is_superuser = is_admin
             user.save()
             self.stdout.write(f"{'created' if created else 'updated'} {email}")
+            if not password:
+                state = "has no usable password" if created else "keeps its password"
+                self.stdout.write(self.style.WARNING(f"{env_var} is not set: {email} {state}"))
         self.seed_demo(User)
 
     def seed_demo(self, User):
