@@ -110,7 +110,7 @@ class LayoutScriptSkipTests(SimpleTestCase):
 
     def run_without_actor(self, allow_skip, production_ids):
         run = self.script.Run('http://127.0.0.1:8765', False, allow_skip)
-        self.script.check_my_part(None, run, 'phone', None, production_ids)
+        self.script.check_my_part(None, run, 'phone', production_ids, actor=None)
         return run
 
     def test_my_part_without_an_actor_fails(self):

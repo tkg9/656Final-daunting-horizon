@@ -49,6 +49,7 @@ import os
 import re
 import secrets
 import sys
+from collections import namedtuple
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -336,24 +337,89 @@ def new_page(browser, width):
     return context, context.new_page()
 
 
-def check_my_part(browser, run, width, actor, production_ids):
+def suffix(pk, production_ids):
+    """The row-name suffix for a production: ' #ID' when several productions are checked."""
+    return f' #{pk}' if len(production_ids) > 1 else ''
+
+
+def import_message(run, page, name, width):
+    """Script: import a two-line text file and measure the status message. Nothing is saved."""
+    if not page.query_selector('#script-import'):
+        return False
+    page.set_input_files('#script-import input[type=file]', files=[
+        {'name': 'layout-check.txt', 'mimeType': 'text/plain', 'buffer': b'SCENE 1. A test.\nA: Hello.\n'}])
+    with page.expect_navigation():
+        page.click('#script-import button[type=submit]')
+    run.measure(page, name, width, expect_status=True)
+    return True
+
+
+def rehearsal_form_error(run, page, name, width):
+    """Rehearsals: submit the form with no scene or actor and measure the error the server shows."""
+    if not page.query_selector('main input[name=scenes]'):
+        return False
+    page.fill('#id_title', 'Layout check')
+    page.fill('#id_starts_at', '2030-01-07T18:00')
+    with page.expect_navigation():
+        page.click('main form[method=post] button[type=submit]')
+    run.measure(page, name, width, expect_errors=True)
+    return True
+
+
+def item_removal(run, page, name, width):
+    """Items & tasks: open the first item's removal confirmation through its edit page, without removing it."""
+    edit = page.query_selector('main a[aria-label^="Edit "]')
+    if not edit or run.goto(page, urlparse(edit.get_attribute('href')).path) != 200:
+        return False
+    remove = page.query_selector('main a[href$="/remove/"]')
+    if not remove:
+        return False
+    run.visit(page, name, width, urlparse(remove.get_attribute('href')).path)
+    return True
+
+
+def invite_error(run, page, name, width):
+    """Company: invite an unknown email and measure the error summary. Nothing is saved."""
+    if not page.query_selector('form[action$="/invite/"]'):
+        return False
+    page.fill('#id_email', 'nobody@example.invalid')
+    with page.expect_navigation():
+        page.click('form[action$="/invite/"] button[type=submit]')
+    run.measure(page, name, width, expect_errors=True)
+    return True
+
+
+Extra = namedtuple('Extra', 'name phone_only measure missing')
+# Extra states measured once per width, on the first production whose page (the key) allows them.
+# Each measure function returns whether it measured; this order is the order of the skip rows.
+EXTRAS = {
+    'company': Extra('company-error', True, invite_error, 'no production where the account can invite'),
+    'script': Extra('script-import', True, import_message, 'no production where the account can import a script'),
+    'rehearsals': Extra('rehearsal-form', False, rehearsal_form_error, 'no rehearsal form with a scene checklist'),
+    'items': Extra('item-remove', False, item_removal, 'no item the account can remove (stage managers only)'),
+}
+
+
+def check_my_part(browser, run, width, production_ids, *, actor):
     """Measure My part in each production, signed in as the actor in a browser context of its own."""
-    suffixes = [f' #{pk}' if len(production_ids) > 1 else '' for pk in production_ids]
     if actor is None:
-        for suffix in suffixes:
-            run.skip('my-part' + suffix, width, f'{ACTOR_ENV[0]} and {ACTOR_ENV[1]} not set')
+        for pk in production_ids:
+            run.skip('my-part' + suffix(pk, production_ids), width, f'{ACTOR_ENV[0]} and {ACTOR_ENV[1]} not set')
         return
     context, page = new_page(browser, width)
-    if not log_in(page, run.base, *actor):
-        sys.exit(f'Actor login failed: check {ACTOR_ENV[0]} and {ACTOR_ENV[1]}.')
-    for index, (pk, suffix) in enumerate(zip(production_ids, suffixes)):
-        shot = 'my-part' if index == 0 and width == 'phone' else None
-        run.visit(page, 'my-part' + suffix, width, f'/productions/{pk}/my-part/', shot)
-    context.close()
+    try:
+        if not log_in(page, run.base, *actor):
+            sys.exit(f'Actor login failed: check {ACTOR_ENV[0]} and {ACTOR_ENV[1]}.')
+        for index, pk in enumerate(production_ids):
+            shot = 'my-part' if index == 0 and width == 'phone' else None
+            run.visit(page, 'my-part' + suffix(pk, production_ids), width, f'/productions/{pk}/my-part/', shot)
+    finally:
+        context.close()
 
 
-def check_width(browser, run, width, username, password, production_ids, actor):
+def check_width(browser, run, width, production_ids, *, account, actor):
     phone = width == 'phone'
+    username, password = account
     context, page = new_page(browser, width)
     shoot = phone
 
@@ -373,62 +439,30 @@ def check_width(browser, run, width, username, password, production_ids, actor):
             sys.exit('No production found on My productions; pass --production.')
         production_ids = [int(re.search(r'/productions/(\d+)/', link.get_attribute('href')).group(1))]
 
-    invite_checked = import_checked = not phone
-    rehearsal_form_checked = item_remove_checked = False
+    pending = {key: extra for key, extra in EXTRAS.items() if phone or not extra.phone_only}
     for index, pk in enumerate(production_ids):
-        suffix = f' #{pk}' if len(production_ids) > 1 else ''
         attendance = None
         for name, path in PRODUCTION_PAGES:
             if path is None:
                 path = attendance
                 if path is None:
-                    run.skip(name + suffix, width, 'no rehearsal to open')
+                    run.skip(name + suffix(pk, production_ids), width, 'no rehearsal to open')
                     continue
             else:
                 path = f'/productions/{pk}/{path}'
             shot = name if index == 0 and (phone or name in DESKTOP_SHOTS) else None
-            if not run.visit(page, name + suffix, width, path, shot):
+            if not run.visit(page, name + suffix(pk, production_ids), width, path, shot):
                 continue
-            if name == 'script' and not import_checked and page.query_selector('#script-import'):
-                page.set_input_files('#script-import input[type=file]', files=[
-                    {'name': 'layout-check.txt', 'mimeType': 'text/plain', 'buffer': b'SCENE 1. A test.\nA: Hello.\n'}])
-                with page.expect_navigation():
-                    page.click('#script-import button[type=submit]')
-                run.measure(page, 'script-import' + suffix, width, expect_status=True)
-                import_checked = True
             if name == 'rehearsals':
                 link = page.query_selector('main a[href*="/attendance/"]')
                 attendance = link and urlparse(link.get_attribute('href')).path
-                if not rehearsal_form_checked and page.query_selector('main input[name=scenes]'):
-                    page.fill('#id_title', 'Layout check')
-                    page.fill('#id_starts_at', '2030-01-07T18:00')
-                    with page.expect_navigation():
-                        page.click('main form[method=post] button[type=submit]')
-                    run.measure(page, 'rehearsal-form' + suffix, width, expect_errors=True)
-                    rehearsal_form_checked = True
-            if name == 'items' and not item_remove_checked:
-                edit = page.query_selector('main a[aria-label^="Edit "]')
-                if edit and run.goto(page, urlparse(edit.get_attribute('href')).path) == 200:
-                    remove = page.query_selector('main a[href$="/remove/"]')
-                    if remove:
-                        run.visit(page, 'item-remove' + suffix, width, urlparse(remove.get_attribute('href')).path)
-                        item_remove_checked = True
-            if name == 'company' and not invite_checked and page.query_selector('form[action$="/invite/"]'):
-                page.fill('#id_email', 'nobody@example.invalid')
-                with page.expect_navigation():
-                    page.click('form[action$="/invite/"] button[type=submit]')
-                run.measure(page, 'company-error' + suffix, width, expect_errors=True)
-                invite_checked = True
-    if not invite_checked:
-        run.skip('company-error', width, 'no production where the account can invite')
-    if not import_checked:
-        run.skip('script-import', width, 'no production where the account can import a script')
-    if not rehearsal_form_checked:
-        run.skip('rehearsal-form', width, 'no rehearsal form with a scene checklist')
-    if not item_remove_checked:
-        run.skip('item-remove', width, 'no item the account can remove (stage managers only)')
+            extra = pending.get(name)
+            if extra and extra.measure(run, page, extra.name + suffix(pk, production_ids), width):
+                del pending[name]
+    for extra in pending.values():
+        run.skip(extra.name, width, extra.missing)
     context.close()
-    check_my_part(browser, run, width, actor, production_ids)
+    check_my_part(browser, run, width, production_ids, actor=actor)
     return production_ids
 
 
@@ -461,8 +495,8 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch() if args.bundled else p.chromium.launch(channel='chrome')
         try:
-            ids = check_width(browser, run, 'phone', username, password, args.production, actor)
-            check_width(browser, run, 'desktop', username, password, ids, actor)
+            ids = check_width(browser, run, 'phone', args.production, account=(username, password), actor=actor)
+            check_width(browser, run, 'desktop', ids, account=(username, password), actor=actor)
         finally:
             browser.close()
 
