@@ -14,7 +14,6 @@ were replaced or drafted meanwhile. saved_draft() reads the saved breakdown back
 import http.client
 import json
 import logging
-import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -28,7 +27,7 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 from . import script
-from .models import AiCall, BreakdownSuggestion, Character, Production, ProductionItem, Scene
+from .models import AiCall, BreakdownSuggestion, Character, Production, ProductionItem, Scene, clean_text
 
 logger = logging.getLogger(__name__)
 
@@ -296,11 +295,10 @@ def _as_list(value):
 
 
 def _clean(value, limit):
-    """Model or script text made storable: no surrogates or control characters, NFC, whitespace collapsed, cut to limit."""
+    """Model or script text made storable by clean_text, then cut to limit: nobody is there to correct it, unlike a typed name, which is refused."""
     if not isinstance(value, str):
         return ""
-    value = "".join(c for c in value if c.isspace() or unicodedata.category(c) not in ("Cs", "Cc"))
-    return " ".join(unicodedata.normalize("NFC", value).split())[:limit].strip()
+    return clean_text(value)[:limit].strip()
 
 
 def _unique(values, limit):

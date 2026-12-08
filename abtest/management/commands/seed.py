@@ -5,7 +5,8 @@ Side effects: creates or updates admin@example.com and member@example.com and th
 Demo production. An account whose variable is missing keeps the password it has;
 a new one gets no usable password. The demo production's script breakdown is
 drafted from the script text (never the model) when none of its scenes has been
-drafted yet.
+drafted yet. The member account is cast as its first character when no character
+there has an actor.
 Run: SEED_ADMIN_PASSWORD=... SEED_MEMBER_PASSWORD=... python manage.py seed
 """
 import os
@@ -75,6 +76,11 @@ class Command(BaseCommand):
                 Scene.objects.create(production=production, **scene)
         if not production.scenes.filter(drafted_at__isnull=False).exists():
             draft_from_script(production)
+        actor = production.memberships.filter(user=member, role="actor").first()
+        first_character = production.characters.first()
+        if actor and first_character and not production.characters.filter(actor__isnull=False).exists():
+            first_character.actor = actor
+            first_character.save(update_fields=["actor"])
         if not production.has_info:
             opening = timezone.localdate() + timedelta(days=30)
             for field, value in {**DEMO_INFO, "opening_date": opening, "closing_date": opening + timedelta(days=3)}.items():

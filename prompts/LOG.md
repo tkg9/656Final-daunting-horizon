@@ -12,4 +12,5 @@ Newest at the bottom. The person running a prompt updates its row.
 | [Program book](2026-12-06-tkg9-us15-program-book.md) | tkg9 | 2026-12-06 | in progress | 2026-12-06 | [#67](https://github.com/tkg9/656Final-daunting-horizon/pull/67) | US-15 (#51) |
 | [Remove an item from Items & tasks](2026-12-06-tkg9-us16-remove-item.md) | tkg9 | 2026-12-06 | in progress | 2026-12-06 | [#65](https://github.com/tkg9/656Final-daunting-horizon/pull/65) | US-16 (#52) |
 | [Save the AI breakdown and cover the whole script](2026-12-06-tkg9-us3-saved-breakdown.md) | tkg9 | 2026-12-06 | in progress | 2026-12-06 | [#63](https://github.com/tkg9/656Final-daunting-horizon/pull/63) | US-3 (#9, #44, #45, #46) |
+| [Cast actors in roles](2026-12-06-tkg9-us4-cast-actors.md) | tkg9 | 2026-12-06 | in progress | 2026-12-06 | [#68](https://github.com/tkg9/656Final-daunting-horizon/pull/68) | US-4 (#11), stacked on #63 |
 | [Program photo upload](2026-12-07-tkg9-program-photo-upload.md) | tkg9 | 2026-12-07 | in progress | 2026-12-07 | [#72](https://github.com/tkg9/656Final-daunting-horizon/pull/72) | Bug #69 |

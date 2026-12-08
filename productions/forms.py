@@ -1,8 +1,10 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.db.models import Value
+from django.db.models.functions import Lower
 
 from .importers import ACCEPT
-from .models import Cue, Membership, Production, ProductionItem, Rehearsal, ScriptLine
+from .models import Character, Cue, Membership, Production, ProductionItem, Rehearsal, ScriptLine, clean_text
 
 
 class ProductionForm(forms.ModelForm):
@@ -116,3 +118,41 @@ class ProductionItemForm(forms.ModelForm):
         field.queryset = production.memberships.select_related("user").order_by("user__username")
         field.label_from_instance = lambda member: f"{member.user.username} ({member.get_role_display()})"
         field.empty_label = "Unassigned"
+
+
+class CharacterForm(forms.Form):
+    DUPLICATE = "There is already a character called {}."
+
+    name = forms.CharField(label="Character name")
+
+    def __init__(self, *args, production, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.production = production
+
+    def existing(self, name):
+        # Same comparison as the unique_character_name constraint.
+        return self.production.characters.alias(lower_name=Lower("name")).filter(lower_name=Lower(Value(name))).first()
+
+    def clean_name(self):
+        name = clean_text(self.cleaned_data["name"])
+        if not name:
+            raise forms.ValidationError("Enter a name.")
+        limit = Character._meta.get_field("name").max_length
+        if len(name) > limit:
+            raise forms.ValidationError(f"Keep the name to {limit} characters or fewer.")
+        existing = self.existing(name)
+        if existing:
+            raise forms.ValidationError(self.DUPLICATE.format(existing.name))
+        return name
+
+
+class CastForm(forms.Form):
+    actor = forms.ModelChoiceField(queryset=Membership.objects.none(), required=False, empty_label="Not cast")
+
+    def __init__(self, *args, character, **kwargs):
+        super().__init__(*args, auto_id=f"cast-{character.pk}-%s", **kwargs)
+        field = self.fields["actor"]
+        # The field formats this message with %, so a % in the name is doubled.
+        name = character.name.replace("%", "%%")
+        field.error_messages["invalid_choice"] = f"Could not cast {name}. Choose an actor in this company, or Not cast."
+        field.queryset = character.production.memberships.filter(role="actor").select_related("user")

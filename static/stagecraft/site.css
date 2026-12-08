@@ -245,6 +245,9 @@ ol.panel-list li { justify-content: flex-start; }
   .program-book-entry { break-inside: avoid; }
 }
 
+/* Cast page: a long character name on "Remove <name>" wraps instead of overflowing */
+.company-controls button { overflow-wrap: anywhere; }
+
 /* Program book (US-15) */
 .program-book { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .program-book-entry { display: flex; gap: 20px; align-items: flex-start; margin: 0; padding: 16px 4px; border-bottom: 1px solid var(--line); }

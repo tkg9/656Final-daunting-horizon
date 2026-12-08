@@ -33,7 +33,7 @@
 
   <h2>Current script</h2>
   {% for scene in scenes %}
-    <h3>{{ scene.number }}. {{ scene.heading }}</h3>
+    <h3 id="scene-{{ scene.number }}">{{ scene.number }}. {{ scene.heading }}</h3>
     <pre>{{ scene.text }}</pre>
   {% empty %}
     <p class="empty">No script yet.{% if not can_edit %} A director or stage manager adds the script.{% endif %}</p>

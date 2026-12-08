@@ -1,0 +1,73 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Cast · {{ production.title }}{% endblock %}
+{% block workspace %}
+  {% page_header "Cast" lead="Who plays each character in "|add:production.title %}
+  {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+
+  {% if part is not None %}
+    <section class="spiked" id="your-part" aria-labelledby="your-part-title">
+      <h2 id="your-part-title">Your part</h2>
+      {% for character in part %}
+        <h3>{{ character.name }}</h3>
+        {% if character.part_scenes %}
+          <ol class="panel-list">
+            {% for scene in character.part_scenes %}<li><a href="{% url 'script-upload' production.pk %}#scene-{{ scene.number }}"><span class="meta">{{ scene.number }}</span> {{ scene.heading }}</a></li>{% endfor %}
+          </ol>
+        {% else %}
+          <p>{{ character.name }} does not speak in any scene yet.</p>
+        {% endif %}
+      {% empty %}
+        <p>You have not been cast yet.</p>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if not is_director %}<p class="note">Only directors can change the cast.</p>{% endif %}
+
+  <h2 id="characters">Characters</h2>
+  {% if cast_form %}{% include "productions/_form_errors.html" with form=cast_form %}{% endif %}
+  {% if characters %}
+    <ul class="company">
+      {% for character in characters %}
+        <li>
+          <span class="company-who"><strong>{{ character.name }}</strong>
+            {% if character.actor %}<span>{{ character.actor.user.username }}</span>{% else %}{% tape "Not cast" %}{% endif %}</span>
+          {% if is_director %}
+            <div class="company-controls">
+              <form method="post" action="{% url 'cast-actor' production.pk character.pk %}">
+                {% csrf_token %}
+                <select name="actor" id="cast-{{ character.pk }}-actor" aria-label="Actor for {{ character.name }}">
+                  <option value="">Not cast</option>
+                  {% for actor in actors %}<option value="{{ actor.pk }}"{% if actor.pk == character.actor_id %} selected{% endif %}>{{ actor.user.username }}</option>{% endfor %}
+                </select>
+                <button type="submit">Save</button>
+              </form>
+              <form method="post" action="{% url 'cast-remove' production.pk character.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="ghost">{% icon "delete" %}Remove {{ character.name }}</button>
+              </form>
+            </div>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% if is_director and not actors %}
+      <p class="note">No actors in the company yet. Add them on the <a href="{% url 'company' production.pk %}">Company page</a> with the actor role.</p>
+    {% endif %}
+  {% else %}
+    <p class="empty">No characters yet.{% if not is_director %} A director adds them.{% endif %}</p>
+    {% if is_director %}
+      <p><a href="{% url 'breakdown' production.pk %}">Draft the breakdown</a> to list the speaking characters from the script, or add a character below.</p>
+    {% endif %}
+  {% endif %}
+
+  {% if is_director %}
+    <h2>Add a character</h2>
+    {% include "productions/_form_errors.html" with form=add_form %}
+    <form method="post" action="{% url 'cast-add' production.pk %}">
+      {% csrf_token %}
+      {{ add_form.as_p }}
+      <button type="submit">{% icon "add" %}Add character</button>
+    </form>
+  {% endif %}
+{% endblock %}
