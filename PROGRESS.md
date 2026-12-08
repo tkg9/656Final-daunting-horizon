@@ -11,7 +11,7 @@ One line per person: who is working on what.
 
 ## Done
 
-- 2026-12-07, tkg9 with a coding agent, My part print fix (#74): printed pages give list items and links dark text, so the director's notes and scene links on My part can be read on paper.
+- 2026-12-07, tkg9 with a coding agent, My part print fix (#74): printed pages give list items, links, facts and member names dark text, so My part, Cast, Company and Info can be read on paper.
 
 - 2026-12-07, tkg9 with a coding agent, US-7 (#14): actors get My part with their characters, upcoming calls, director notes and their scenes with their own lines marked; directors write and delete their own notes to one actor from the Cast page (director only, 404 for every other role); no member can read another actor's notes; seed adds one note.
 

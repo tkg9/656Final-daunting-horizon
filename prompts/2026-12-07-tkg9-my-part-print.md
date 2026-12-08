@@ -19,4 +19,4 @@ Give list items and links dark text in the print rules, for every page. Change n
 
 ## Notes
 
-One rule, no new colour outside the print rules. Helper text such as "Your lines are marked." stays the muted grey it is on every printed page; that is not part of this fix.
+One rule, no new colour outside the print rules. The review found the same defect on other pages: the actor beside each character on Cast, each member on Company, and the venue and dates on Info. The rule was widened to cover them. Forms, their labels and their buttons are not restyled for print. Helper text such as "Your lines are marked." stays the muted grey it is on every printed page; that is not part of this fix.
