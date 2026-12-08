@@ -3,7 +3,9 @@
 Inputs: SEED_ADMIN_PASSWORD and SEED_MEMBER_PASSWORD in the environment.
 Side effects: creates or updates admin@example.com and member@example.com and the
 Demo production. An account whose variable is missing keeps the password it has;
-a new one gets no usable password.
+a new one gets no usable password. The demo production's script breakdown is
+drafted from the script text (never the model) when none of its scenes has been
+drafted yet.
 Run: SEED_ADMIN_PASSWORD=... SEED_MEMBER_PASSWORD=... python manage.py seed
 """
 import os
@@ -14,6 +16,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from productions import script
+from productions.breakdown import draft_from_script
 from productions.models import Membership, Production, Scene
 
 DEMO_SCRIPT = """SCENE 1. A rehearsal room.
@@ -70,6 +73,8 @@ class Command(BaseCommand):
         if created:
             for scene in script.split_scenes(DEMO_SCRIPT):
                 Scene.objects.create(production=production, **scene)
+        if not production.scenes.filter(drafted_at__isnull=False).exists():
+            draft_from_script(production)
         if not production.has_info:
             opening = timezone.localdate() + timedelta(days=30)
             for field, value in {**DEMO_INFO, "opening_date": opening, "closing_date": opening + timedelta(days=3)}.items():

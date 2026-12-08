@@ -1,18 +1,67 @@
 {% extends "productions/_workspace.html" %}
 {% block title %}Breakdown · {{ production.title }}{% endblock %}
 {% block workspace %}
-  <h1>Script breakdown: {{ production.title }}</h1>
-  {% if breakdown.scenes %}
-    <p>Draft suggestions for review. Nothing here is saved yet.</p>
-    <p>{% if breakdown.source == "llm" %}Drafted with the model.{% else %}Drafted from the script text.{% endif %}</p>
-    <h2>Characters</h2>
-    <ul>{% for c in breakdown.characters %}<li>{{ c }}</li>{% empty %}<li>None found.</li>{% endfor %}</ul>
-    <h2>Who appears in each scene</h2>
-    <ul>
-      {% for s in breakdown.scenes %}
-        <li>{{ s.number }}. {{ s.heading }}: {{ s.characters|join:", "|default:"no speaking characters" }}</li>
+  {% page_header "Script breakdown: "|add:production.title %}
+  {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+  {% if scenes %}
+    <p class="lead">Drafted {{ drafted_count }} of {{ scenes|length }} scene{{ scenes|length|pluralize }}</p>
+    {% if can_draft %}
+      <div class="actions">
+        {% if drafted_count < scenes|length %}
+          <form method="post">{% csrf_token %}<button type="submit">{% icon "breakdown" %}{% if drafted_count %}Continue{% else %}Draft breakdown{% endif %}</button></form>
+        {% endif %}
+        {% if drafted_count %}
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="restart"><button type="submit" class="ghost">Draft again</button></form>
+        {% endif %}
+      </div>
+      <p class="note">Each press drafts the next scenes, up to about 12,000 characters of script. Draft again replaces the whole breakdown once the model answers for the first scenes; if the model cannot be used, the saved breakdown is kept.</p>
+    {% else %}
+      <p class="note">Only directors and stage managers can draft the breakdown.</p>
+    {% endif %}
+
+    {% if drafted_count %}
+      <h2>Characters</h2>
+      <ol class="panel-list">
+        {% for character in characters %}
+          <li>{{ character.name }}{% if not character.in_draft %} <span class="meta">Not in a drafted scene</span>{% endif %}</li>
+        {% empty %}
+          <li>No speaking characters found.</li>
+        {% endfor %}
+      </ol>
+
+      <h2>Scenes</h2>
+      {% for scene in scenes %}
+        <section id="scene-{{ scene.number }}">
+          <h3>{{ scene.number }}. {{ scene.heading }}</h3>
+          {% if scene.drafted_at %}
+            <p class="meta">{% if scene.draft_source == "llm" %}Drafted with the model{% else %}Drafted from the script text: speaking characters only{% endif %}</p>
+            <p>{{ scene.cast|join:", "|default:"No speaking characters" }}</p>
+            {% if scene.suggestion_list %}
+              <ul class="panel-list">
+                {% for suggestion in scene.suggestion_list %}
+                  <li>
+                    <span>{% tape suggestion.get_kind_display %} {{ suggestion.text }}</span>
+                    {% if suggestion.item_id %}{% tape "In tracker" "go" %}{% endif %}
+                    {% if can_draft %}
+                      <div class="actions">
+                        {% if can_track and suggestion.trackable and not suggestion.item_id %}
+                          <form method="post" action="{% url 'breakdown-suggestion-track' production.pk suggestion.pk %}">{% csrf_token %}<button type="submit" class="ghost" aria-label="Add {{ suggestion.text }} to Items and tasks">{% icon "add" %}Add to Items &amp; tasks</button></form>
+                        {% endif %}
+                        <form method="post" action="{% url 'breakdown-suggestion-remove' production.pk suggestion.pk %}">{% csrf_token %}<button type="submit" class="ghost" aria-label="Remove {{ suggestion.text }}">{% icon "delete" %}Remove</button></form>
+                      </div>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          {% else %}
+            <p class="meta">Not drafted yet</p>
+          {% endif %}
+        </section>
       {% endfor %}
-    </ul>
+    {% else %}
+      <p class="empty">No breakdown yet.{% if not can_draft %} A director or stage manager drafts it.{% endif %}</p>
+    {% endif %}
   {% else %}
     <p class="empty">There is no script to break down yet.</p>
     <p class="note">{% if membership.can_edit %}Add the script on the <a href="{% url 'script-upload' production.pk %}">Script page</a> first.{% else %}A director or stage manager adds the script.{% endif %}</p>

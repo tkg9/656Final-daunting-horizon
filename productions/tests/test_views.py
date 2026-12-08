@@ -37,6 +37,7 @@ class ProductionTests(TestCase):
         production = self.create()
         self.client.post(f"/productions/{production.pk}/script/", {"script": SCRIPT})
         self.assertEqual(production.scenes.count(), 2)
+        self.client.post(f"/productions/{production.pk}/breakdown/")
         r = self.client.get(f"/productions/{production.pk}/breakdown/")
         self.assertContains(r, "ANNA")
         self.assertContains(r, "BEN")
@@ -63,6 +64,21 @@ class SeedDemoTests(TestCase):
         production = Production.objects.get(title="Demo production")
         self.assertEqual(production.scenes.count(), 2)
         self.assertEqual(set(production.memberships.values_list("role", flat=True)), {"director", "actor"})
+
+    @override_settings(OPENROUTER_API_KEY="test-key")
+    def test_seed_drafts_the_demo_breakdown_from_the_script_once(self):
+        from unittest.mock import patch
+        with patch("productions.breakdown.urllib.request.urlopen") as urlopen:
+            call_command("seed")
+            production = Production.objects.get(title="Demo production")
+            self.assertFalse(production.scenes.filter(drafted_at__isnull=True).exists())
+            self.assertEqual(set(production.scenes.values_list("draft_source", flat=True)), {"rules"})
+            self.assertEqual(list(production.characters.values_list("name", flat=True)), ["MAYA", "THEO", "JUNE"])
+            drafted_at = list(production.scenes.values_list("drafted_at", flat=True))
+            call_command("seed")
+            self.assertEqual(list(production.scenes.values_list("drafted_at", flat=True)), drafted_at)
+            self.assertEqual(production.characters.count(), 3)
+        urlopen.assert_not_called()
 
     def test_seed_gives_the_demo_production_info_and_keeps_later_edits(self):
         call_command("seed")
@@ -94,6 +110,8 @@ class ScriptCompatibilityPageTests(TestCase):
         self.assertEqual(len(scenes), 2)
         self.assertEqual(scenes[0].lines.count(), 3)
         self.assertEqual(scenes[1].lines.count(), 2)
+        self.client.post(f"/productions/{production.pk}/breakdown/")
         response = self.client.get(f"/productions/{production.pk}/breakdown/")
+        names = [character.name for character in response.context["characters"]]
         for name in ["JOSÉ", "O’NEILL", "MAYA"]:
-            self.assertIn(name, response.context["breakdown"]["characters"])
+            self.assertIn(name, names)

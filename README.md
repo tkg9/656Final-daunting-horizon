@@ -21,7 +21,7 @@ python manage.py runserver   # http://127.0.0.1:8000
 
 Without `DATABASE_URL` the app uses a local SQLite file; staging uses Postgres.
 `seed` creates `admin@example.com` and `member@example.com` with the passwords in `SEED_ADMIN_PASSWORD` and `SEED_MEMBER_PASSWORD`. Choose your own for local use; no password is kept in the repo. `seed` also runs without them: an account whose variable is missing keeps the password it has, and a new one cannot log in until the variable is set.
-Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key, the breakdown is parsed from the script text. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`.
+Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key, pressing Draft breakdown drafts from the script text. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`, and `AI_DAILY_CALL_LIMIT` (default 40) caps model requests per account in any 24 hours.
 
 ## Test
 
@@ -262,6 +262,43 @@ One-time Google Cloud setup, in the project that holds the OAuth client:
    `https://stagecraft.stream` and `https://daunting-horizon-staging.onrender.com`.
 5. OAuth consent screen > Data access: add the
    `https://www.googleapis.com/auth/drive.file` scope.
+
+## Script breakdown (US-3)
+
+On a production's overview, select **Draft a script breakdown**. Opening the page never calls
+the model; it shows the saved draft and "Drafted N of M scenes". A director or stage
+manager presses **Draft breakdown**, then **Continue** until every scene is drafted. Each
+press sends one batch of consecutive scenes, up to 12,000 characters of script, so no
+request waits on more than one model call; a scene longer than that goes alone, cut to
+12,000 characters. **Draft again** starts over from the first batch: once the model has given
+a usable reply for it, the whole draft is cleared and that batch is saved. If the model cannot
+be used (no key, the daily limit, an error or an unusable reply), the saved draft is kept and
+the page says why. Other roles read the saved draft and get a 404 on every change.
+
+For each scene the draft lists the characters who speak and suggested props, costumes,
+set pieces and lighting, sound or set cues. The page also lists every character once, in
+order of first appearance. The model must reply with JSON; the reply is checked before
+anything is saved (unknown scenes and wrong types dropped, names cut to 80 characters,
+suggestions to 200, at most 40 entries per list). On **Draft breakdown** or **Continue**,
+with no key, a failed or timed-out call, an unusable reply, or the daily limit reached, the
+batch is drafted from the script text (speaking characters only) and the page says why. A
+scene the reply leaves out is drafted from the script text too.
+
+Directors and stage managers can **Remove** a suggestion. Stage managers can **Add to Items
+& tasks** for a prop, costume or set piece: it is created as Needed and the suggestion then
+shows "In tracker". A suggestion is linked to an existing item of the same kind and name
+(trimmed, ignoring case) instead, both when it is drafted and when the button is pressed, so
+the link survives Draft again and items made by hand are not duplicated. Cues are added on
+the Cue sheet instead.
+
+Every request sent to the model is recorded against the account before it is sent, including
+failed ones. `AI_DAILY_CALL_LIMIT` (default 40) caps them per account in any 24 hours. No
+database transaction is open during the request: if the script is replaced or the scenes are
+drafted by someone else meanwhile, those scenes are left as they are. Characters belong
+to the production, so they survive Draft again and a script replacement; replacing the
+script removes the old scenes' draft. `python manage.py seed` drafts the Demo production's
+breakdown from the script text (never the model) when none of it is drafted. Run
+`python manage.py migrate` to add the breakdown tables.
 
 ## Program entry
 

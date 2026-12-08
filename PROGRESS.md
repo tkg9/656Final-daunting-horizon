@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-06, tkg9 with a coding agent, US-3 (#9): saved script breakdown drafted on demand in batches that cover the whole script, with characters, props, costumes, set pieces and cues per scene, validated model JSON, parser fallback, a per-account daily model limit, suggestion removal and one-button add to Items & tasks.
+
 - 2026-12-06, tkg9 with a coding agent, US-10 (#23): a Playwright layout check (`scripts/check_layout.py`) for every page at 390 and 1280 px; fixes for 44 px phone controls and list links, 16 px script text, error summaries and phone messages, a readable cue sheet table, one-line phone tabs with the current section in view; phone and desktop screenshots in `docs/mgt656/sprints/img/`.
 
 - 2026-12-06, tkg9 with a coding agent, US-15 (#51): Program book page for directors, executive producers and stage managers listing every member's photo and bio, with complete counts, an incomplete-only filter, print rules and a constant query count; no new rows or migrations.
