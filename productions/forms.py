@@ -4,7 +4,7 @@ from django.db.models import Value
 from django.db.models.functions import Lower
 
 from .importers import ACCEPT
-from .models import Character, Cue, Membership, Production, ProductionItem, Rehearsal, ScriptLine, clean_text
+from .models import Character, Cue, Membership, Production, ProductionItem, Rehearsal, Scene, ScriptLine, clean_text
 
 
 class ProductionForm(forms.ModelForm):
@@ -44,23 +44,42 @@ class ScriptFileForm(forms.Form):
 
 
 class RehearsalForm(forms.ModelForm):
+    scenes = forms.ModelMultipleChoiceField(
+        queryset=Scene.objects.none(),
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "checklist"}),
+        required=False,
+        help_text="Everyone cast in a character who speaks in these scenes is called.",
+        error_messages={"invalid_choice": "Choose scenes from this production's script.", "invalid_pk_value": "Choose scenes from this production's script."},
+    )
     called_actors = forms.ModelMultipleChoiceField(
         queryset=get_user_model().objects.none(),
-        widget=forms.CheckboxSelectMultiple,
-        help_text="Select the actors called to this rehearsal.",
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "checklist"}),
+        required=False,
+        label="Also call",
+        help_text="Actors to call as well as those cast in the chosen scenes.",
+        error_messages={"invalid_choice": "Choose actors in this company.", "invalid_pk_value": "Choose actors in this company."},
     )
 
     class Meta:
         model = Rehearsal
-        fields = ["title", "starts_at"]
+        fields = ["title", "starts_at", "scenes"]
         widgets = {"starts_at": forms.DateTimeInput(attrs={"type": "datetime-local"})}
         labels = {"starts_at": "Start time (UTC)"}
 
     def __init__(self, *args, production, **kwargs):
         super().__init__(*args, **kwargs)
+        scenes = self.fields["scenes"]
+        scenes.queryset = production.scenes.defer("text").order_by("number")
+        scenes.label_from_instance = lambda scene: f"{scene.number} · {scene.heading}"
         self.fields["called_actors"].queryset = get_user_model().objects.filter(
             memberships__production=production, memberships__role="actor"
         ).order_by("username")
+
+    def clean(self):
+        cleaned = super().clean()
+        if "scenes" in cleaned and "called_actors" in cleaned and not cleaned["scenes"] and not cleaned["called_actors"]:
+            raise forms.ValidationError("Choose at least one scene or one actor to call.")
+        return cleaned
 
 
 class AttendanceForm(forms.Form):

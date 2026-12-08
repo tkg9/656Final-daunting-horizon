@@ -164,9 +164,38 @@ show the last recorder and timestamp. New rehearsals start with attendance
 unrecorded, so missing data is not counted as absence.
 
 Run `python manage.py migrate` before using this feature. It adds the minimal
-rehearsal/roster foundation for attendance; scene selection and the full US-5
-scheduling workflow remain separate. Assign production roles through the
+rehearsal/roster foundation for attendance; scene selection is described in the
+next section. Assign production roles through the
 Membership model using the existing team setup.
+
+## Rehearsal scenes and call list (US-5)
+
+When a director or stage manager creates a rehearsal, the form lists this production's scenes
+in script order, each with its number and heading, and an optional **Also call** list of the
+company's actors. Every actor cast in a character who speaks in a chosen scene gets one
+attendance row, once even when they are in several chosen scenes; actors not cast in those
+scenes are left off unless they are ticked under **Also call**. A rehearsal needs at least one
+scene or one actor. The server refuses a scene from another production, and an actor who is
+not in this company or does not have the actor role, with a message, and saves nothing. The
+rehearsal, its scenes and its attendance rows are saved in one transaction, under the same
+production lock that script replacement and casting take.
+
+The rehearsal list and the attendance page show each rehearsal's scenes. The attendance page
+lists each called person with the character or characters that put them there, worked out
+from the rehearsal's scenes and the current casting each time the page is shown; someone
+called only through **Also call**, or whose casting has changed since, shows "Also called".
+When nobody is cast in the chosen scenes, the rehearsal is still created. Whenever a rehearsal has
+scenes and nobody on its call list is cast in them, the page says so, with a link to **Cast**.
+People cast after a rehearsal is created are not added to its call list. Replacing the script keeps every rehearsal and its attendance but
+drops its scene list, so everyone on it then shows "Also called". Who may open the rehearsal
+pages and record attendance is unchanged, and start times stay in UTC.
+
+`Character.objects.cast_in(scenes)` and `Rehearsal.characters_by_actor()` in
+`productions/models.py` work out who is called; `Rehearsal.objects.upcoming_for(user)` lists the
+rehearsals from now on that a user is called to, in productions they are still a member of,
+soonest first, with their scenes.
+`python manage.py seed` adds one Demo production rehearsal a week ahead for scenes 1 and 2
+when the production has no rehearsal. Run `python manage.py migrate` to add the rehearsal scenes table.
 
 ## Script-line cues (US-8)
 

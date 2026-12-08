@@ -82,10 +82,18 @@ class Membership(models.Model):
         return self.role in PROGRAM_ROLES
 
 
+class CharacterQuerySet(models.QuerySet):
+    def cast_in(self, scenes):
+        """Characters who speak in any of these scenes and are cast to a member with the actor role, each once, with the actor loaded."""
+        return self.filter(scenes__in=scenes, actor__role="actor").select_related("actor").distinct()
+
+
 class Character(models.Model):
     production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="characters")
     name = models.CharField(max_length=80)
     actor = models.ForeignKey(Membership, on_delete=models.SET_NULL, null=True, blank=True, related_name="characters")
+
+    objects = CharacterQuerySet.as_manager()
 
     class Meta:
         ordering = ["pk"]
@@ -132,17 +140,43 @@ class Scene(models.Model):
         ]
 
 
+class RehearsalQuerySet(models.QuerySet):
+    def with_scenes(self):
+        return self.prefetch_related(models.Prefetch("scenes", queryset=Scene.objects.defer("text").order_by("number")))
+
+    def upcoming_for(self, user):
+        """Rehearsals from now on that this user has an attendance row for and whose production they are still in, soonest first, with their scenes."""
+        return self.filter(
+            attendance__actor=user, production__memberships__user=user, starts_at__gte=timezone.now(),
+        ).order_by("starts_at", "pk").with_scenes()
+
+
 class Rehearsal(models.Model):
     production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="rehearsals")
     title = models.CharField(max_length=200)
     starts_at = models.DateTimeField()
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    scenes = models.ManyToManyField(Scene, related_name="rehearsals", blank=True)
+
+    objects = RehearsalQuerySet.as_manager()
 
     class Meta:
         ordering = ["-starts_at", "-pk"]
 
     def __str__(self):
         return self.title
+
+    def characters_by_actor(self):
+        """Map each user cast in this rehearsal's scenes, under current casting, to the names of their characters there."""
+        by_actor = {}
+        for character in Character.objects.cast_in(self.scenes.all()):
+            by_actor.setdefault(character.actor.user_id, []).append(character.name)
+        return by_actor
+
+    def call(self, also_called=()):
+        """Create one attendance row for each actor cast in this rehearsal's scenes and each also-called user, once each."""
+        user_ids = set(self.characters_by_actor()) | {user.pk for user in also_called}
+        Attendance.objects.bulk_create([Attendance(rehearsal=self, actor_id=pk) for pk in sorted(user_ids)])
 
 
 class Attendance(models.Model):

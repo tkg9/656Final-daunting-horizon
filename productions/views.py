@@ -18,7 +18,7 @@ from .forms import (
 )
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
 from .models import (
-    ADMIN_ROLES, EDITOR_ROLES, Attendance, BreakdownSuggestion, Character, Cue, Membership, ProgramEntry,
+    ADMIN_ROLES, EDITOR_ROLES, BreakdownSuggestion, Character, Cue, Membership, ProgramEntry,
     Production, Scene,
 )
 from .poster import process_poster
@@ -307,21 +307,22 @@ def rehearsal_list(request, pk):
     if membership.role not in EDITORS:
         raise Http404
     form = RehearsalForm(request.POST if request.method == "POST" else None, production=production)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST":
         with transaction.atomic():
-            rehearsal = form.save(commit=False)
-            rehearsal.production = production
-            rehearsal.created_by = request.user
-            rehearsal.save()
-            Attendance.objects.bulk_create([
-                Attendance(rehearsal=rehearsal, actor=actor)
-                for actor in form.cleaned_data["called_actors"]
-            ])
-        return redirect("rehearsal-attendance", pk=pk, rehearsal_pk=rehearsal.pk)
+            # Validate and save under the lock script replacement and casting take, so neither changes in between.
+            Production.objects.select_for_update().only("pk").get(pk=pk)
+            if form.is_valid():
+                rehearsal = form.save(commit=False)
+                rehearsal.production = production
+                rehearsal.created_by = request.user
+                rehearsal.save()
+                form.save_m2m()
+                rehearsal.call(form.cleaned_data["called_actors"])
+                return redirect("rehearsal-attendance", pk=pk, rehearsal_pk=rehearsal.pk)
     return render(request, "productions/rehearsals.html", {
         "production": production, "membership": membership, "form": form,
-        "rehearsals": production.rehearsals.all(),
-        "has_actors": form.fields["called_actors"].queryset.exists(),
+        "rehearsals": production.rehearsals.with_scenes(),
+        "can_create": form.fields["scenes"].queryset.exists() or form.fields["called_actors"].queryset.exists(),
     })
 
 
@@ -330,7 +331,7 @@ def rehearsal_attendance(request, pk, rehearsal_pk):
     production, membership = _membership(request, pk)
     if membership.role not in EDITORS:
         raise Http404
-    rehearsal = get_object_or_404(production.rehearsals, pk=rehearsal_pk)
+    rehearsal = get_object_or_404(production.rehearsals.with_scenes(), pk=rehearsal_pk)
     can_record = membership.role == "stage_manager"
     if request.method == "POST" and not can_record:
         return HttpResponseForbidden("Only stage managers can record attendance.")
@@ -352,9 +353,14 @@ def rehearsal_attendance(request, pk, rehearsal_pk):
                     record.save(update_fields=["status", "recorded_by", "recorded_at"])
             messages.success(request, "Attendance saved.")
             return redirect("rehearsal-attendance", pk=pk, rehearsal_pk=rehearsal.pk)
+    characters = rehearsal.characters_by_actor()
+    for record in records:
+        record.characters = characters.get(record.actor_id, [])
+    scenes = list(rehearsal.scenes.all())
     return render(request, "productions/attendance.html", {
         "production": production, "membership": membership, "rehearsal": rehearsal,
         "records": records, "form": form, "can_record": can_record,
+        "scenes": scenes, "nobody_cast": bool(scenes) and not any(record.characters for record in records),
     })
 
 

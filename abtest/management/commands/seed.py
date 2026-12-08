@@ -6,7 +6,8 @@ Demo production. An account whose variable is missing keeps the password it has;
 a new one gets no usable password. The demo production's script breakdown is
 drafted from the script text (never the model) when none of its scenes has been
 drafted yet. The member account is cast as its first character when no character
-there has an actor.
+there has an actor. When the production has no rehearsal, one is added a week
+ahead for scenes 1 and 2.
 Run: SEED_ADMIN_PASSWORD=... SEED_MEMBER_PASSWORD=... python manage.py seed
 """
 import os
@@ -18,7 +19,7 @@ from django.utils import timezone
 
 from productions import script
 from productions.breakdown import draft_from_script
-from productions.models import Membership, Production, Scene
+from productions.models import Membership, Production, Rehearsal, Scene
 
 DEMO_SCRIPT = """SCENE 1. A rehearsal room.
 MAYA: Places, everyone. We start from the top.
@@ -81,6 +82,11 @@ class Command(BaseCommand):
         if actor and first_character and not production.characters.filter(actor__isnull=False).exists():
             first_character.actor = actor
             first_character.save(update_fields=["actor"])
+        if not production.rehearsals.exists():
+            starts_at = (timezone.now() + timedelta(days=7)).replace(hour=18, minute=0, second=0, microsecond=0)
+            rehearsal = Rehearsal.objects.create(production=production, title="Work-through, scenes 1 and 2", starts_at=starts_at, created_by=admin)
+            rehearsal.scenes.set(production.scenes.filter(number__lte=2))
+            rehearsal.call()
         if not production.has_info:
             opening = timezone.localdate() + timedelta(days=30)
             for field, value in {**DEMO_INFO, "opening_date": opening, "closing_date": opening + timedelta(days=3)}.items():
