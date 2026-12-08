@@ -151,6 +151,24 @@ line references for existing scenes. Lines include scene headings and blank
 lines, numbered from 1 within each scene. Replacing a script is blocked while
 it has cues, protecting existing references; remove cues explicitly first.
 
+## Items and tasks (US-9)
+
+Open a production's **Items & tasks** to track the props, costumes, set items and
+tasks the show needs. Each item has a name, a type (prop, costume, set or task), a
+status (Needed, In progress or Ready) and an optional responsible company member.
+Every member of the production can read the list and filter it by type. Only stage
+managers see **Add item** and **Edit**. Every other role gets a 404 on the add, edit
+and remove pages, even with a direct request, and so does an item ID from another
+production. Removing a company member keeps the items assigned to them, unassigned.
+
+To remove an item added by mistake, a stage manager opens its edit page and selects
+**Remove**. A confirmation page names the item and its type and says the removal
+cannot be undone; **Cancel** returns to the edit page. Nothing is deleted until
+**Remove** is pressed on that page. The item is then deleted and the list shows a
+message naming it.
+
+Run `python manage.py migrate` to create the items table.
+
 ## Company and admins (US-1 / issue #7)
 
 Directors and executive producers are a production's **admins**. Executive

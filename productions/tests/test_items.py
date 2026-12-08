@@ -1,6 +1,7 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 
 from productions.models import Membership, Production, ProductionItem
@@ -115,6 +116,125 @@ class ProductionItemTests(TestCase):
         self.assertIsNone(self.item.responsible)
 
     def test_items_section_is_current_on_list_and_edit_pages(self):
-        for url, mark in [(self.list_url, "page"), (self.create_url, "true"), (self.edit_url, "true")]:
+        remove_url = reverse("item-remove", args=[self.production.pk, self.item.pk])
+        for url, mark in [(self.list_url, "page"), (self.create_url, "true"), (self.edit_url, "true"), (remove_url, "true")]:
             response = self.client.get(url)
             self.assertContains(response, f'href="{self.list_url}" aria-current="{mark}"')
+
+
+class ProductionItemRemoveTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = {role: get_user_model().objects.create_user(role) for role, _ in Membership.ROLES}
+        cls.production = Production.objects.create(title="Our Town", created_by=cls.users["director"])
+        for role, user in cls.users.items():
+            Membership.objects.create(production=cls.production, user=user, role=role)
+        cls.other = Production.objects.create(title="Other show", created_by=cls.users["director"])
+        Membership.objects.create(production=cls.other, user=cls.users["stage_manager"], role="stage_manager")
+        cls.secret = ProductionItem.objects.create(production=cls.other, name="Private item", kind="prop")
+
+    def setUp(self):
+        self.item = ProductionItem.objects.create(production=self.production, name="Opening bell", kind="prop")
+        self.client.force_login(self.users["stage_manager"])
+        self.list_url = reverse("item-list", args=[self.production.pk])
+        self.edit_url = reverse("item-edit", args=[self.production.pk, self.item.pk])
+        self.remove_url = reverse("item-remove", args=[self.production.pk, self.item.pk])
+
+    def assertItemExists(self, item=None):
+        self.assertTrue(ProductionItem.objects.filter(pk=(item or self.item).pk).exists())
+
+    def test_edit_page_links_to_remove_but_add_page_does_not(self):
+        response = self.client.get(self.edit_url)
+        self.assertContains(response, f'<a class="action" href="{self.remove_url}">')
+        self.assertContains(response, "Remove</a>")
+        create = self.client.get(reverse("item-create", args=[self.production.pk]))
+        self.assertNotContains(create, "/remove/")
+
+    def test_confirmation_page_names_item_and_offers_post_and_cancel(self):
+        response = self.client.get(self.remove_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "productions/item_confirm_remove.html")
+        self.assertContains(response, "Opening bell (Prop)")
+        self.assertContains(response, "cannot be undone")
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertContains(response, '<form method="post">')
+        self.assertContains(response, '<button type="submit" class="danger">Remove</button>')
+        self.assertContains(response, f'<a class="action" href="{self.edit_url}">Cancel</a>')
+
+    def test_get_never_deletes(self):
+        for _ in range(2):
+            self.assertEqual(self.client.get(self.remove_url).status_code, 200)
+        self.assertEqual(self.client.head(self.remove_url).status_code, 200)
+        self.assertItemExists()
+
+    def test_post_deletes_item_and_returns_to_list_with_message(self):
+        keep = ProductionItem.objects.create(production=self.production, name="Blue jacket", kind="costume")
+        response = self.client.post(self.remove_url, follow=True)
+        self.assertRedirects(response, self.list_url)
+        self.assertFalse(ProductionItem.objects.filter(pk=self.item.pk).exists())
+        self.assertItemExists(keep)
+        self.assertItemExists(self.secret)
+        self.assertContains(response, '<p role="status">Opening bell was removed from items and tasks.</p>', html=True)
+        self.assertNotContains(self.client.get(self.list_url), "was removed")
+
+    def test_post_requires_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.users["stage_manager"])
+        self.assertEqual(client.post(self.remove_url).status_code, 403)
+        self.assertItemExists()
+
+    def test_second_post_for_removed_item_is_404(self):
+        self.assertRedirects(self.client.post(self.remove_url), self.list_url)
+        self.assertEqual(self.client.post(self.remove_url).status_code, 404)
+        self.assertEqual(self.client.get(self.remove_url).status_code, 404)
+
+    def test_other_roles_get_404_and_cannot_remove(self):
+        for role, user in self.users.items():
+            if role == "stage_manager":
+                continue
+            self.client.force_login(user)
+            with self.subTest(role=role):
+                self.assertEqual(self.client.get(self.remove_url).status_code, 404)
+                self.assertEqual(self.client.post(self.remove_url).status_code, 404)
+                self.assertNotContains(self.client.get(self.list_url), "/remove/")
+        self.assertItemExists()
+
+    def test_nonmembers_get_404_and_anonymous_users_go_to_login(self):
+        self.client.force_login(get_user_model().objects.create_user("outsider"))
+        self.assertEqual(self.client.get(self.remove_url).status_code, 404)
+        self.assertEqual(self.client.post(self.remove_url).status_code, 404)
+        self.client.logout()
+        for method in [self.client.get, self.client.post]:
+            with self.subTest(method=method.__name__):
+                response = method(self.remove_url)
+                self.assertRedirects(response, f"{reverse('login')}?next={self.remove_url}", fetch_redirect_response=False)
+        self.assertItemExists()
+
+    def test_item_from_another_production_is_404(self):
+        foreign_url = reverse("item-remove", args=[self.production.pk, self.secret.pk])
+        self.assertEqual(self.client.get(foreign_url).status_code, 404)
+        self.assertEqual(self.client.post(foreign_url).status_code, 404)
+        own_item_wrong_production = reverse("item-remove", args=[self.other.pk, self.item.pk])
+        self.assertEqual(self.client.post(own_item_wrong_production).status_code, 404)
+        self.assertItemExists(self.secret)
+        self.assertItemExists()
+
+    def test_item_name_is_escaped_on_confirmation_and_in_message(self):
+        self.item.name = '<script>alert("x")</script>'
+        self.item.save()
+        response = self.client.get(self.remove_url)
+        self.assertNotContains(response, "<script>alert")
+        self.assertContains(response, "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; (Prop)")
+        response = self.client.post(self.remove_url, follow=True)
+        self.assertNotContains(response, "<script>alert")
+        self.assertContains(response, "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; was removed from items and tasks.")
+
+
+class ItemsReadmeTests(SimpleTestCase):
+    def test_readme_documents_items_and_tasks_including_removal(self):
+        readme = (settings.BASE_DIR / "README.md").read_text()
+        self.assertTrue("\n## Items and tasks (US-9)\n" in readme, "README has no Items and tasks (US-9) section")
+        section = readme.split("\n## Items and tasks (US-9)\n", 1)[1].split("\n## ", 1)[0]
+        for text in ["stage manager", "Remove", "cannot be undone", "404"]:
+            with self.subTest(text=text):
+                self.assertIn(text, section)
