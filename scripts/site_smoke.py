@@ -1,8 +1,34 @@
 """Repeatable HTTP smoke check. Read-only unless --write-local is supplied.
 
-Authenticated local checks require SITE_TEST_USERNAME and SITE_TEST_PASSWORD.
-Writes create one clearly named QA production; never overwrite existing shows.
+Purpose: check that a StageCraft site answers its public pages and, on a local
+server only, that the main workflows work end to end.
+
+Inputs:
+  BASE_URL        first argument; an origin with no path, user, query or fragment
+  --write-local   also run the write checks; refused for any host but 127.0.0.1
+                  or localhost
+  --sample PATH   script text for the write checks (default tests/fixtures/qa-play.txt)
+  --report PATH   also write the results as JSON
+  SITE_TEST_USERNAME, SITE_TEST_PASSWORD             write mode: a director account
+  SITE_TEST_ACTOR_USERNAME, SITE_TEST_ACTOR_PASSWORD write mode: an actor account
+
+Read-only mode opens the public pages, the sign-in redirect and the password
+reset form. Write mode signs in as the director and creates one new, clearly
+named QA production; it never changes an existing production. In it, it imports
+and saves the sample script, drafts the breakdown from the script text, adds
+the actor to the company, creates a rehearsal, checks what the actor may open,
+makes the actor a stage manager for a while to record attendance, add a cue and
+add and remove an item, then makes them an actor again. It then casts the actor
+as MAYA, schedules a rehearsal for a scene MAYA speaks in, writes the actor a
+note, and checks My part, the note route and the Program page by role.
+
+Outputs: one PASS or FAIL line per check; exit status 1 if any check fails.
 No credentials, session cookies, or response bodies are written to the report.
+
+Run (write mode, against a disposable local database):
+  SITE_TEST_USERNAME=admin@example.com SITE_TEST_PASSWORD=... \\
+  SITE_TEST_ACTOR_USERNAME=member@example.com SITE_TEST_ACTOR_PASSWORD=... \\
+    python scripts/site_smoke.py http://127.0.0.1:8774 --write-local
 """
 import argparse
 import html
@@ -14,7 +40,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -159,13 +185,88 @@ def local_write(site, sample):
                 site.check('cue references prevent script replacement', status == 200 and 'Remove its cues' in body and 'JOSÉ' in body, status)
             else:
                 site.check('script lines available for cue selection', False, status)
+            remove_item(site, actor, base)
         finally:
             site.request(role_path, {'role': 'actor'})
         status, _, _ = actor.request(base + 'cues/new/')
         site.check('actor cannot open cue editing', status == 404, status)
     else:
         site.check('company role control available for QA member', False, status)
+    cast_and_my_part(site, actor, base, actor_username)
     print('QA data retained in the disposable local database; existing productions were untouched.')
+
+
+def remove_item(site, manager, base):
+    """As a stage manager, add an item, remove it through its edit page and the confirmation page."""
+    name = 'QA lantern'
+    status, _, body = manager.post(base + 'items/new/', {'name': name, 'kind': 'prop', 'status': 'needed', 'responsible': ''})
+    site.check('stage manager adds an item', status == 200 and f'<h3>{name}</h3>' in body, status)
+    edit = re.search(rf'href="([^"]+)" aria-label="Edit {name}"', body)
+    remove = None
+    if edit:
+        status, _, body = manager.request(html.unescape(edit[1]))
+        remove = re.search(r'href="([^"]+/remove/)"', body)
+    if not remove:
+        site.check('item edit page links to its removal', False, status)
+        return
+    remove_path = html.unescape(remove[1])
+    status, _, body = manager.request(remove_path)
+    site.check('item removal asks for confirmation', status == 200 and f'{name} (Prop) will be removed' in body, status)
+    status, _, body = manager.post(remove_path, {})
+    site.check('removed item is gone from the list', status == 200 and f'<h3>{name}</h3>' not in body and f'{name} was removed' in body, status)
+
+
+def cast_and_my_part(site, actor, base, actor_username):
+    """Cast the actor, call them by scene, write them a note, then check My part, the note route and Program."""
+    character, scene_heading = 'MAYA', 'SCENE 2. On stage.'
+    user = html.escape(actor_username)
+    status, _, cast = site.request(base + 'cast/')
+    form = next((block for block in re.findall(r'<form\b.*?</form>', cast, re.S) if f'aria-label="Actor for {character}"' in block), '')
+    option = re.search(rf'<option value="(\d+)">{re.escape(user)}</option>', form)
+    if not option:
+        site.check(f'cast form offers the actor for {character}', False, status)
+        return
+    status, _, cast = site.request(html.unescape(re.search(r'action="([^"]+)"', form)[1]), {'actor': option[1]})
+    site.check(f'cast the actor as {character}', status == 200 and re.search(rf'<strong>{character}</strong>\s*<span>{re.escape(user)}</span>', cast) is not None, status)
+
+    status, _, body = site.request(base + 'rehearsals/')
+    scene = re.search(rf'name="scenes" value="(\d+)"[^>]*>\s*\d+ · {re.escape(scene_heading)}</label>', body)
+    attendance_path = None
+    if scene:
+        starts = (datetime.now(timezone.utc) + timedelta(days=14)).strftime('%Y-%m-%dT17:00')
+        status, url, body = site.post(base + 'rehearsals/', {'title': 'QA scene rehearsal', 'starts_at': starts, 'scenes': scene[1]})
+        attendance_path = urllib.parse.urlsplit(url).path
+        called = re.search(rf'<strong>{re.escape(user)}</strong> <span class="meta">([^<]*)</span>', body)
+        site.check(f'rehearsal for a {character} scene calls the cast actor', status == 200 and '/attendance/' in attendance_path and called is not None and character in called[1].split(', '), status)
+    else:
+        site.check(f'rehearsal form offers {scene_heading}', False, status)
+
+    note_form = next((block for block in re.findall(r'<form\b.*?</form>', cast, re.S) if f'Note to {user}</label>' in block), '')
+    note_action = re.search(r'action="([^"]+/notes/)"', note_form)
+    note = 'QA note: hold the lantern higher in scene 2.'
+    if note_action:
+        note_path = html.unescape(note_action[1])
+        status, _, body = site.request(note_path, {'text': note})
+        site.check('director writes a note to the actor', status == 200 and note in body, status)
+        status, _, _ = actor.request(note_path, {'text': 'QA note the actor must not write.'})
+        site.check('actor cannot write a note with direct POST', status == 404, status)
+    else:
+        site.check('note form for the actor on the Cast page', False, status)
+
+    status, _, body = actor.request(base + 'my-part/')
+    marked = [html.unescape(text) for text in re.findall(r'<mark>(.*?)</mark>', body, re.S)]
+    site.check('My part opens for the actor', status == 200, status)
+    site.check(f'My part names {character}', status == 200 and f'<h3>{character}</h3>' in body, status)
+    site.check(f'My part shows {scene_heading}', status == 200 and re.search(rf'<h3 id="scene-\d+">\d+\. {re.escape(scene_heading)}</h3>', body) is not None, status)
+    site.check(f'My part marks a {character} line', any(text.startswith(f'{character}:') for text in marked), status)
+    site.check('My part does not mark a JOSÉ line', 'JOSÉ: We made it.' in body and not any(text.startswith('JOSÉ:') for text in marked), status)
+    site.check('My part lists the scene rehearsal', attendance_path is not None and 'QA scene rehearsal' in body, status)
+    site.check('My part shows the note', note in body, status)
+
+    status, _, body = site.request(base + 'program/')
+    site.check('director opens Program', status == 200 and re.search(r'\d+ of \d+ complete', body) is not None, status)
+    status, _, _ = actor.request(base + 'program/')
+    site.check('actor cannot open Program', status == 404, status)
 
 
 def main():
