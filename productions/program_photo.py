@@ -16,7 +16,10 @@ MAX_PIXELS = 100_000_000
 MAX_FULL_DECODE_PIXELS = 25_000_000
 DRAFT_MIN_SIDE = 1600
 ROTATED_ORIENTATIONS = {5, 6, 7, 8}
-ACCEPTED_FORMATS = {"JPEG", "PNG", "WEBP", "GIF"}
+# Pillow names a JPEG with a second embedded picture "MPO"; many phone cameras write those.
+JPEG_FORMATS = {"JPEG", "MPO"}
+ACCEPTED_FORMATS = JPEG_FORMATS | {"PNG", "WEBP", "GIF"}
+EXPORT_HINT = "Export it as a JPEG or PNG and try again."
 
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
@@ -56,12 +59,13 @@ def open_upload(upload, max_bytes, noun="photo"):
     try:
         image = Image.open(upload)
         if image.format not in ACCEPTED_FORMATS:
-            raise PhotoError(f"Upload a JPEG, PNG, WebP or GIF {noun}.")
-        limit = MAX_PIXELS if image.format == "JPEG" else MAX_FULL_DECODE_PIXELS
+            raise PhotoError(f"That {noun} is not a JPEG, PNG, WebP or GIF. {EXPORT_HINT}")
+        is_jpeg = image.format in JPEG_FORMATS
+        limit = MAX_PIXELS if is_jpeg else MAX_FULL_DECODE_PIXELS
         if image.width * image.height > limit:
             raise PhotoError(f"That {noun} has too many pixels. Choose a smaller one.")
         displayed_width = image.height if image.getexif().get(0x0112) in ROTATED_ORIENTATIONS else image.width
-        if image.format == "JPEG" and min(image.size) > DRAFT_MIN_SIDE:
+        if is_jpeg and min(image.size) > DRAFT_MIN_SIDE:
             factor = min(image.size) // DRAFT_MIN_SIDE
             image.draft("RGB", (image.width // factor, image.height // factor))
         image.load()
@@ -69,7 +73,7 @@ def open_upload(upload, max_bytes, noun="photo"):
     except Image.DecompressionBombError:
         raise PhotoError(f"That {noun} has too many pixels. Choose a smaller one.")
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
-        raise PhotoError(f"That file could not be read as an image. Upload a JPEG, PNG, WebP or GIF {noun}.")
+        raise PhotoError(f"That file could not be read as an image. {EXPORT_HINT}")
     return image, displayed_width
 
 

@@ -10,6 +10,7 @@ from django.utils import timezone
 
 EDITOR_ROLES = ("director", "stage_manager")
 ADMIN_ROLES = ("director", "executive_producer")
+PROGRAM_ROLES = ("director", "executive_producer", "stage_manager")
 
 
 def clean_text(value):
@@ -75,6 +76,10 @@ class Membership(models.Model):
     @property
     def is_admin(self):
         return self.role in ADMIN_ROLES
+
+    @property
+    def sees_program(self):
+        return self.role in PROGRAM_ROLES
 
 
 class CharacterQuerySet(models.QuerySet):
@@ -226,9 +231,18 @@ class ProgramEntry(models.Model):
     def has_photo(self):
         return bool(self.photo)
 
+    @staticmethod
+    def counts_as_complete(has_photo, bio):
+        return has_photo and bool(bio.strip())
+
     @property
     def is_complete(self):
-        return self.has_photo and bool(self.bio.strip())
+        return self.counts_as_complete(self.has_photo, self.bio)
+
+    @property
+    def missing(self):
+        parts = [("a photo", self.has_photo), ("a bio", bool(self.bio.strip()))]
+        return " and ".join(name for name, present in parts if not present)
 
     def set_photo(self, jpeg_bytes):
         self.photo = jpeg_bytes

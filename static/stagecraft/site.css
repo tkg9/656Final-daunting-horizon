@@ -28,7 +28,7 @@ small, .meta { font: 12px var(--mono); letter-spacing: 0.08em; color: var(--cue)
 strong { color: var(--ink); }
 ul { padding-left: 20px; color: var(--soft); }
 li { margin: 6px 0; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 3px; font: 500 15px/1.45 var(--display); color: var(--ink); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 3px; font: 500 16px/1.45 var(--display); color: var(--ink); }
 
 /* Buttons: the board's "STANDING BY" button */
 button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 3px; background: var(--tape); color: var(--deck); font: 800 18px/1 var(--display); font-variation-settings: 'wdth' 75; letter-spacing: 0.02em; text-transform: uppercase; cursor: pointer; }
@@ -44,11 +44,12 @@ label { font: 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercas
 input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea, select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--deck); color: var(--ink); font: 17px var(--display); }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--tape); box-shadow: 0 0 0 1px var(--tape); }
 textarea { min-height: 160px; resize: vertical; }
-input[type=checkbox], input[type=radio] { accent-color: var(--tape); width: 18px; height: 18px; }
+input[type=checkbox], input[type=radio] { flex: none; accent-color: var(--tape); width: 18px; height: 18px; }
 .helptext { font: 12px var(--mono); color: var(--muted); }
 .errorlist { margin: 0; padding: 0; list-style: none; font: 12px var(--mono); color: var(--standby); }
 form ul { list-style: none; padding: 0; }
 form ul label { display: flex; align-items: center; gap: 8px; font: 17px var(--display); letter-spacing: 0; text-transform: none; color: var(--ink); }
+form label:has(> input[type=checkbox]) { display: flex; align-items: center; gap: 8px; font: 17px var(--display); letter-spacing: 0; text-transform: none; color: var(--ink); }
 
 /* Messages: tape labels */
 [role=status], [role=alert] { display: inline-block; margin: 10px 0; padding: 7px 14px 8px 12px; background: var(--tape); color: var(--deck); font: 500 13px/1.2 var(--mono); transform: rotate(-1deg); clip-path: var(--clip-label); }
@@ -147,7 +148,7 @@ th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom
 /* Empty states, permission notes and form error summaries */
 .empty { margin: 12px 0; padding: 16px; border: 1px dashed var(--line); border-radius: 3px; color: var(--muted); }
 .note { font: 12px/1.5 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.error-summary[role=alert] { display: block; margin: 0 0 20px; padding: 14px 16px; border: 1px solid var(--standby); background: transparent; color: var(--ink); font: 15px/1.35 var(--display); transform: none; clip-path: none; }
+.error-summary[role=alert] { display: block; margin: 0 0 20px; padding: 14px 16px; border: 1px solid var(--standby); background: transparent; color: var(--ink); font: 16px/1.35 var(--display); transform: none; clip-path: none; }
 .error-summary p { margin: 0 0 6px; color: var(--standby); font: 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
 .error-summary ul { margin: 0; padding-left: 18px; color: var(--ink); }
 .error-summary a { color: var(--ink); }
@@ -189,15 +190,28 @@ ol.panel-list li { justify-content: flex-start; }
 
 .table-scroll { overflow-x: auto; }
 .cue-table th:nth-child(2), .cue-table td:nth-child(2) { min-width: 6.5em; }
+.cue-table th:nth-child(1), .cue-table td:nth-child(1) { min-width: 9em; }
+.cue-table th:nth-child(3), .cue-table td:nth-child(3) { min-width: 12em; }
+.cue-table .screen-only { white-space: nowrap; }
 .table-scroll:focus-visible { outline-offset: -3px; }
 
 @media (max-width: 700px) {
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .workspace-nav { position: static; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .workspace-nav a[aria-current] { scroll-initial-target: nearest; }
   .workspace-nav ul { display: flex; gap: 0; }
+  .workspace-nav li { flex: none; }
   .workspace-nav a { flex: none; padding: 8px; border-left: 0; border-bottom: 3px solid transparent; font-size: 12px; letter-spacing: 0.08em; }
   .workspace-nav .icon { display: none; }
   .cue-table { min-width: 560px; }
+  .site-nav a, .actions a, .action { display: inline-flex; align-items: center; min-height: 44px; }
+  .site-nav button, button.ghost { min-height: 44px; }
+  input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=file]), select { min-height: 44px; }
+  form ul label { min-height: 44px; }
+  form label:has(> input[type=checkbox]) { min-height: 44px; }
+  .workspace-main td a, .workspace-main li a, .workspace-main dd a, .back a { display: inline-flex; align-items: center; min-height: 44px; }
+  .helptext, .errorlist, [role=status], [role=alert], .entry-body small, label[for^="id_actor_"], .panel-list h3 + .meta { font-size: 16px; }
+  label[for^="id_actor_"] { overflow-wrap: anywhere; }
   .workspace-nav a:hover { border-bottom-color: var(--ink); }
   .workspace-nav a[aria-current] { border-bottom-color: var(--tape); }
 }
@@ -226,10 +240,19 @@ ol.panel-list li { justify-content: flex-start; }
   h1, h3, strong, pre, td { color: #000; }
   h2, p, th, small, .meta, ul { color: #333; }
   th, td { border-color: #999; }
+  .screen-only { display: none; }
+  .lead { color: #000; }
+  .program-book-entry { break-inside: avoid; }
 }
 
 /* Cast page: a long character name on "Remove <name>" wraps instead of overflowing */
 .company-controls button { overflow-wrap: anywhere; }
+
+/* Program book (US-15) */
+.program-book { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.program-book-entry { display: flex; gap: 20px; align-items: flex-start; margin: 0; padding: 16px 4px; border-bottom: 1px solid var(--line); }
+.program-book-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.program-book-text h3 { margin-top: 0; }
 
 /* Checkbox lists: Django renders CheckboxSelectMultiple as divs, which the form ul rule above misses. */
 .checklist > div { margin: 6px 0; }
