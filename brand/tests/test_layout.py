@@ -4,7 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.test import TestCase
 
-from .test_brand import without_print_blocks
+from .test_brand import split_print_blocks
 
 BASE = Path(settings.BASE_DIR)
 PHONE_BREAKPOINT = re.compile(r'@media\s*\(\s*max-width\s*:\s*700px\s*\)')
@@ -28,10 +28,11 @@ class PhoneLayoutTests(TestCase):
 
 
 class PrintTests(TestCase):
-    """Paper is white, so the site's light list text and yellow links have to be dark in print."""
+    """Paper is white, so text that is light or yellow on screen has to end up dark in the print rules."""
 
-    def test_print_rules_darken_list_items_and_links(self):
-        css = (BASE / 'static/stagecraft/site.css').read_text()
-        rule = r'main\.page li\s*,\s*main\.page a\s*\{\s*color\s*:\s*#000'
-        self.assertRegex(css, rule)
-        self.assertNotRegex(without_print_blocks(css), rule)
+    def test_print_rules_leave_lists_links_facts_and_names_dark(self):
+        printed = split_print_blocks((BASE / 'static/stagecraft/site.css').read_text())[1]
+        rules = re.findall(r'([^{}]+)\{[^}]*?(?<![\w-])color\s*:\s*([^;}]+)', printed)
+        for selector in ('main.page li', 'main.page a', 'main.page dd', 'main.page .company-who'):
+            colours = [colour.strip() for selectors, colour in rules if selector in [s.strip() for s in selectors.split(',')]]
+            self.assertEqual(colours[-1:], ['#000'], selector)
