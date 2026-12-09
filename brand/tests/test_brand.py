@@ -24,14 +24,17 @@ def page_templates():
                 yield name, path.read_text()
 
 
-def without_print_blocks(css):
+def split_print_blocks(css):
+    """The CSS outside the print blocks, then the CSS inside them."""
+    printed = ''
     while (match := re.search(r'@media print\s*{', css)):
         depth, end = 1, match.end()
         while depth:
             depth += {'{': 1, '}': -1}.get(css[end], 0)
             end += 1
+        printed += css[match.end():end - 1]
         css = css[:match.start()] + css[end:]
-    return css
+    return css, printed
 
 
 def render(source):
@@ -81,7 +84,7 @@ class BrandRuleTests(SimpleTestCase):
 
     def test_site_css_uses_tokens_outside_print(self):
         css = (BASE / 'static/stagecraft/site.css').read_text()
-        self.assertEqual(HEX.findall(without_print_blocks(css)), [])
+        self.assertEqual(HEX.findall(split_print_blocks(css)[0]), [])
 
     def test_icons_named_in_templates_exist(self):
         for name, source in page_templates():

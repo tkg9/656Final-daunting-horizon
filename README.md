@@ -35,6 +35,10 @@ Run the linter locally with `pipx run ruff==0.17.6 check .` (or `uvx ruff@0.17.6
 
 For repeatable hosted read checks and a local script-to-rehearsal-to-cue HTTP
 workflow, see [the script QA report and runner](docs/qa/2026-12-03-script-check.md).
+The local write mode (`--write-local`) also removes an item, casts the actor, schedules a
+rehearsal for a scene their character speaks in and one for a scene it does not, writes
+the actor a note, and checks My part (which must list only the first rehearsal), the note
+route and the Program page by role. The header of `scripts/site_smoke.py` lists every step.
 
 The test runner refuses network connections to other machines (`config/test_runner.py`), so a test that forgets to mock an outside service fails instead of calling it.
 Two tests need Postgres row locks (the daily model limit and the rehearsal create lock). On SQLite they are skipped, so a local run ends `OK (skipped=2)`; CI runs them on Postgres.
@@ -43,10 +47,12 @@ Two tests need Postgres row locks (the daily model limit and the rehearsal creat
 
 `scripts/check_layout.py` opens these pages at 390 by 844 and 1280 by 800 in Google
 Chrome: home, login (and a failed login), My productions, and for each production the
-overview, Info, Script (and a script import message), Breakdown, Rehearsals, the first
-rehearsal's Attendance, Cue sheet, Items & tasks, Company (and an invite error). The app
-has no sign-up page, so none is opened. It does not open Cast, Program or My part, which
-were added after it. It checks the rules on issue #23: no sideways
+overview, Info, Script (and a script import message), Breakdown, Cast, Rehearsals (and
+the rehearsal form with its scene checklist, after a submit the server refuses), the first
+rehearsal's Attendance, Cue sheet, Items & tasks (and the first item's removal
+confirmation, which only a stage manager can open), Program, Company (and an invite
+error), and My part as the actor account. The app has no sign-up page, so none is
+opened. It checks the rules on issue #23: no sideways
 page scroll, prose at least 16 px (on a phone also messages, help text and errors),
 phone links, buttons and fields at least 44 px tall, the section nav as a sidebar or a
 one-row tab row with the current section in view, tables and script text kept in their
@@ -64,13 +70,26 @@ Each run rewrites the screenshots in `docs/mgt656/sprints/img/` unless
 ```sh
 python manage.py seed && python manage.py runserver 127.0.0.1:8765
 LAYOUT_USERNAME=admin@example.com LAYOUT_PASSWORD=<seeded password> \
-  uv run --with playwright python scripts/check_layout.py http://127.0.0.1:8765 --no-screenshots
+LAYOUT_ACTOR_USERNAME=member@example.com LAYOUT_ACTOR_PASSWORD=<seeded password> \
+  uv run --with playwright python scripts/check_layout.py http://127.0.0.1:8765 --no-screenshots \
+  --allow-skip item-remove
 ```
 
 Add `--production ID` (repeatable) to choose which productions to check. The account
-needs to be a director in one of them (for the import message and the invite error), and
-one of them needs a rehearsal. The seeded Demo production has both: `admin@example.com`
-is its director and `seed` adds a rehearsal.
+needs to be a director in one of them (for the import message and the invite error), one
+of them needs a rehearsal and a script, and the actor account needs the actor role in
+each of them (for My part). The seeded Demo production has a script and a rehearsal, with
+`admin@example.com` as its director and `member@example.com` as its actor. Without `LAYOUT_ACTOR_USERNAME` and `LAYOUT_ACTOR_PASSWORD`
+My part is not measured, which fails unless `--allow-skip my-part` is given. A wrong
+actor password stops the run with exit status 2 before any page is measured. The item
+removal confirmation needs a production where the account is a stage manager and there
+is an item. The seeded data has none, which is why the example above has
+`--allow-skip item-remove`.
+
+The rehearsal form is submitted with a start time but no title, scene or actor, so the
+server's validation refuses it for two separate reasons and nothing is saved. If the
+server ever accepts it, a rehearsal may have been saved: the run fails with a line that
+says so and does not measure that page. Delete that rehearsal by hand.
 
 ## Logs and hosted settings
 
