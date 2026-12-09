@@ -149,6 +149,12 @@ production's number, shown in the address bar after opening it from `/production
 - **View tests** with Django's test client for every page and form: role
   permissions (including direct POSTs from the wrong role and IDs from another
   production), CSRF-protected writes, and error messages.
+- **Local end-to-end run**, between view tests and checks by hand:
+  `scripts/site_smoke.py --write-local` signs in over HTTP on a disposable local copy
+  and walks the Sprint 4 flows end to end (script import, breakdown, casting,
+  rehearsals by scene, attendance, cues, items, a note, My part and Program by role),
+  49 checks ([#77](https://github.com/tkg9/656Final-daunting-horizon/pull/77)). It
+  refuses any host but `127.0.0.1` or `localhost`.
 - **A/B rule tests**: one or more tests for each rule in the course's A/B section,
   including a click made under production settings (HTTPS behind the proxy, CSRF on)
   and a simulated bot run, plus tests for `clear_abtest_visits`
@@ -174,9 +180,16 @@ production's number, shown in the address bar after opening it from `/production
 - **Not tested automatically:** the Google Drive picker and Google sign-in against
   real Google (they need a browser and a real account; checked by hand on
   staging), and layout in a real browser. CI has no browser, so
-  `scripts/check_layout.py` measures pages at phone and desktop width on a local copy
-  ([#60](https://github.com/tkg9/656Final-daunting-horizon/pull/60)). On this branch it
-  measures every page except Cast, Program and My part.
+  `scripts/check_layout.py` measures pages at 390 and 1280 px wide on a local copy
+  ([#60](https://github.com/tkg9/656Final-daunting-horizon/pull/60),
+  [#77](https://github.com/tkg9/656Final-daunting-horizon/pull/77)): home, login, a
+  failed login, My productions, and in each production the overview, Info, Script,
+  Breakdown, Cast, Rehearsals, the first rehearsal's attendance, Cue sheet, Items &
+  tasks, Program and Company, plus the rehearsal form with its error summary. My part
+  is measured only with an actor account (`LAYOUT_ACTOR_USERNAME`), and the item
+  removal confirmation only with a stage manager account in a production that has an
+  item. The script's own tests, with a stand-in browser, are in
+  `brand/tests/test_layout_script.py`.
 
-614 tests, run with `python manage.py test`, up from 145 in the Sprint 3 report. On
+630 tests, run with `python manage.py test`, up from 145 in the Sprint 3 report. On
 SQLite the two Postgres-only tests are skipped; CI runs all of them on Postgres.
