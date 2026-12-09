@@ -360,6 +360,10 @@ deletes their notes. `python manage.py seed` adds one note from `admin@example.c
 `member@example.com` when the member has none. Run `python manage.py migrate` to add the notes
 table.
 
+On a printed My part the actor's own lines are bold and underlined (#73). Printed pages show
+notes, scene links, cast and company names and Info facts in dark text (#75). Forms are not
+restyled for print.
+
 ## Script-line cues (US-8)
 
 Open a production's **Cue sheet**. Stage managers can add, edit, and delete
