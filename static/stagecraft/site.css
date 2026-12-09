@@ -239,6 +239,7 @@ ol.panel-list li { justify-content: flex-start; }
   .cue-table { min-width: 0; }
   h1, h3, strong, pre, td { color: #000; }
   h2, p, th, small, .meta, ul { color: #333; }
+  main.page li, main.page a, main.page dd, main.page .company-who { color: #000; }
   th, td { border-color: #999; }
   .screen-only { display: none; }
   .lead { color: #000; }
