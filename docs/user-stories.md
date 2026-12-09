@@ -2,8 +2,8 @@
 
 Format: **As a** <role>, **I want** <action>, **so that** <outcome>.
 Each story is a GitHub issue labeled `user story` on the team Project board, which
-has one iteration per sprint. Sprint is the iteration the story was finished in; a
-story that moved from one sprint to the next says so.
+has one iteration per sprint. Sprint is the iteration or iterations the work was done
+in; a story that moved from one sprint to the next says so.
 
 | ID | Story | Sprint | Status |
 |----|-------|--------|--------|
