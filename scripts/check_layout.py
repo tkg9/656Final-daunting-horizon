@@ -9,6 +9,12 @@ Inputs:
                       http://localhost[:port], with no path, user, query or fragment
   LAYOUT_USERNAME     an account that is a member of the productions checked
   LAYOUT_PASSWORD     its password (read from the environment, never stored)
+  LAYOUT_ACTOR_USERNAME, LAYOUT_ACTOR_PASSWORD
+                      optional: an account with the actor role in the productions
+                      checked, for My part. Set both or neither. Without them My
+                      part is not measured, which fails unless --allow-skip my-part.
+                      The actor signs in once before anything is measured; a
+                      wrong password stops the run with exit status 2.
   --production ID     production to check; repeat to check several. Default:
                       the first card on My productions. Screenshots come from
                       the first production.
@@ -17,21 +23,31 @@ Inputs:
   --no-screenshots    measure only; otherwise the screenshots are rewritten
 
 Pages: home, login, login error, My productions, and per production the
-overview, Info, Script, Breakdown, Rehearsals, Attendance (first rehearsal),
-Cue sheet, Items & tasks, Company, a Script import message and a Company invite
-error. The app has no
-sign-up page, so none is opened.
+overview, Info, Script, Breakdown, Cast, Rehearsals, Attendance (first
+rehearsal), Cue sheet, Items & tasks, Program, Company and, as the actor, My
+part. Once at each width: the rehearsal form with its scene checklist and an
+error (rehearsal-form) and the first item's removal confirmation (item-remove,
+stage managers only). Once on the phone: a Script import message and a Company
+invite error. The app has no sign-up page, so none is opened.
 
 Outputs: a table on stdout; exit status 1 if any rule fails or a page is not
 measured, 2 on bad input. Screenshots go to docs/mgt656/sprints/img/ as
 <page>-phone.png, plus <page>-desktop.png for the overview, Script and Cue sheet.
 Side effects: logs in, and on the phone submits a wrong password and an unknown
 company email to show the error summaries, and imports a two-line text file into
-the Script page to show its status message. Nothing is saved by any of them.
+the Script page to show its status message, and at each width opens an item's
+removal page without pressing Remove. Nothing is saved by any of them.
+At each width it also submits the rehearsal form with a start time but no
+title, no scene and no actor. The server's validation refuses that for two
+separate reasons, so nothing is saved. If the server accepts it anyway (the page
+moves to an attendance page, or the form and its error summary are gone), a
+rehearsal may have been saved: the run records that as a failure saying so,
+does not measure the page, and the rehearsal must be deleted by hand.
 
 Run (needs Google Chrome; if it will not launch, run
 `uv run --with playwright playwright install chromium` and pass --bundled):
   LAYOUT_USERNAME=admin@example.com LAYOUT_PASSWORD=... \\
+  LAYOUT_ACTOR_USERNAME=member@example.com LAYOUT_ACTOR_PASSWORD=... \\
     uv run --with playwright python scripts/check_layout.py http://127.0.0.1:8765
 """
 import argparse
@@ -39,6 +55,7 @@ import os
 import re
 import secrets
 import sys
+from collections import namedtuple
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -51,10 +68,12 @@ SHOT_MAX_HEIGHT = {'phone': 2400, 'desktop': 1400}
 MIN_TEXT = 16
 MIN_CONTROL = 44
 PRODUCTION_PAGES = [
-    ('overview', ''), ('info', 'info/'), ('script', 'script/'), ('breakdown', 'breakdown/'),
+    ('overview', ''), ('info', 'info/'), ('script', 'script/'), ('breakdown', 'breakdown/'), ('cast', 'cast/'),
     ('rehearsals', 'rehearsals/'), ('attendance', None), ('cue-sheet', 'cues/'), ('items', 'items/'),
-    ('company', 'company/'),
+    ('program', 'program/'), ('company', 'company/'),
 ]
+ACTOR_ENV = ('LAYOUT_ACTOR_USERNAME', 'LAYOUT_ACTOR_PASSWORD')
+ACTOR_LOGIN_FAILED = f'Actor login failed: check {ACTOR_ENV[0]} and {ACTOR_ENV[1]}.'
 
 
 def local_base_url(url):
@@ -195,13 +214,13 @@ MEASURE = r"""
       if (fr.width < contentWidth(container) - 1) out.problems.push(`field not full width (${Math.round(fr.width)} of ${Math.round(contentWidth(container))}px): ${describe(field)}`);
       if (lr.bottom > fr.top + 1) out.problems.push(`label not above field: ${describe(label)}`);
     }
-    out.errorBoxes = 0;
-    for (const box of main.querySelectorAll('.error-summary, .errorlist')) {
-      if (!visible(box)) continue;
-      out.errorBoxes += 1;
-      const r = box.getBoundingClientRect();
-      if (r.left < -0.5 || r.right > vw + 0.5) out.problems.push(`error summary off screen: ${describe(box)}`);
-    }
+  }
+  out.errorBoxes = 0;
+  for (const box of main.querySelectorAll('.error-summary, .errorlist')) {
+    if (!visible(box)) continue;
+    out.errorBoxes += 1;
+    const r = box.getBoundingClientRect();
+    if (r.left < -0.5 || r.right > vw + 0.5) out.problems.push(`error summary off screen: ${describe(box)}`);
   }
   return out;
 }
@@ -238,7 +257,7 @@ def check(name, width, m, expect_errors=False):
     if expect_errors and not m.get('errorBoxes'):
         fails.append('expected an error summary, none shown')
     controls = f"{m['minControl']:g}" if m.get('minControl') is not None else '-'
-    forms = '-'
+    forms = f"{m['errorBoxes']} error box" if m.get('errorBoxes') else '-'
     if width == 'phone' and (m['fields'] or m.get('errorBoxes')):
         forms = f"{m['fields']} fields" + (f", {m['errorBoxes']} error box" if m.get('errorBoxes') else '')
     min_text = f"{m['minText']:g}" if m['minText'] is not None else '-'
@@ -262,6 +281,11 @@ class Run:
         self.skipped.append(f'{name} {width}')
         if not allowed:
             self.failures.append(f'{name} {width}: not measured ({reason})')
+
+    def fail(self, name, width, reason):
+        """Record a failure for a page that must not be measured; --allow-skip does not cover it."""
+        self.rows.append([name, width, '-', '-', '-', '-', '-', '-', f'FAIL: {reason}'])
+        self.failures.append(f'{name} {width}: {reason}')
 
     def visit(self, page, name, width, path, shot=None):
         """Open path and measure it; a page that does not return 200 counts as not measured."""
@@ -310,11 +334,119 @@ def log_in(page, base, username, password):
     return '/login/' not in page.url
 
 
-def check_width(browser, run, width, username, password, production_ids):
-    size = PHONE if width == 'phone' else DESKTOP
+def actor_account(environ):
+    """The actor account for My part as (username, password), or None when neither variable is set."""
+    username, password = (environ.get(name) for name in ACTOR_ENV)
+    if bool(username) != bool(password):
+        print(f'Set both {ACTOR_ENV[0]} and {ACTOR_ENV[1]}, or neither.', file=sys.stderr)
+        sys.exit(2)
+    return (username, password) if username else None
+
+
+def new_page(browser, width):
     phone = width == 'phone'
-    context = browser.new_context(viewport=size, device_scale_factor=1, is_mobile=phone, has_touch=phone)
-    page = context.new_page()
+    context = browser.new_context(viewport=PHONE if phone else DESKTOP, device_scale_factor=1, is_mobile=phone, has_touch=phone)
+    return context, context.new_page()
+
+
+def suffix(pk, production_ids):
+    """The row-name suffix for a production: ' #ID' when several productions are checked."""
+    return f' #{pk}' if len(production_ids) > 1 else ''
+
+
+def import_message(run, page, name, width):
+    """Script: import a two-line text file and measure the status message. Nothing is saved."""
+    if not page.query_selector('#script-import'):
+        return False
+    page.set_input_files('#script-import input[type=file]', files=[
+        {'name': 'layout-check.txt', 'mimeType': 'text/plain', 'buffer': b'SCENE 1. A test.\nA: Hello.\n'}])
+    with page.expect_navigation():
+        page.click('#script-import button[type=submit]')
+    run.measure(page, name, width, expect_status=True)
+    return True
+
+
+def rehearsal_form_error(run, page, name, width):
+    """Rehearsals: submit the form with no title, scene or actor, which the server refuses, and measure its errors."""
+    if not page.query_selector('main input[name=scenes]'):
+        return False
+    page.evaluate("document.querySelector('main form[method=post]').noValidate = true")
+    page.fill('#id_title', '')
+    page.fill('#id_starts_at', '2030-01-07T18:00')
+    with page.expect_navigation():
+        page.click('main form[method=post] button[type=submit]')
+    path = urlparse(page.url).path
+    if '/attendance/' in path or not (page.query_selector('main .error-summary') and page.query_selector('main input[name=scenes]')):
+        run.fail(name, width, f'the server did not refuse the rehearsal form (now on {path}); a rehearsal may have been saved')
+        return True
+    run.measure(page, name, width, expect_errors=True)
+    return True
+
+
+def item_removal(run, page, name, width):
+    """Items & tasks: open the first item's removal confirmation through its edit page, without removing it."""
+    edit = page.query_selector('main a[aria-label^="Edit "]')
+    if not edit or run.goto(page, urlparse(edit.get_attribute('href')).path) != 200:
+        return False
+    remove = page.query_selector('main a[href$="/remove/"]')
+    if not remove:
+        return False
+    run.visit(page, name, width, urlparse(remove.get_attribute('href')).path)
+    return True
+
+
+def invite_error(run, page, name, width):
+    """Company: invite an unknown email and measure the error summary. Nothing is saved."""
+    if not page.query_selector('form[action$="/invite/"]'):
+        return False
+    page.fill('#id_email', 'nobody@example.invalid')
+    with page.expect_navigation():
+        page.click('form[action$="/invite/"] button[type=submit]')
+    run.measure(page, name, width, expect_errors=True)
+    return True
+
+
+Extra = namedtuple('Extra', 'name phone_only measure missing')
+# Extra states measured once per width, on the first production whose page (the key) allows them.
+# Each measure function returns whether it measured; this order is the order of the skip rows.
+EXTRAS = {
+    'company': Extra('company-error', True, invite_error, 'no production where the account can invite'),
+    'script': Extra('script-import', True, import_message, 'no production where the account can import a script'),
+    'rehearsals': Extra('rehearsal-form', False, rehearsal_form_error, 'no rehearsal form with a scene checklist'),
+    'items': Extra('item-remove', False, item_removal, 'no item the account can remove (stage managers only)'),
+}
+
+
+def actor_logs_in(browser, base, actor):
+    """Sign in once as the actor before anything is measured, so a wrong password stops the run at once."""
+    context, page = new_page(browser, 'desktop')
+    try:
+        return log_in(page, base, *actor)
+    finally:
+        context.close()
+
+
+def check_my_part(browser, run, width, production_ids, *, actor):
+    """Measure My part in each production, signed in as the actor in a browser context of its own."""
+    if actor is None:
+        for pk in production_ids:
+            run.skip('my-part' + suffix(pk, production_ids), width, f'{ACTOR_ENV[0]} and {ACTOR_ENV[1]} not set')
+        return
+    context, page = new_page(browser, width)
+    try:
+        if not log_in(page, run.base, *actor):
+            sys.exit(ACTOR_LOGIN_FAILED)
+        for index, pk in enumerate(production_ids):
+            shot = 'my-part' if index == 0 and width == 'phone' else None
+            run.visit(page, 'my-part' + suffix(pk, production_ids), width, f'/productions/{pk}/my-part/', shot)
+    finally:
+        context.close()
+
+
+def check_width(browser, run, width, production_ids, *, account, actor):
+    phone = width == 'phone'
+    username, password = account
+    context, page = new_page(browser, width)
     shoot = phone
 
     run.visit(page, 'home', width, '/', 'home' if shoot else None)
@@ -333,42 +465,30 @@ def check_width(browser, run, width, username, password, production_ids):
             sys.exit('No production found on My productions; pass --production.')
         production_ids = [int(re.search(r'/productions/(\d+)/', link.get_attribute('href')).group(1))]
 
-    invite_checked = import_checked = not phone
+    pending = {key: extra for key, extra in EXTRAS.items() if phone or not extra.phone_only}
     for index, pk in enumerate(production_ids):
-        suffix = f' #{pk}' if len(production_ids) > 1 else ''
         attendance = None
         for name, path in PRODUCTION_PAGES:
             if path is None:
                 path = attendance
                 if path is None:
-                    run.skip(name + suffix, width, 'no rehearsal to open')
+                    run.skip(name + suffix(pk, production_ids), width, 'no rehearsal to open')
                     continue
             else:
                 path = f'/productions/{pk}/{path}'
             shot = name if index == 0 and (phone or name in DESKTOP_SHOTS) else None
-            if not run.visit(page, name + suffix, width, path, shot):
+            if not run.visit(page, name + suffix(pk, production_ids), width, path, shot):
                 continue
-            if name == 'script' and not import_checked and page.query_selector('#script-import'):
-                page.set_input_files('#script-import input[type=file]', files=[
-                    {'name': 'layout-check.txt', 'mimeType': 'text/plain', 'buffer': b'SCENE 1. A test.\nA: Hello.\n'}])
-                with page.expect_navigation():
-                    page.click('#script-import button[type=submit]')
-                run.measure(page, 'script-import' + suffix, width, expect_status=True)
-                import_checked = True
             if name == 'rehearsals':
                 link = page.query_selector('main a[href*="/attendance/"]')
                 attendance = link and urlparse(link.get_attribute('href')).path
-            if name == 'company' and not invite_checked and page.query_selector('form[action$="/invite/"]'):
-                page.fill('#id_email', 'nobody@example.invalid')
-                with page.expect_navigation():
-                    page.click('form[action$="/invite/"] button[type=submit]')
-                run.measure(page, 'company-error' + suffix, width, expect_errors=True)
-                invite_checked = True
-    if not invite_checked:
-        run.skip('company-error', width, 'no production where the account can invite')
-    if not import_checked:
-        run.skip('script-import', width, 'no production where the account can import a script')
+            extra = pending.get(name)
+            if extra and extra.measure(run, page, extra.name + suffix(pk, production_ids), width):
+                del pending[name]
+    for extra in pending.values():
+        run.skip(extra.name, width, extra.missing)
     context.close()
+    check_my_part(browser, run, width, production_ids, actor=actor)
     return production_ids
 
 
@@ -391,6 +511,7 @@ def main():
     if not username or not password:
         print('Set LAYOUT_USERNAME and LAYOUT_PASSWORD.', file=sys.stderr)
         sys.exit(2)
+    actor = actor_account(os.environ)
 
     from playwright.sync_api import sync_playwright
 
@@ -400,8 +521,11 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch() if args.bundled else p.chromium.launch(channel='chrome')
         try:
-            ids = check_width(browser, run, 'phone', username, password, args.production)
-            check_width(browser, run, 'desktop', username, password, ids)
+            if actor and not actor_logs_in(browser, base, actor):
+                print(ACTOR_LOGIN_FAILED, file=sys.stderr)
+                sys.exit(2)
+            ids = check_width(browser, run, 'phone', args.production, account=(username, password), actor=actor)
+            check_width(browser, run, 'desktop', ids, account=(username, password), actor=actor)
         finally:
             browser.close()
 
