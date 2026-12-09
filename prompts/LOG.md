@@ -16,3 +16,4 @@ Newest at the bottom. The person running a prompt updates its row.
 | [Program photo upload](2026-12-07-tkg9-program-photo-upload.md) | tkg9 | 2026-12-07 | in progress | 2026-12-07 | [#72](https://github.com/tkg9/656Final-daunting-horizon/pull/72) | Bug #69 |
 | [Schedule rehearsals for chosen scenes](2026-12-07-tkg9-us5-rehearsal-scenes.md) | tkg9 | 2026-12-07 | in progress | 2026-12-07 | [#71](https://github.com/tkg9/656Final-daunting-horizon/pull/71) | US-5 (#12, #47, #48), stacked on #68 |
 | [My part page for actors and notes from the director](2026-12-07-tkg9-us7-my-part.md) | tkg9 | 2026-12-07 | in progress | 2026-12-07 | [#73](https://github.com/tkg9/656Final-daunting-horizon/pull/73) | US-7 (#14, #49, #50), stacked on #71 |
+| [My part: print the notes and scene links in dark text](2026-12-07-tkg9-my-part-print.md) | tkg9 | 2026-12-07 | in review | 2026-12-07 | [#75](https://github.com/tkg9/656Final-daunting-horizon/pull/75) | Bug #74 |
