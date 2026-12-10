@@ -21,6 +21,7 @@ python manage.py runserver   # http://127.0.0.1:8000
 
 Without `DATABASE_URL` the app uses a local SQLite file; staging uses Postgres.
 `seed` creates `admin@example.com` and `member@example.com` with the passwords in `SEED_ADMIN_PASSWORD` and `SEED_MEMBER_PASSWORD`. Choose your own for local use; no password is kept in the repo. `seed` also runs without them: an account whose variable is missing keeps the password it has, and a new one cannot log in until the variable is set.
+`seed` also creates the Demo production, with the admin account as director and the member account as actor, and fills in what is still empty: its info, a breakdown drafted from the script text, the member cast as the first character, a rehearsal a week ahead for scenes 1 and 2, and one note from the director. Staging runs `migrate` and `seed` on every deploy (`build.sh`, named in `render.yaml`).
 Set `OPENROUTER_API_KEY` to draft script breakdowns with OpenRouter. With no key, pressing Draft breakdown drafts from the script text. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`, and `AI_DAILY_CALL_LIMIT` (default 40) caps model requests per account in any 24 hours.
 
 ## Test
@@ -40,33 +41,7 @@ the actor a note, and checks My part (which must list only the first rehearsal),
 route and the Program page by role. The header of `scripts/site_smoke.py` lists every step.
 
 The test runner refuses network connections to other machines (`config/test_runner.py`), so a test that forgets to mock an outside service fails instead of calling it.
-
-## Logs and hosted settings
-
-Errors and one line per request go to stdout (`LOGGING` in `config/settings.py`, `gunicorn.conf.py`). The request line has the method, path, status and time, without the query string.
-Gunicorn serves requests on four threads, so a request that waits on the model does not hold up the rest of the site.
-With `DEBUG=0` the app does not start unless `SECRET_KEY` is set. The hosted services also set `ALLOWED_HOSTS`, `DATABASE_URL` and the two seed passwords.
-
-## Deploying
-
-Staging (`https://daunting-horizon-staging.onrender.com`) deploys on every merge to `main`.
-Production (`https://stagecraft.stream`) does not. It is promoted on purpose, one commit at a time, after staging has served that commit and passed the smoke check:
-
-```sh
-export RENDER_API_KEY=...                  # from the Render dashboard; never commit it
-export RENDER_STAGING_SERVICE_ID=srv-...
-export RENDER_PRODUCTION_SERVICE_ID=srv-...
-scripts/promote.sh --dry-run <commit>      # every check, no deploy
-scripts/promote.sh <commit>
-```
-
-The script refuses a commit that is not on `main`, refuses when staging is serving a different commit or fails `scripts/site_smoke.py`, prints the commit production is on, waits until the deploy is live or has failed, and then runs the same smoke check against production. It must not be run with `bash -x`, which would print the key; it refuses if it is.
-
-To roll back, promote the commit production was on before: `scripts/promote.sh --rollback <previous commit>`. The script printed that commit before it deployed, and prints the exact command if production fails its check. A rollback skips the staging checks. Migrations are not reversed, so read the migrations in between before rolling back across one.
-
-Do not promote while the course's A/B run is in progress. Production has to stay up and unchanged for it.
-
-Production sets `DEBUG=0`, `SECRET_KEY`, `ALLOWED_HOSTS=stagecraft.stream,www.stagecraft.stream,daunting-horizon.onrender.com`, its own `DATABASE_URL`, the two seed passwords, `OPENROUTER_API_KEY` and the Google sign-in variables. `render.yaml` describes staging.
+Two tests need Postgres row locks (the daily model limit and the rehearsal create lock). On SQLite they are skipped, so a local run ends `OK (skipped=2)`; CI runs them on Postgres.
 
 ## Phone and desktop check (US-10)
 
@@ -103,7 +78,8 @@ LAYOUT_ACTOR_USERNAME=member@example.com LAYOUT_ACTOR_PASSWORD=<seeded password>
 Add `--production ID` (repeatable) to choose which productions to check. The account
 needs to be a director in one of them (for the import message and the invite error), one
 of them needs a rehearsal and a script, and the actor account needs the actor role in
-each of them (for My part). Without `LAYOUT_ACTOR_USERNAME` and `LAYOUT_ACTOR_PASSWORD`
+each of them (for My part). The seeded Demo production has a script and a rehearsal, with
+`admin@example.com` as its director and `member@example.com` as its actor. Without `LAYOUT_ACTOR_USERNAME` and `LAYOUT_ACTOR_PASSWORD`
 My part is not measured, which fails unless `--allow-skip my-part` is given. A wrong
 actor password stops the run with exit status 2 before any page is measured. The item
 removal confirmation needs a production where the account is a stage manager and there
@@ -115,9 +91,37 @@ server's validation refuses it for two separate reasons and nothing is saved. If
 server ever accepts it, a rehearsal may have been saved: the run fails with a line that
 says so and does not measure that page. Delete that rehearsal by hand.
 
+## Logs and hosted settings
+
+Errors and one line per request go to stdout (`LOGGING` in `config/settings.py`, `gunicorn.conf.py`). The request line has the method, path, status and time, without the query string.
+Gunicorn serves requests on four threads, so a request that waits on the model does not hold up the rest of the site.
+With `DEBUG=0` the app does not start unless `SECRET_KEY` is set. The hosted services also set `ALLOWED_HOSTS`, `DATABASE_URL` and the two seed passwords.
+
+## Deploying
+
+Staging (`https://daunting-horizon-staging.onrender.com`) deploys on every merge to `main`.
+Production (`https://stagecraft.stream`) does not. It is promoted on purpose, one commit at a time, after staging has served that commit and passed the smoke check:
+
+```sh
+export RENDER_API_KEY=...                  # from the Render dashboard; never commit it
+export RENDER_STAGING_SERVICE_ID=srv-...
+export RENDER_PRODUCTION_SERVICE_ID=srv-...
+scripts/promote.sh --dry-run <commit>      # every check, no deploy
+scripts/promote.sh <commit>
+```
+
+The script refuses a commit that is not on `main`, refuses when staging is serving a different commit or fails `scripts/site_smoke.py`, prints the commit production is on, waits until the deploy is live or has failed, and then runs the same smoke check against production. It must not be run with `bash -x`, which would print the key; it refuses if it is.
+
+To roll back, promote the commit production was on before: `scripts/promote.sh --rollback <previous commit>`. The script printed that commit before it deployed, and prints the exact command if production fails its check. A rollback skips the staging checks. Migrations are not reversed, so read the migrations in between before rolling back across one.
+
+Do not promote while the course's A/B run is in progress. Production has to stay up and unchanged for it.
+
+Production sets `DEBUG=0`, `SECRET_KEY`, `ALLOWED_HOSTS=stagecraft.stream,www.stagecraft.stream,daunting-horizon.onrender.com`, its own `DATABASE_URL`, the two seed passwords, `OPENROUTER_API_KEY` and the Google sign-in variables. `render.yaml` describes staging.
+
 ## Workflow
 
-Branch, pull request, one teammate's review, merge. No direct pushes to `main`.
+Branch, pull request, one teammate's review, merge. No direct pushes to `main`. A pull
+request merged without a teammate's approval carries a comment saying why.
 
 ## A/B test page
 
@@ -163,113 +167,17 @@ After that, do not open `/bdcabb0` on production: every visit is stored.
 
 ## Production workspace (US-10)
 
-Inside a production, every page shares a section nav (Overview, Info, Script, Rehearsals,
-Cue sheet, Company) from `productions/templates/productions/_workspace.html`: a left sidebar
-on desktop and a tab row at 700px and below. Rehearsals appears only for directors
-and stage managers. The overview shows panels for scenes, company, upcoming
+Inside a production, every page shares a section nav (Overview, My part, Info, Script, Cast,
+Rehearsals, Cue sheet, Items & tasks, Program, Company) from
+`productions/templates/productions/_workspace.html`: a left sidebar on desktop and a tab row
+at 700px and below. My part appears only for actors, Rehearsals only for directors and stage
+managers, and Program only for directors, executive producers and stage managers. The overview shows panels for scenes, company, upcoming
 rehearsals (editors only), the cue sheet and a production Info summary, under the Program entry checklist. The
 Script page shows the full scene text read-only to every member; only directors and
 stage managers see the import and edit forms. My productions is a card grid with a
 title search that needs JavaScript and otherwise shows every card.
 
-## Rehearsal attendance (US-6)
-
-Directors and stage managers can open a production and select **Rehearsals and
-attendance**. Create a rehearsal with a title, UTC start time, and called actors
-selected from that production's actor memberships. Stage managers can mark each
-actor Present, Absent, or Not recorded and save corrections. Directors can view
-the saved record; actors and crew cannot access or change attendance. Records
-show the last recorder and timestamp. New rehearsals start with attendance
-unrecorded, so missing data is not counted as absence.
-
-Run `python manage.py migrate` before using this feature. It adds the minimal
-rehearsal/roster foundation for attendance; scene selection is described in the
-next section. Assign production roles through the
-Membership model using the existing team setup.
-
-## Rehearsal scenes and call list (US-5)
-
-When a director or stage manager creates a rehearsal, the form lists this production's scenes
-in script order, each with its number and heading, and an optional **Also call** list of the
-company's actors. Every actor cast in a character who speaks in a chosen scene gets one
-attendance row, once even when they are in several chosen scenes; actors not cast in those
-scenes are left off unless they are ticked under **Also call**. A rehearsal needs at least one
-scene or one actor. The server refuses a scene from another production, and an actor who is
-not in this company or does not have the actor role, with a message, and saves nothing. The
-rehearsal, its scenes and its attendance rows are saved in one transaction, under the same
-production lock that script replacement and casting take.
-
-The rehearsal list and the attendance page show each rehearsal's scenes. The attendance page
-lists each called person with the character or characters that put them there, worked out
-from the rehearsal's scenes and the current casting each time the page is shown; someone
-called only through **Also call**, or whose casting has changed since, shows "Also called".
-When nobody is cast in the chosen scenes, the rehearsal is still created. Whenever a rehearsal has
-scenes and nobody on its call list is cast in them, the page says so, with a link to **Cast**.
-People cast after a rehearsal is created are not added to its call list. Replacing the script keeps every rehearsal and its attendance but
-drops its scene list, so everyone on it then shows "Also called". Who may open the rehearsal
-pages and record attendance is unchanged, and start times stay in UTC.
-
-`Character.objects.cast_in(scenes)` and `Rehearsal.characters_by_actor()` in
-`productions/models.py` work out who is called; `Rehearsal.objects.upcoming_for(user)` lists the
-rehearsals from now on that a user is called to, in productions they are still a member of,
-soonest first, with their scenes.
-`python manage.py seed` adds one Demo production rehearsal a week ahead for scenes 1 and 2
-when the production has no rehearsal. Run `python manage.py migrate` to add the rehearsal scenes table.
-
-## Script-line cues (US-8)
-
-Open a production's **Cue sheet**. Stage managers can add, edit, and delete
-lighting, sound, and set cues by selecting a stored scene/line reference and
-entering a label and instruction. All company members can read the sheet;
-only stage managers can edit it. Cues are ordered by scene number, line
-number, then creation ID for cues on the same line.
-
-Select **Print cue sheet** to open the browser print dialog (including Save as
-PDF). Print styling hides navigation and editing controls and repeats table
-headers. Run `python manage.py migrate` to create the cue tables and backfill
-line references for existing scenes. Lines include scene headings and blank
-lines, numbered from 1 within each scene. Replacing a script is blocked while
-it has cues, protecting existing references; remove cues explicitly first.
-
-## Items and tasks (US-9)
-
-Open a production's **Items & tasks** to track the props, costumes, set items and
-tasks the show needs. Each item has a name, a type (prop, costume, set or task), a
-status (Needed, In progress or Ready) and an optional responsible company member.
-Every member of the production can read the list and filter it by type. Only stage
-managers see **Add item** and **Edit**. Every other role gets a 404 on the add, edit
-and remove pages, even with a direct request, and so does an item ID from another
-production. Removing a company member keeps the items assigned to them, unassigned.
-
-To remove an item added by mistake, a stage manager opens its edit page and selects
-**Remove**. A confirmation page names the item and its type and says the removal
-cannot be undone; **Cancel** returns to the edit page. Nothing is deleted until
-**Remove** is pressed on that page. The item is then deleted and the list shows a
-message naming it.
-
-Run `python manage.py migrate` to create the items table.
-
-## Company and admins (US-1 / issue #7)
-
-Directors and executive producers are a production's **admins**. Executive
-producer is a role with company powers only: it does not allow script, rehearsal
-or cue editing (those stay with directors and stage managers). Every member can open
-**Company** to see who is in the production; only admins see the controls.
-
-Admins can add an existing active account by email with a role (email matching
-ignores case; unknown, inactive or ambiguous accounts are rejected; no email is
-sent), change any member's role with the role list and **Save**, and **Remove** a
-member through a confirmation page. Existing members keep their role if invited
-again. A production must always keep at least one admin: removing or demoting the
-last director or executive producer is refused, so an admin can change their own
-role or leave only while another admin remains. Removing a member deletes their
-membership and program entry (photo and bio); rehearsal attendance and other
-records for that account are kept. Non-admins get a 404 on every change, and
-production roles do not grant Django admin privileges.
-
-Run `python manage.py migrate` to add the executive producer role.
-
-## Production info and poster
+## Production info and poster (US-14)
 
 **Info** (second in the production nav, readable by every member) holds the
 tagline, synopsis, venue, opening and closing dates, an optional ticket link
@@ -286,7 +194,7 @@ replace or remove the poster.
 Run `python manage.py migrate` to add the info and poster columns. `python manage.py seed`
 fills the Demo production's info once and leaves later edits alone.
 
-## Script import
+## Script import (US-12)
 
 On a production's script page, directors and stage managers can **Import file**
 (.txt, .fountain, .docx or .pdf, up to 5 MB) or **Choose from Google Drive** (a
@@ -369,6 +277,48 @@ than actor, their characters go back to "Not cast". `python manage.py seed` cast
 `member@example.com` as the Demo production's first character when nobody there is cast yet.
 Run `python manage.py migrate` to add the casting column.
 
+## Rehearsal attendance (US-6)
+
+Directors and stage managers can open a production and select **Rehearsals and
+attendance**. A rehearsal has a title, a UTC start time and a call list; how scenes
+and **Also call** fill the call list is in the next section. Stage managers can mark each
+actor Present, Absent, or Not recorded and save corrections. Directors can view
+the saved record; every other role gets a 404 on the rehearsal pages. Records
+show the last recorder and timestamp. New rehearsals start with attendance
+unrecorded, so missing data is not counted as absence.
+
+Run `python manage.py migrate` before using this feature. Roles are assigned on the
+**Company** page.
+
+## Rehearsal scenes and call list (US-5)
+
+When a director or stage manager creates a rehearsal, the form lists this production's scenes
+in script order, each with its number and heading, and an optional **Also call** list of the
+company's actors. Every actor cast in a character who speaks in a chosen scene gets one
+attendance row, once even when they are in several chosen scenes; actors not cast in those
+scenes are left off unless they are ticked under **Also call**. A rehearsal needs at least one
+scene or one actor. The server refuses a scene from another production, and an actor who is
+not in this company or does not have the actor role, with a message, and saves nothing. The
+rehearsal, its scenes and its attendance rows are saved in one transaction, under the same
+production lock that script replacement and casting take.
+
+The rehearsal list and the attendance page show each rehearsal's scenes. The attendance page
+lists each called person with the character or characters that put them there, worked out
+from the rehearsal's scenes and the current casting each time the page is shown; someone
+called only through **Also call**, or whose casting has changed since, shows "Also called".
+When nobody is cast in the chosen scenes, the rehearsal is still created. Whenever a rehearsal has
+scenes and nobody on its call list is cast in them, the page says so, with a link to **Cast**.
+People cast after a rehearsal is created are not added to its call list. Replacing the script keeps every rehearsal and its attendance but
+drops its scene list, so everyone on it then shows "Also called". Who may open the rehearsal
+pages and record attendance is unchanged, and start times stay in UTC.
+
+`Character.objects.cast_in(scenes)` and `Rehearsal.characters_by_actor()` in
+`productions/models.py` work out who is called; `Rehearsal.objects.upcoming_for(user)` lists the
+rehearsals from now on that a user is called to, in productions they are still a member of,
+soonest first, with their scenes.
+`python manage.py seed` adds one Demo production rehearsal a week ahead for scenes 1 and 2
+when the production has no rehearsal. Run `python manage.py migrate` to add the rehearsal scenes table.
+
 ## My part and director notes (US-7)
 
 An actor sees **My part** second in the production nav, right after Overview. The page is
@@ -410,7 +360,44 @@ deletes their notes. `python manage.py seed` adds one note from `admin@example.c
 `member@example.com` when the member has none. Run `python manage.py migrate` to add the notes
 table.
 
-## Program entry
+On a printed My part the actor's own lines are bold and underlined (#73). Printed pages show
+notes, scene links, cast and company names and Info facts in dark text (#75). Forms are not
+restyled for print.
+
+## Script-line cues (US-8)
+
+Open a production's **Cue sheet**. Stage managers can add, edit, and delete
+lighting, sound, and set cues by selecting a stored scene/line reference and
+entering a label and instruction. All company members can read the sheet;
+only stage managers can edit it. Cues are ordered by scene number, line
+number, then creation ID for cues on the same line.
+
+Select **Print cue sheet** to open the browser print dialog (including Save as
+PDF). Print styling hides navigation and editing controls and repeats table
+headers. Run `python manage.py migrate` to create the cue tables and backfill
+line references for existing scenes. Lines include scene headings and blank
+lines, numbered from 1 within each scene. Replacing a script is blocked while
+it has cues, protecting existing references; remove cues explicitly first.
+
+## Items and tasks (US-9)
+
+Open a production's **Items & tasks** to track the props, costumes, set items and
+tasks the show needs. Each item has a name, a type (prop, costume, set or task), a
+status (Needed, In progress or Ready) and an optional responsible company member.
+Every member of the production can read the list and filter it by type. Only stage
+managers see **Add item** and **Edit**. Every other role gets a 404 on the add, edit
+and remove pages, even with a direct request, and so does an item ID from another
+production. Removing a company member keeps the items assigned to them, unassigned.
+
+To remove an item added by mistake, a stage manager opens its edit page and selects
+**Remove**. A confirmation page names the item and its type and says the removal
+cannot be undone; **Cancel** returns to the edit page. Nothing is deleted until
+**Remove** is pressed on that page. The item is then deleted and the list shows a
+message naming it.
+
+Run `python manage.py migrate` to create the items table.
+
+## Program entry (US-13)
 
 Every company member sees a **Program entry** checklist item on the production
 page. It is open while the entry is incomplete, says what is still needed, and
@@ -430,8 +417,8 @@ any member's program photo (the data for a director-assembled program).
   entry item that says to export it as a JPEG or PNG; the browser refuses it as soon
   as it is chosen when it can already tell.
 
-Run `python manage.py migrate` to create the `ProgramEntry` table. Pillow is a new
-dependency (`pip install -r requirements.txt`).
+Run `python manage.py migrate` to create the `ProgramEntry` table. Photos and posters
+need Pillow, which is in `requirements.txt`.
 
 ## Program book (US-15)
 
@@ -453,6 +440,27 @@ for example "7 of 12 complete".
   section nav and filter link, and keeps each member's photo and bio together.
 
 No migration is needed.
+
+## Company and admins (US-1 / issue #7)
+
+Directors and executive producers are a production's **admins**. Executive
+producer is a role with company powers only: it does not allow script, rehearsal
+or cue editing (those stay with directors and stage managers). Every member can open
+**Company** to see who is in the production; only admins see the controls.
+
+Admins can add an existing active account by email with a role (email matching
+ignores case; unknown, inactive or ambiguous accounts are rejected; no email is
+sent), change any member's role with the role list and **Save**, and **Remove** a
+member through a confirmation page. Existing members keep their role if invited
+again. A production must always keep at least one admin: removing or demoting the
+last director or executive producer is refused, so an admin can change their own
+role or leave only while another admin remains. Removing a member deletes their
+membership, program entry (photo and bio) and the director's notes to them; their
+characters go back to "Not cast" and their items become unassigned. Rehearsal
+attendance and other records for that account are kept. Non-admins get a 404 on every change, and
+production roles do not grant Django admin privileges.
+
+Run `python manage.py migrate` to add the executive producer role.
 
 ## Sample script
 

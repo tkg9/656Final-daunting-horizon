@@ -11,6 +11,8 @@ One line per person: who is working on what.
 
 ## Done
 
+- 2026-12-07, tkg9 with a coding agent, Sprint 4 docs (#56): sprint-4.md; technical.md with the AI item, deliberate promotion and the current testing strategy (630 tests); user stories matched to the issues and the project board; README sections ordered like the section nav, with stale lines fixed; prompt log rows marked done; screenshots retaken after #77, now with Cast, Program and My part. What works on staging is still to be confirmed with the grader accounts (#55).
+
 - 2026-12-07, tkg9 with a coding agent, check scripts (part of #55): `scripts/site_smoke.py --write-local` also removes an item, casts the actor, calls them to a rehearsal by scene, writes them a note and checks My part, the note route and Program by role; `scripts/check_layout.py` also measures Cast, the rehearsal form with its scene checklist, Program, the item removal confirmation and My part (optional actor account) at both widths. After review: the layout check fails, and says a rehearsal may have been saved, if the server ever accepts its rehearsal form; a wrong actor password exits 2 before anything is measured; tests with a fake browser cover every page.
 
 - 2026-12-07, tkg9 with a coding agent, My part print fix (#74): printed pages give list items, links, facts and member names dark text, so My part, Cast, Company and Info can be read on paper.
@@ -18,6 +20,8 @@ One line per person: who is working on what.
 - 2026-12-07, tkg9 with a coding agent, US-7 (#14): actors get My part with their characters, upcoming calls, director notes and their scenes with their own lines marked; directors write and delete their own notes to one actor from the Cast page (director only, 404 for every other role); no member can read another actor's notes; seed adds one note.
 
 - 2026-12-07, tkg9 with a coding agent, US-5 (#12): rehearsals are created for chosen scenes; every actor cast in those scenes is called once, more can be added with Also call, and a rehearsal needs a scene or an actor; the rehearsal list and attendance page show the scenes and the character that calls each person ("Also called" otherwise); an uncast scene links to Cast; replacing the script keeps attendance; seed adds a demo rehearsal.
+
+- 2026-12-07, tkg9 with a coding agent, bug #69: a refused program photo now says why inside the Program entry item, and phone JPEGs with a second embedded picture (MPO) are accepted (#72).
 
 - 2026-12-06, tkg9 with a coding agent, US-4 (#11): Cast page for every member listing each character with its actor; directors add, remove and cast characters from the company's actors (server-validated, 404 for every other role); actors see Your part with their scenes linked to the script; casting cleared when an actor leaves or changes role; seed casts the member account.
 
