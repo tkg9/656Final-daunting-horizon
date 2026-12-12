@@ -18,10 +18,13 @@ and desktop, and prepare production for the A/B run.
 
 A teammate reviewed and approved [#38](https://github.com/tkg9/656Final-daunting-horizon/pull/38), [#40](https://github.com/tkg9/656Final-daunting-horizon/pull/40), [#42](https://github.com/tkg9/656Final-daunting-horizon/pull/42), [#43](https://github.com/tkg9/656Final-daunting-horizon/pull/43), [#66](https://github.com/tkg9/656Final-daunting-horizon/pull/66), [#67](https://github.com/tkg9/656Final-daunting-horizon/pull/67), [#68](https://github.com/tkg9/656Final-daunting-horizon/pull/68), [#71](https://github.com/tkg9/656Final-daunting-horizon/pull/71), [#72](https://github.com/tkg9/656Final-daunting-horizon/pull/72) and [#73](https://github.com/tkg9/656Final-daunting-horizon/pull/73). [#60](https://github.com/tkg9/656Final-daunting-horizon/pull/60) to [#65](https://github.com/tkg9/656Final-daunting-horizon/pull/65) were merged without a teammate's approval after the
 waiting period ended at 7 pm ET on December 7, and [#75](https://github.com/tkg9/656Final-daunting-horizon/pull/75) and [#77](https://github.com/tkg9/656Final-daunting-horizon/pull/77) after theirs ended at
-noon ET on December 9; each has a note saying so.
+noon ET on December 9. [#76](https://github.com/tkg9/656Final-daunting-horizon/pull/76) was merged without one on December 10, and so was the
+correction to this report on December 11, the night of the deadline. Each has a note saying so.
 
 ## What works on staging now
 
+Production was promoted to `d5a690c` on December 11 with `scripts/promote.sh`; the only later
+change on `main` is a correction to this report.
 Not yet checked on staging with the grader accounts (#55). The steps below were run on a local seeded copy.
 
 1. As `admin@example.com`, **Draft a script breakdown** in **Demo production**
@@ -42,7 +45,7 @@ the code 12 and 18 ways and list the failing tests.
 
 ## Backlog changes for next sprint
 
-- Check Sprint 4 on staging ([#55](https://github.com/tkg9/656Final-daunting-horizon/issues/55)), then promote production
+- Check Sprint 4 on staging with the grader accounts ([#55](https://github.com/tkg9/656Final-daunting-horizon/issues/55)); production was promoted on December 11
 - Clear A/B test visits before the run
 - US-17, playbill PDF ([#70](https://github.com/tkg9/656Final-daunting-horizon/issues/70)): not in Sprint 4; design first
 - Retrospective ([#57](https://github.com/tkg9/656Final-daunting-horizon/issues/57))
