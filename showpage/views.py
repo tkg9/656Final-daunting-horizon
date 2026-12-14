@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.text import Truncator
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_POST, require_safe
 
 from productions.models import Production
 from productions.views import _membership
@@ -35,7 +35,7 @@ def _description(production):
     return Truncator(text).chars(DESCRIPTION_LENGTH) or f"Dates, venue and tickets for {production.title}."
 
 
-@require_GET
+@require_safe
 def public_page(request, slug):
     production = _shown(slug, PUBLIC_FIELDS)
     poster_url = ""
@@ -51,7 +51,7 @@ def public_page(request, slug):
     })
 
 
-@require_GET
+@require_safe
 def public_poster(request, slug):
     production = _shown(slug, ("poster", "poster_updated_at"))
     if not production.has_poster:

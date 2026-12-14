@@ -268,6 +268,12 @@ class PublicPageViewTests(PublicPageTestCase):
         self.save_info(**{key: "" for key in ("tagline", "synopsis", "venue", "opening_date", "closing_date", "ticket_url")})
         self.assertContains(self.visitor.get(self.url), "More about this show soon.")
 
+    def test_head_answers_and_post_is_refused(self):
+        for url in (self.url, self.public_poster(self.page)):
+            with self.subTest(url=url):
+                self.assertEqual(self.visitor.head(url).status_code, 200)
+                self.assertEqual(self.visitor.post(url).status_code, 405)
+
     def test_signed_in_member_sees_no_workspace_nav(self):
         self.client.force_login(self.users["director"])
         response = self.client.get(self.url)
