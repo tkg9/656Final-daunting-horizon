@@ -10,10 +10,13 @@ from ..models import format_days
 register = template.Library()
 
 
-def clashes(production):
-    """Each upcoming rehearsal of this production whose day, in the site's time zone, is inside a conflict of someone called to it."""
+def clashes(production, rehearsal=None):
+    """Each upcoming rehearsal of this production, or only the one given, whose day in the site's time zone is inside a conflict of someone called to it."""
+    attendance = Attendance.objects.filter(rehearsal__production=production, rehearsal__starts_at__gte=timezone.now())
+    if rehearsal is not None:
+        attendance = attendance.filter(rehearsal=rehearsal)
     rows = (
-        Attendance.objects.filter(rehearsal__production=production, rehearsal__starts_at__gte=timezone.now())
+        attendance
         .annotate(day=TruncDate("rehearsal__starts_at"))
         .filter(
             actor__memberships__production=production,
@@ -30,5 +33,5 @@ def clashes(production):
 
 
 @register.inclusion_tag("conflicts/_warnings.html")
-def conflict_warnings(production):
-    return {"production": production, "warnings": clashes(production)}
+def conflict_warnings(production, rehearsal=None):
+    return {"production": production, "rehearsal": rehearsal, "warnings": clashes(production, rehearsal)}

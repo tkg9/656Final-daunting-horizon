@@ -156,6 +156,104 @@ class SchedulingIsNotBlockedTests(WarningTestCase):
         self.assertEqual(self.warnings(), [self.line("Blocking", self.day, self.anna, self.day)])
         self.assertContains(self.page(), "Blocking</a> on ")
 
+    def test_saving_a_clashing_rehearsal_shows_the_warning_on_the_page_that_follows(self):
+        self.give(self.anna, self.day - DAY, self.day)
+        starts_at = self.noon(self.day).strftime("%Y-%m-%dT%H:%M")
+        response = self.post_as(self.users["director"], self.payload(scenes=(1,), title="Blocking", starts_at=starts_at), follow=True)
+        rehearsal = Rehearsal.objects.get(title="Blocking")
+        self.assertEqual(response.redirect_chain, [(self.attendance_url(rehearsal), 302)])
+        self.assertContains(response, "Conflicts with this rehearsal")
+        self.assertContains(response, f"calls actor@example.com, who can't rehearse {format_days(self.day - DAY, self.day)}.")
+
+    def test_saving_a_rehearsal_without_a_clash_shows_no_warning_on_the_page_that_follows(self):
+        self.give(self.anna, self.day + DAY)
+        starts_at = self.noon(self.day).strftime("%Y-%m-%dT%H:%M")
+        response = self.post_as(self.users["director"], self.payload(scenes=(1,), title="Clear", starts_at=starts_at), follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["warnings"], [])
+        self.assertNotContains(response, "conflict-warnings")
+
+
+class AttendancePageWarningTests(WarningTestCase):
+    def attendance(self, rehearsal, role="director"):
+        self.client.force_login(self.users[role])
+        return self.client.get(self.attendance_url(rehearsal))
+
+    def attendance_warnings(self, rehearsal, role="director"):
+        return [(w["title"], w["day"], w["member"], w["days"]) for w in self.attendance(rehearsal, role).context["warnings"]]
+
+    def test_the_attendance_page_lists_only_its_own_rehearsals_clashes(self):
+        here = self.rehearsal("Here", called=[self.anna])
+        self.rehearsal("Same day", called=[self.anna, self.ben])
+        self.give(self.anna, self.day)
+        self.give(self.ben, self.day)
+        for role in ("director", "stage_manager"):
+            with self.subTest(role=role):
+                self.assertEqual(self.attendance_warnings(here, role), [self.line("Here", self.day, self.anna, self.day)])
+                self.assertContains(self.attendance(here, role), 'id="conflict-warnings"', count=1)
+
+    def test_on_the_attendance_page_both_end_days_count_and_the_days_beside_them_do_not(self):
+        rehearsal = self.rehearsal("Run", called=[self.anna])
+        cases = [
+            ((self.day, self.day + 3 * DAY), True),
+            ((self.day - 3 * DAY, self.day), True),
+            ((self.day - 3 * DAY, self.day - DAY), False),
+            ((self.day + DAY, self.day + 3 * DAY), False),
+        ]
+        for (first, last), warns in cases:
+            with self.subTest(first=first, last=last):
+                Conflict.objects.all().delete()
+                self.give(self.anna, first, last)
+                expected = [self.line("Run", self.day, self.anna, first, last)] if warns else []
+                self.assertEqual(self.attendance_warnings(rehearsal), expected)
+
+    def test_on_the_attendance_page_the_day_is_the_date_in_the_sites_time_zone(self):
+        rehearsal = self.rehearsal("Late call", starts_at=datetime.combine(self.day + DAY, time(2), tzinfo=dt_timezone.utc), called=[self.anna])
+        self.give(self.anna, self.day)
+        self.assertEqual(self.attendance_warnings(rehearsal), [])
+        with override_settings(TIME_ZONE="America/New_York"):
+            self.assertEqual(self.attendance_warnings(rehearsal), [self.line("Late call", self.day, self.anna, self.day)])
+
+    def test_the_attendance_page_warns_only_about_called_members_and_not_for_a_past_rehearsal(self):
+        uncalled = self.rehearsal("Ben only", called=[self.ben])
+        past = self.rehearsal("Last week", starts_at=self.noon(timezone.now().date() - 7 * DAY), called=[self.anna])
+        self.give(self.anna, timezone.now().date() - 7 * DAY, self.day)
+        for rehearsal in (uncalled, past):
+            with self.subTest(rehearsal=rehearsal.title):
+                response = self.attendance(rehearsal)
+                self.assertEqual(response.context["warnings"], [])
+                self.assertNotContains(response, "conflict-warnings")
+
+    def test_a_rehearsal_from_another_production_gives_no_clashes_here(self):
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.anna, role="actor")
+        there = self.rehearsal("There", production=other, called=[self.anna])
+        self.give(self.anna, self.day)
+        self.give(self.anna, self.day, production=other)
+        rendered = Template("{% load conflict_tags %}{% conflict_warnings production rehearsal %}").render(
+            Context({"production": self.production, "rehearsal": there}))
+        self.assertEqual(rendered.strip(), "")
+
+    def test_the_attendance_page_runs_the_same_queries_however_many_clashes(self):
+        rehearsal = self.rehearsal("Run", called=[self.anna])
+
+        def count(role):
+            self.attendance(rehearsal, role)
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(self.attendance(rehearsal, role).status_code, 200)
+            return len(queries)
+
+        small = {role: count(role) for role in ("director", "stage_manager")}
+        for n in range(6):
+            user = get_user_model().objects.create_user(f"extra{n}@example.com")
+            Membership.objects.create(production=self.production, user=user, role="actor")
+            Attendance.objects.create(rehearsal=rehearsal, actor=user)
+            self.give(user, self.day)
+            self.give(user, self.day - DAY, self.day + DAY)
+        self.give(self.anna, self.day)
+        self.assertEqual(len(self.attendance(rehearsal).context["warnings"]), 13)
+        self.assertEqual({role: count(role) for role in ("director", "stage_manager")}, small)
+
 
 class RehearsalPageQueryCountTests(WarningTestCase):
     def count(self, role):
