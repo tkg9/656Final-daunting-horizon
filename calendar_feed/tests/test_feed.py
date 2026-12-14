@@ -1,8 +1,9 @@
 import base64
 import re
 from datetime import UTC, datetime
+from html import unescape
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -18,7 +19,8 @@ from productions.tests.test_cast import ALL_ROLES, SCRIPT
 from productions.tests.test_my_part import MyPartTestCase
 from productions.tests.test_workspace import add_scenes
 
-SUBSCRIBE = "In your calendar app, choose to subscribe to a calendar by URL and paste this link."
+SUBSCRIBE = "For any other calendar app, choose to subscribe to a calendar by URL and paste this link."
+GOOGLE, OUTLOOKS = "Add to Google Calendar", ("Add to Outlook (work or school)", "Add to Outlook.com")
 LINK = re.compile(r'id="calendar-link" value="(http://testserver/calendar/rehearsals\.ics\?key=([A-Za-z0-9_-]+))"')
 
 
@@ -136,6 +138,66 @@ class SectionTests(FeedTestCase):
         self.assertEqual(len(set(tokens)), len(tokens))
         for token in tokens:
             self.assertGreaterEqual(len(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))), 32)
+
+
+class SubscribeLinkTests(FeedTestCase):
+    """The buttons that open Google Calendar or Outlook ready to subscribe to the member's feed."""
+
+    def links(self, response):
+        section = re.search(r'<section id="calendar".*?</section>', response.content.decode(), re.DOTALL).group(0)
+        found = re.findall(r'<a class="action" href="([^"]*)">([^<]*)</a>', section)
+        return {unescape(label): urlsplit(unescape(href)) for href, label in found}
+
+    def query(self, link):
+        return parse_qs(link.query, strict_parsing=True)
+
+    def test_the_section_links_to_google_and_to_both_outlooks_on_the_overview_and_on_my_part(self):
+        for response in (self.overview(self.users["actor"]), self.page()):
+            self.assertEqual({label: (link.scheme, link.netloc, link.path) for label, link in self.links(response).items()}, {
+                GOOGLE: ("https", "calendar.google.com", "/calendar/u/0/r"),
+                OUTLOOKS[0]: ("https", "outlook.office.com", "/calendar/0/addfromweb/"),
+                OUTLOOKS[1]: ("https", "outlook.live.com", "/calendar/0/addfromweb/"),
+            })
+
+    def test_every_link_carries_this_members_feed_as_a_webcal_address(self):
+        response = self.overview(self.users["actor"])
+        links = self.links(response)
+        feed = "webcal://testserver" + feed_address(self.shown_link(response).group(2))
+        self.assertEqual(self.query(links[GOOGLE]), {"cid": [feed]})
+        for label in OUTLOOKS:
+            self.assertEqual(self.query(links[label]), {"url": [feed], "name": [f"{self.production.title} rehearsals"]})
+
+    def test_the_feed_address_is_escaped_so_its_key_stays_inside_it(self):
+        for label, link in self.links(self.overview(self.users["actor"])).items():
+            with self.subTest(label=label):
+                self.assertIn("webcal%3A%2F%2Ftestserver%2Fcalendar%2Frehearsals.ics%3Fkey%3D", link.query)
+
+    def test_a_page_read_over_https_gives_a_webcal_address_too(self):
+        self.client.force_login(self.users["actor"])
+        response = self.client.get(reverse("production-detail", args=[self.pk]), secure=True)
+        address = self.query(self.links(response)[GOOGLE])["cid"][0]
+        self.assertTrue(address.startswith("webcal://testserver/calendar/rehearsals.ics?key="), address)
+
+    def test_the_outlook_name_is_the_calendar_name_in_the_feed_whatever_the_title(self):
+        title = 'Tom & Jerry: 50% "Live"? + more'
+        Production.objects.filter(pk=self.pk).update(title=title)
+        links = self.links(self.overview(self.users["actor"]))
+        named = [line for line in self.fetch(self.users["actor"]).content.decode().split("\r\n") if line.startswith("X-WR-CALNAME:")]
+        self.assertEqual(named, [f"X-WR-CALNAME:{title} rehearsals"])
+        for label in OUTLOOKS:
+            with self.subTest(label=label):
+                self.assertEqual(self.query(links[label])["name"], [f"{title} rehearsals"])
+                self.assertNotIn("+", links[label].query)
+
+    def test_a_reset_changes_every_link(self):
+        before = self.links(self.overview(self.users["actor"]))
+        self.client.post(reverse("calendar-reset", args=[self.pk]))
+        token = self.member(self.users["actor"]).calendar_feed.token
+        after = self.links(self.overview(self.users["actor"]))
+        for label in (GOOGLE, *OUTLOOKS):
+            with self.subTest(label=label):
+                self.assertNotEqual(before[label].query, after[label].query)
+                self.assertIn(f"key%3D{token}", after[label].query)
 
 
 class FeedFileTests(FeedTestCase):

@@ -322,8 +322,15 @@ when the production has no rehearsal. Run `python manage.py migrate` to add the 
 ## Calendar feed (US-18)
 
 Every member sees a **Calendar** section at the end of the production Overview, and actors
-also see it at the end of My part. It shows the member's private link,
-`/calendar/rehearsals.ics?key=<token>`, and one line on subscribing to it from a calendar app.
+also see it at the end of My part. It shows three buttons, **Add to Google Calendar**,
+**Add to Outlook (work or school)** and **Add to Outlook.com**, then the member's private link,
+`/calendar/rehearsals.ics?key=<token>`, and one line on subscribing to it from any other calendar
+app. Each button opens that service's own "add a calendar from a web address" page with the
+member's link filled in as a `webcal://` address, so one confirmation subscribes the calendar.
+The service then reads the link on its own schedule, which can take up to a day to show a change.
+StageCraft holds no Google or Microsoft sign-in for this and writes nothing to anyone's calendar.
+The button addresses are the ones those services accept today; neither publishes them as a
+supported interface, so the pasted link stays as the dependable route.
 The link works without signing in, because calendar apps cannot sign in, so the token is the
 only key: it is made with `secrets.token_urlsafe(32)` the first time the section is shown,
 stored in a `CalendarFeed` row tied to that one membership, and reads that member's calls in

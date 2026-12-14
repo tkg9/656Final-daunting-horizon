@@ -15,6 +15,10 @@ from .models import TOKEN_FORMAT, CalendarFeed, new_token
 UID_DOMAIN = "stagecraft"
 
 
+def calendar_name(production):
+    return f"{production.title} rehearsals"
+
+
 def _own_characters_by_scene(membership):
     """Map each scene id to the names of this actor's characters who speak in it, read in one query."""
     if membership.role != "actor":
@@ -56,7 +60,7 @@ def feed(request):
         "summary": f"{production.title}: {rehearsal.title}",
         "description": _description(rehearsal.scenes.all(), characters_by_scene),
     } for rehearsal in rehearsals]
-    body = ics.calendar(f"{production.title} rehearsals", events, timezone.now())
+    body = ics.calendar(calendar_name(production), events, timezone.now())
     response = HttpResponse(body, content_type="text/calendar; charset=utf-8")
     patch_cache_control(response, private=True, max_age=300)
     return response
