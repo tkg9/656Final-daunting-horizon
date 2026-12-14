@@ -440,10 +440,11 @@ class Entry(Flowable):
 
     def split(self, avail_w, avail_h):
         frame = getattr(self, "_frame", None)
-        if not (frame and frame._atTop):
+        if not frame or (not frame._atTop and self.height <= frame._height):
             return []
-        # Taller than a whole page: the role line and bio run on in the column instead.
-        head = Entry(Person(self.person.name, "", "", self.person.photo), self.look, True, self.show_photo)
+        # Taller than a whole page: the role line and bio run on in the column instead,
+        # starting here so a section title above is not left alone.
+        head = Entry(Person(self.person.name, "", "", self.person.photo), self.look, not self.ruled, self.show_photo)
         run_on = [Indenter(left=self.column_x), Mono(self.person.role, space_before=self.look.role_gap)]
         if self.bio:
             run_on.append(Text(self.person.bio.strip(), ParagraphStyle("bio-run-on", parent=self.bio.style, spaceBefore=px(8))))
@@ -516,13 +517,19 @@ class Cover(Flowable):
         canvas.drawString(x + (w - span) / 2, PAGE_H - top - 50, MASTHEAD, charSpace=tracking)
         venue = self.playbill.venue.upper()
         if venue:
-            size, tracking = 9, 0.08 * 9
             fit = w - 24
-            width = pdfmetrics.stringWidth(venue, MONO_MEDIUM, size) + tracking * (len(venue) - 1)
-            if width > fit:
-                size, tracking, width = size * fit / width, tracking * fit / width, fit
+
+            def width(text, size):
+                return pdfmetrics.stringWidth(text, MONO_MEDIUM, size) + 0.08 * size * (len(text) - 1)
+
+            # Shrink to fit down to 6pt; a venue still too long at 6pt is cut short with an ellipsis.
+            size = max(6, min(9, 9 * fit / width(venue, 9)))
+            if width(venue, size) > fit:
+                while len(venue) > 1 and width(venue + "…", size) > fit:
+                    venue = venue[:-1]
+                venue = venue.rstrip() + "…"
             canvas.setFont(MONO_MEDIUM, size)
-            canvas.drawString(x + (w - width) / 2, PAGE_H - top - 68, venue, charSpace=tracking)
+            canvas.drawString(x + (w - width(venue, size)) / 2, PAGE_H - top - 68, venue, charSpace=0.08 * size)
         canvas.restoreState()
 
     def poster(self, canvas):

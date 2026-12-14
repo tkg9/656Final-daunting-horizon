@@ -4,8 +4,11 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 from PIL import Image
+from reportlab.pdfbase import pdfmetrics
 
-from playbill.pdf import COLOR, POSTER_FIT, PRINTABLE, Person, Playbill, build, initials, printable, wrap_words
+from playbill.pdf import (
+    COLOR, MONO_MEDIUM, POSTER_FIT, PRINTABLE, Person, Playbill, build, initials, printable, wrap_words,
+)
 
 from .helpers import jpeg, page_texts, pages_with, reader, text_runs
 
@@ -197,3 +200,59 @@ class ImageTests(SimpleTestCase):
         self.assertIn("LOREM", texts[0])
         self.assertIn("FL", texts[1])
         self.assertEqual([page["/Resources"].get("/XObject") for page in reader(pdf).pages], [None, None])
+
+
+class VenueTests(SimpleTestCase):
+    def venue_run(self, venue):
+        runs = text_runs(build(Playbill(title="Lorem", venue=venue)), 0)
+        [(text, size, baseline)] = [(text, size, baseline) for text, font, size, baseline in runs if font == "DMMono-Medium"]
+        return text, size, baseline
+
+    def drawn_width(self, text, size):
+        return pdfmetrics.stringWidth(text, MONO_MEDIUM, size) + 0.08 * size * (len(text) - 1)
+
+    def test_venue_sits_under_the_masthead_word_at_9pt(self):
+        self.assertEqual(self.venue_run("Venue Name Theatre"), ("VENUE NAME THEATRE", 9, 612 - 18 - 68))
+
+    def test_a_long_venue_shrinks_to_fit_the_box_whole(self):
+        venue = "Venue Name Theatre, 12 Placeholder Street, Lorem Ipsum Dolor"
+        text, size, _ = self.venue_run(venue)
+        self.assertEqual(text, venue.upper())
+        self.assertLess(size, 9)
+        self.assertGreater(size, 6)
+        self.assertAlmostEqual(self.drawn_width(text, size), 360 - 24, places=1)
+
+    def test_a_venue_too_long_at_6pt_is_cut_with_an_ellipsis(self):
+        venue = "Venue name " * 18
+        text, size, _ = self.venue_run(venue)
+        self.assertEqual(size, 6)
+        self.assertTrue(text.endswith("…"))
+        self.assertTrue(venue.upper().startswith(text[:-1]))
+        self.assertLessEqual(self.drawn_width(text, size), 360 - 24)
+
+
+LOREM = "Lorem ipsum dolor sit amet consectetur adipiscing elit. "
+HEADINGS = {"DIRECTOR'S NOTE", "THE CAST", "TEAM AND CREW", "THE COMPANY"}
+
+
+class SectionTitleTests(SimpleTestCase):
+    def assert_no_title_alone(self, pdf):
+        for number in range(1, len(reader(pdf).pages)):
+            runs = [text for text, *_ in text_runs(pdf, number)]
+            body = runs[1:-1]  # after the running head, before the page number
+            for i, text in enumerate(body):
+                if text in HEADINGS:
+                    self.assertLess(i, len(body) - 1, f"{text} alone at the end of page {number + 1}")
+
+    def test_a_first_company_member_taller_than_a_page_starts_under_the_title(self):
+        tall = Person("Firstname Lastname", ", ".join(f"Character {i}" for i in range(150)), LOREM * 8)
+        pdf = build(Playbill(title="Lorem", company=(tall, Person("Given Familyname", "Crew", "Bio"))))
+        self.assertIn("Firstname Lastname", page_texts(pdf)[1])
+        self.assert_no_title_alone(pdf)
+
+    def test_team_and_crew_title_never_ends_a_page(self):
+        for rows in range(14, 30):
+            with self.subTest(rows=rows):
+                cast = tuple((f"Character {i}", f"Firstname Lastname{i}") for i in range(rows))
+                pdf = build(Playbill(title="Lorem", cast=cast, team=(("Director", "Given Familyname"),)))
+                self.assert_no_title_alone(pdf)
