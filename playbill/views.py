@@ -50,7 +50,8 @@ def playbill_for(production):
     def person(member, role):
         entry = getattr(member, "program_entry", None)
         photo = bytes(entry.photo) if entry and entry.has_photo else None
-        return Person(names[member.pk], role, entry.bio if entry else "", photo)
+        # A bio is one paragraph: line breaks and runs of spaces print as one space.
+        return Person(names[member.pk], role, " ".join(entry.bio.split()) if entry else "", photo)
 
     company = tuple(person(m, ", ".join(parts[m.pk]) if m.pk in parts else m.get_role_display()) for m in members)
     return Playbill(

@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.urls import reverse
 from reportlab.lib import utils as rl_utils
 
 from playbill import pdf
@@ -203,6 +204,18 @@ class CompanyTests(ContentTestCase):
                  "Zzz Producer", "Placeholder StageManager", "Aaa Crewmember", "Placeholder Crew"]
         positions = [company.index(name) for name in order]
         self.assertEqual(positions, sorted(positions))
+
+    def test_a_bio_of_line_breaks_adds_no_pages(self):
+        self.client.force_login(self.users["actor"])
+        bio_url = reverse("program-entry-bio", args=[self.production.pk])
+        self.client.post(bio_url, {"bio": "x y"})
+        plain = len(self.texts())
+        self.client.force_login(self.users["actor"])
+        self.client.post(bio_url, {"bio": "x" + "\n" * 493 + "   \t y"})
+        self.assertEqual(len(ProgramEntry.objects.get(membership=self.members["actor"]).bio), 500)
+        texts = self.texts()
+        self.assertEqual(len(texts), plain)
+        self.assertIn("x y", " ".join(texts))
 
     def test_cast_members_show_their_characters_others_their_role(self):
         self.cast("Lorem", self.members["actor"], scene_number=1)
