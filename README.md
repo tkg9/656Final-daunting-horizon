@@ -327,15 +327,17 @@ also see it at the end of My part. It shows the member's private link,
 The link works without signing in, because calendar apps cannot sign in, so the token is the
 only key: it is made with `secrets.token_urlsafe(32)` the first time the section is shown,
 stored in a `CalendarFeed` row tied to that one membership, and reads that member's calls in
-that production only. The token travels in the query string, not the path, because the access
-log records each request's path without its query string, so the token is never logged.
-**Reset link** (a POST) gives the member a new token; the old link then answers 404. A missing,
-empty or wrong key answers 404, and removing a member from the company deletes their feed, so
-their old link answers 404 too.
+that production only. The token travels in the query string, not the path: the access log
+records each request's path without its query string, so an ordinary request never puts the
+key in the log. **Reset link** (a POST) gives the member a new token, returns them to the
+Overview or My part, and shows a one-time notice; the old link then answers 404. A missing key,
+or one that is not exactly 43 letters, digits, `-` and `_`, answers 404 before the database is
+read, as does a wrong key. Removing a member from the company deletes their feed, and an
+account that is not active gets no feed, so their old link answers 404 too.
 
 Directors, executive producers and stage managers get every rehearsal of the production;
 everyone else gets the rehearsals they have an attendance row for. Each rehearsal is one event
-with a stable UID, its start time in UTC, the summary "production title: rehearsal title" and a
+with a UID that ends in `@stagecraft`, the same on every host name, its start time in UTC, the summary "production title: rehearsal title" and a
 description that lists its scenes and, for an actor, the characters they play in them. Rehearsals
 have no end time or place yet, so events have neither. The file names no member and no email.
 
