@@ -323,13 +323,15 @@ when the production has no rehearsal. Run `python manage.py migrate` to add the 
 
 Every member sees a **Calendar** section at the end of the production Overview, and actors
 also see it at the end of My part. It shows the member's private link,
-`/calendar/<token>.ics`, and one line on subscribing to it from a calendar app. The link works
-without signing in, because calendar apps cannot sign in, so the token is the only key: it is
-made with `secrets.token_urlsafe(32)` the first time the section is shown, stored in a
-`CalendarFeed` row tied to that one membership, and reads that member's calls in that
-production only. **Reset link** (a POST) gives the member a new token; the old link then
-answers 404. A wrong token answers 404, and removing a member from the company deletes their
-feed, so their old link answers 404 too.
+`/calendar/rehearsals.ics?key=<token>`, and one line on subscribing to it from a calendar app.
+The link works without signing in, because calendar apps cannot sign in, so the token is the
+only key: it is made with `secrets.token_urlsafe(32)` the first time the section is shown,
+stored in a `CalendarFeed` row tied to that one membership, and reads that member's calls in
+that production only. The token travels in the query string, not the path, because the access
+log records each request's path without its query string, so the token is never logged.
+**Reset link** (a POST) gives the member a new token; the old link then answers 404. A missing,
+empty or wrong key answers 404, and removing a member from the company deletes their feed, so
+their old link answers 404 too.
 
 Directors, executive producers and stage managers get every rehearsal of the production;
 everyone else gets the rehearsals they have an attendance row for. Each rehearsal is one event
