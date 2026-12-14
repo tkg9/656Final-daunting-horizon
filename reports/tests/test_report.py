@@ -198,6 +198,33 @@ class ReadTests(ReportTestCase):
         self.rehearsal.delete()
         self.assertFalse(RehearsalReport.objects.exists())
 
+    def test_markup_in_names_and_titles_is_shown_as_text(self):
+        Production.objects.filter(pk=self.pk).update(title="<i>Show</i>")
+        Rehearsal.objects.filter(pk=self.rehearsal.pk).update(title="<em>Call</em>")
+        self.production.scenes.filter(number=1).update(heading="<b>Dock</b>")
+        self.production.characters.filter(name="ANNA").update(name="<u>Anna</u>")
+        odd = get_user_model().objects.create_user("<s>odd</s>@example.com")
+        Membership.objects.create(production=self.production, user=odd, role="stage_manager")
+        Attendance.objects.create(rehearsal=self.rehearsal, actor=odd)
+        self.client.force_login(odd)
+        self.client.post(self.edit_url, {**EMPTY, "worked": "Blocked."})
+        pages = {
+            "report": (self.client.get(self.url), ["<i>Show</i>", "<em>Call</em>", "<b>Dock</b>", "<u>Anna</u>", "<s>odd</s>"]),
+            "list": (self.client.get(reverse("rehearsal-report-list", args=[self.pk])), ["<i>Show</i>", "<em>Call</em>"]),
+        }
+        for name, (response, markups) in pages.items():
+            html = response.content.decode()
+            title = html.split("<title>", 1)[1].split("</title>", 1)[0]
+            for markup in markups:
+                with self.subTest(page=name, markup=markup):
+                    self.assertNotIn(markup, html)
+                    self.assertIn(markup.replace("<", "&lt;").replace(">", "&gt;"), html)
+            with self.subTest(page=name, part="title tag"):
+                self.assertNotIn("<", title)
+                self.assertIn("&lt;", title)
+        report = self.main(pages["report"][0])
+        self.assertEqual(report.count("&lt;s&gt;odd&lt;/s&gt;@example.com"), 2)
+
     def test_before_a_report_the_page_says_so_and_offers_write(self):
         for role in WRITERS:
             with self.subTest(role=role):
