@@ -6,3 +6,4 @@ staticfiles/
 .env
 .env.*
 .DS_Store
+dev-mail/
