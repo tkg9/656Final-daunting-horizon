@@ -383,6 +383,28 @@ class QueryCountTests(ReportTestCase):
         self.assertEqual(few, many)
         self.assertEqual(many, 8)
 
+    def test_the_edit_page_costs_the_same_queries_for_few_and_many_scenes_and_called(self):
+        def count():
+            self.as_role("stage_manager")
+            self.client.get(self.edit_url)
+            with CaptureQueriesContext(connection) as queries:
+                response = self.client.get(self.edit_url)
+            self.assertEqual(response.status_code, 200)
+            return len(queries)
+        self.save(worked="Blocked.")
+        few = count()
+        start = self.production.scenes.count() + 1
+        for n in range(start, start + 8):
+            scene = self.production.scenes.create(number=n, heading=f"SCENE {n}.", text=f"SCENE {n}.\nANNA: Line.")
+            self.rehearsal.scenes.add(scene)
+            user = get_user_model().objects.create_user(f"extra{n}@example.com")
+            Membership.objects.create(production=self.production, user=user, role="actor")
+            Attendance.objects.create(rehearsal=self.rehearsal, actor=user)
+        self.assertEqual(self.rehearsal.scenes.count(), 10)
+        many = count()
+        self.assertEqual(few, many)
+        self.assertEqual(many, 8)
+
 
 class ReportListTests(ReportTestCase):
     def setUp(self):
