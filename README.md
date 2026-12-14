@@ -218,6 +218,18 @@ One-time Google Cloud setup, in the project that holds the OAuth client:
    `https://stagecraft.stream` and `https://daunting-horizon-staging.onrender.com`.
 5. OAuth consent screen > Data access: add the
    `https://www.googleapis.com/auth/drive.file` scope.
+6. Branding: set the application home page to `https://stagecraft.stream` and the
+   privacy policy link to `https://stagecraft.stream/privacy/`, and add
+   `stagecraft.stream` under Authorized domains. The console keeps **Publish app**
+   greyed out until these are saved. Leave the logo empty: a logo starts a Google review.
+7. Audience: press **Publish app**. While the status is Testing, only the listed test
+   users can sign in with Google or choose a Drive file. The app asks only for
+   `openid`, `email`, `profile` and `drive.file`, which Google classes as
+   non-sensitive, so publishing needs no review.
+
+The public **Privacy** page at `/privacy/` (`templates/privacy.html`) is linked from the
+home page and the login page. It says what the site keeps, what it does with Google and
+what it sends to the model. Keep it true when a feature starts to keep or send something new.
 
 ## Script breakdown (US-3)
 
