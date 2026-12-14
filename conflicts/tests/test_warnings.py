@@ -7,6 +7,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
 from conflicts.models import Conflict, format_days
 from productions.models import Attendance, Membership, Production, Rehearsal
@@ -143,6 +144,47 @@ class RehearsalWarningTests(WarningTestCase):
         self.assertEqual(len(self.warnings()), 1)
         Membership.objects.filter(production=self.production, user=self.anna).delete()
         self.assertEqual(self.warnings(), [])
+
+    def test_two_identical_conflicts_give_one_line(self):
+        rehearsal = self.rehearsal("Run", called=[self.anna])
+        self.client.force_login(self.anna)
+        for _ in range(2):
+            self.client.post(reverse("conflicts", args=[self.pk]), {"first_day": self.day.isoformat(), "last_day": self.day.isoformat(), "note": "Same"})
+        self.assertEqual(Conflict.objects.count(), 2)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(self.warnings(), [self.line("Run", self.day, self.anna, self.day)])
+        self.assertTrue(any(q["sql"].startswith("SELECT DISTINCT") and "conflicts_conflict" in q["sql"] for q in queries))
+        self.assertContains(self.page(), "who can't rehearse", count=1)
+        self.client.force_login(self.users["director"])
+        self.assertContains(self.client.get(self.attendance_url(rehearsal)), "who can't rehearse", count=1)
+
+
+class EscapingTests(WarningTestCase):
+    NOTE = "<script>alert('note')</script>"
+    NAME = "<i>ann</i>@example.com"
+    TITLE = "<b>Bold</b> run"
+
+    def test_markup_in_a_note_a_username_and_a_rehearsal_title_prints_as_typed(self):
+        get_user_model().objects.filter(pk=self.anna.pk).update(username=self.NAME)
+        Conflict.objects.filter(pk=self.give(self.anna, self.day).pk).update(note=self.NOTE)
+        rehearsal = self.rehearsal(self.TITLE, called=[self.anna])
+        note, name, title = (escape(text) for text in (self.NOTE, self.NAME, self.TITLE))
+        self.client.force_login(self.anna)
+        own = self.client.get(reverse("conflicts", args=[self.pk])).content.decode()
+        self.assertIn(f"<span>{note}</span>", own.split("Add a conflict")[0])
+        self.client.force_login(self.users["director"])
+        company = self.client.get(reverse("conflicts", args=[self.pk])).content.decode().split("Company conflicts", 1)[1]
+        self.assertIn(f"<h3>{name} ", company)
+        self.assertIn(f"<span>{note}</span>", company)
+        listing = self.page().content.decode()
+        attendance = self.client.get(self.attendance_url(rehearsal)).content.decode()
+        for page in (listing, attendance):
+            warning = page.split('id="conflict-warnings"', 1)[1].split("</section>", 1)[0]
+            self.assertIn(f">{title}</a> on ", warning)
+            self.assertIn(f" calls {name}, who can't rehearse ", warning)
+        for page in (own, company, listing, attendance):
+            for raw in (self.NOTE, self.NAME, self.TITLE):
+                self.assertNotIn(raw, page)
 
 
 class SchedulingIsNotBlockedTests(WarningTestCase):

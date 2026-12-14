@@ -80,6 +80,12 @@ class BrandRuleTests(SimpleTestCase):
             with self.subTest(template=name):
                 self.assertTrue(any(f'{{% extends "{parent}" %}}' in source for parent in parents))
 
+    def test_partials_are_fragments(self):
+        for name, source in page_templates():
+            if is_partial(name):
+                with self.subTest(template=name):
+                    self.assertNotRegex(source, r'(?i)<html|<body|{%\s*extends', 'a partial is a fragment, never a whole page')
+
     def test_templates_use_tokens_not_hex_colours(self):
         for name, source in page_templates():
             source = source.replace('content="#0E0E10"', '')
