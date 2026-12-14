@@ -20,7 +20,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import BaseDocTemplate, Flowable, Frame, Indenter, NextPageTemplate, PageBreak, PageTemplate, Paragraph
+from reportlab.platypus import BaseDocTemplate, CondPageBreak, Flowable, Frame, Indenter, NextPageTemplate, PageBreak, PageTemplate, Paragraph
 
 # Nothing in a playbill is fetched from an address, and JPEGs are embedded as binary, not ASCII text.
 rl_config.trustedHosts = None
@@ -301,7 +301,6 @@ class Rule(Flowable):
     def __init__(self, space_before, padding_after, color="deck"):
         super().__init__()
         self.spaceBefore, self.padding, self.color = px(space_before), px(padding_after), color
-        self.keepWithNext = True
 
     def wrap(self, avail_w, avail_h):
         self.width = avail_w
@@ -569,6 +568,42 @@ class Cover(Flowable):
             size = max(8, size * 0.96)
 
 
+class NoteEnd(Flowable):
+    """The note's last line of text with the signature under it. When the two do not fit,
+    the text splits and at least its last two lines go over with the signature."""
+
+    TAIL = 2
+
+    def __init__(self, text, signature):
+        super().__init__()
+        self.text, self.signature = text, signature
+        self.spaceBefore = text.getSpaceBefore()
+
+    def wrap(self, avail_w, avail_h):
+        self.width = avail_w
+        self.text_h = self.text.wrap(avail_w, avail_h)[1]
+        self.signature_h = self.signature.getSpaceBefore() + self.signature.wrap(avail_w, avail_h)[1]
+        self.height = self.text_h + self.signature_h
+        return avail_w, self.height
+
+    def split(self, avail_w, avail_h):
+        self.wrap(avail_w, avail_h)
+        leading = self.text.style.leading
+        lines = round(self.text_h / leading)
+        here = min(int((avail_h + 0.01) // leading), lines - self.TAIL)
+        if here < 2:
+            return []
+        parts = self.text.split(avail_w, here * leading + 0.01)
+        if len(parts) != 2:
+            return []
+        parts[1].style = ParagraphStyle("note-tail", parent=parts[1].style, spaceBefore=0)
+        return [parts[0], NoteEnd(parts[1], self.signature)]
+
+    def draw(self):
+        self.text.drawOn(self.canv, 0, self.signature_h)
+        self.signature.drawOn(self.canv, 0, 0)
+
+
 def join_names(names):
     names = list(names)
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
@@ -623,6 +658,8 @@ def note_story(playbill):
     elif directors:
         together = Person(join_names(p.name for p in directors), "Directors")
         story.append(Entry(together, DIRECTOR_LOOK, first=True, show_photo=False, space_before=22))
+    # The note starts on this page only if its rule and about three lines fit.
+    story.append(CondPageBreak(px(22 + 1 + 20 + 3 * 20)))
     story.append(Rule(space_before=22, padding_after=20))
     note_style = style(TEXT, 13, 20)
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", playbill.note.strip()) if p.strip()]
@@ -633,9 +670,9 @@ def note_story(playbill):
         for j, line in enumerate(lines):
             story.append(Text(line, ParagraphStyle(f"note-{i}-{j}", parent=note_style, spaceBefore=px(10) if i and not j else 0)))
     if directors and paragraphs:
-        story[-1].keepWithNext = True
-        story.append(Text(join_names(p.name for p in directors), ParagraphStyle(
-            "signature", parent=style(SIGNATURE, 15, 20), spaceBefore=px(16))))
+        signature = Text(join_names(p.name for p in directors), ParagraphStyle(
+            "signature", parent=style(SIGNATURE, 15, 20), spaceBefore=px(16)))
+        story.append(NoteEnd(story.pop(), signature))
     return story
 
 
