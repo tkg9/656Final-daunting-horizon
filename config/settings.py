@@ -52,11 +52,11 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
+    'playbill',
     'django.contrib.staticfiles',
     'abtest',
     'productions',
     'accounts',
-    'playbill',
     'brand',
 ]
 
