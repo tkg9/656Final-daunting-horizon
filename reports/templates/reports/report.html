@@ -4,7 +4,7 @@
 {% block workspace %}
 <div class="screen-only">
 {% if membership.can_edit %}<p class="back"><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{% icon "back" %}Back to attendance</a></p>
-{% else %}<p class="back"><a href="{% url 'production-detail' production.pk %}">{% icon "back" %}Back to overview</a></p>{% endif %}
+{% else %}<p class="back"><a href="{% url 'rehearsal-report-list' production.pk %}">{% icon "back" %}Back to reports</a></p>{% endif %}
 </div>
 {% page_header "Rehearsal report · "|add:rehearsal.title lead=production.title %}
 <p class="meta">{{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</p>
