@@ -88,6 +88,12 @@ class SwitchTests(PublicPageTestCase):
                 self.assertEqual(self.switch(False, role).status_code, 404)
         self.assertTrue(PublicPage.objects.get().is_on)
 
+    def test_permission_is_checked_before_the_method(self):
+        for role in NON_ADMINS:
+            with self.subTest(role=role):
+                self.client.force_login(self.users[role])
+                self.assertEqual(self.client.get(self.switch_url).status_code, 404)
+
     def test_nonmember_gets_404_and_anonymous_goes_to_sign_in(self):
         self.client.force_login(get_user_model().objects.create_user("outsider@example.com"))
         self.assertEqual(self.client.post(self.switch_url, {"is_on": "1"}).status_code, 404)

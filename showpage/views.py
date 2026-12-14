@@ -1,12 +1,11 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.text import Truncator
-from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.http import require_safe
 
 from productions.models import Production
 from productions.views import _membership
@@ -62,13 +61,12 @@ def public_poster(request, slug):
 
 
 @login_required
-@require_POST
-@transaction.atomic
 def public_page_switch(request, pk):
-    get_object_or_404(Production.objects.select_for_update().only("pk"), pk=pk)
     production, membership = _membership(request, pk)
     if not membership.is_admin:
         raise Http404
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
     is_on = request.POST.get("is_on") == "1"
     if is_on:
         PublicPage.objects.get_or_create(production=production, defaults={"slug": new_slug(production.title)})
