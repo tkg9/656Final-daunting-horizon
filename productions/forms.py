@@ -3,6 +3,8 @@ from django.contrib.auth import get_user_model
 from django.db.models import Value
 from django.db.models.functions import Lower
 
+from notices.mail import can_receive
+
 from .importers import ACCEPT
 from .models import ActorNote, Character, Cue, Membership, Production, ProductionItem, Rehearsal, Scene, ScriptLine, clean_paragraphs, clean_text
 
@@ -112,7 +114,6 @@ class CompanyInviteForm(forms.Form):
     role = forms.ChoiceField(choices=Membership.ROLES, initial="actor")
 
     def clean_email(self):
-        from notices.mail import can_receive
         email = self.cleaned_data["email"].lower()
         # Email is not unique on Django's default User model. Never guess an account.
         users = list(get_user_model().objects.filter(email__iexact=email)[:2])
