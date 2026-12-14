@@ -1,11 +1,48 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseNotAllowed
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.utils import timezone
 
-from productions.views import _admin
+from productions.views import _admin, _membership
 
+from . import mail, wording
+
+CALL_RESULT = "notices-call-result"
+
+
+@login_required
+def email_call(request, pk, rehearsal_pk):
+    production, membership = _membership(request, pk)
+    if not membership.can_edit:
+        raise Http404
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    rehearsal = get_object_or_404(production.rehearsals.with_scenes(), pk=rehearsal_pk)
+    request.session[CALL_RESULT] = {"rehearsal": rehearsal.pk, "text": _email_call(request.user, production, rehearsal)}
+    return redirect(reverse("rehearsal-list", args=[pk]) + f"#email-call-{rehearsal.pk}")
+
+
+def _email_call(user, production, rehearsal):
+    if rehearsal.starts_at < timezone.now():
+        return "This rehearsal has started, so its call was not emailed."
+    scenes = list(rehearsal.scenes.all())
+    characters = rehearsal.characters_by_actor()
+    called = (
+        rehearsal.attendance.filter(actor__is_active=True, actor__memberships__production=production)
+        .exclude(actor__email="").select_related("actor")
+    )
+    bodies = {}
+    for record in called:
+        address = record.actor.email.strip().lower()
+        bodies.setdefault(address, wording.call_body(production, rehearsal, user, scenes, characters.get(record.actor_id, [])))
+    if not bodies:
+        return "Nobody on this call has an email address, so no email was sent."
+    result = mail.send("call", production, wording.call_subject(production), bodies.items(), sender=user, rehearsal=rehearsal)
+    if result.sent:
+        return f"Call emailed to {result.count} {'person' if result.count == 1 else 'people'}, each separately."
+    return result.problem
 
 
 @login_required
