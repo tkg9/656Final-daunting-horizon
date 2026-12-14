@@ -1,12 +1,9 @@
-from urllib.parse import urlsplit
-
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_safe
 
 from productions.models import Scene
@@ -65,13 +62,17 @@ def feed(request):
     return response
 
 
+def reset_flag(production_pk):
+    """The session key that tells the Calendar section to say, once, that the link was reset."""
+    return f"calendar-reset-{production_pk}"
+
+
 @login_required
 def reset(request, pk):
     production, membership = _membership(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     CalendarFeed.objects.update_or_create(membership=membership, defaults={"token": new_token(), "created_at": timezone.now()})
-    back = request.POST.get("next", "")
-    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-        back = reverse("production-detail", args=[production.pk])
-    return redirect(urlsplit(back).path + "?calendar=reset#calendar")
+    request.session[reset_flag(production.pk)] = True
+    back = "my-part" if request.POST.get("from") == "my-part" and membership.role == "actor" else "production-detail"
+    return redirect(reverse(back, args=[production.pk]) + "#calendar")

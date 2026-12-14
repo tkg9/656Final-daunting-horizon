@@ -4,6 +4,7 @@ from django.urls import reverse
 from django.utils.http import urlencode
 
 from calendar_feed.models import CalendarFeed
+from calendar_feed.views import reset_flag
 
 register = template.Library()
 
@@ -15,7 +16,7 @@ def calendar_section(context):
     return {
         "url": request.build_absolute_uri(reverse("calendar-feed") + "?" + urlencode({"key": feed.token})),
         "reset_url": reverse("calendar-reset", args=[membership.production_id]),
-        "next": request.path,
+        "back_to": "my-part" if request.resolver_match.url_name == "my-part" else "overview",
         "every_rehearsal": membership.sees_program,
-        "reset": request.GET.get("calendar") == "reset",
+        "reset": request.session.pop(reset_flag(membership.production_id), False),
     }

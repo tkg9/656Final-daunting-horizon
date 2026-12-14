@@ -1,6 +1,7 @@
 import base64
 import re
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
@@ -23,6 +24,36 @@ LINK = re.compile(r'id="calendar-link" value="(http://testserver/calendar/rehear
 
 def feed_address(token):
     return reverse("calendar-feed") + "?key=" + token
+
+
+class SectionForm(HTMLParser):
+    """The Calendar section's form as a browser would submit it: method, action, named fields, and the ids of inputs inside it."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.in_section = self.in_form = False
+        self.method = self.action = None
+        self.fields, self.ids_in_form = {}, []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "section" and attrs.get("id") == "calendar":
+            self.in_section = True
+        elif self.in_section and tag == "form":
+            self.in_form = True
+            self.method, self.action = attrs.get("method", "get").lower(), attrs.get("action")
+        elif self.in_form and tag == "input":
+            if attrs.get("id"):
+                self.ids_in_form.append(attrs["id"])
+            if attrs.get("name"):
+                self.fields[attrs["name"]] = attrs.get("value", "")
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.in_form = False
+        elif tag == "section":
+            self.in_section = False
 
 
 def events(body):
@@ -301,9 +332,12 @@ class AddressTests(FeedTestCase):
 
 
 class ResetTests(FeedTestCase):
+    NOTICE = "New link made. The old link no longer works."
+
     def setUp(self):
         super().setUp()
         self.reset_url = reverse("calendar-reset", args=[self.pk])
+        self.overview_url = reverse("production-detail", args=[self.pk])
 
     def reset(self, user, **data):
         self.client.force_login(user)
@@ -311,22 +345,47 @@ class ResetTests(FeedTestCase):
 
     def test_reset_makes_a_new_link_and_the_old_one_answers_404(self):
         old = self.shown_link(self.page()).group(1)
-        response = self.reset(self.users["actor"], next=self.url)
-        self.assertRedirects(response, self.url + "?calendar=reset#calendar", fetch_redirect_response=False)
-        page = self.client.get(self.url + "?calendar=reset")
-        new = self.shown_link(page).group(1)
+        response = self.reset(self.users["actor"], **{"from": "my-part"})
+        self.assertRedirects(response, self.url + "#calendar", fetch_redirect_response=False)
+        new = self.shown_link(self.client.get(self.url)).group(1)
         self.assertNotEqual(new, old)
-        self.assertContains(page, "New link made. The old link no longer works.")
         self.client.logout()
         self.assertEqual(self.client.get(old).status_code, 404)
         self.assertEqual(self.client.get(new).status_code, 200)
 
-    def test_reset_returns_to_the_overview_without_a_safe_next(self):
-        overview = reverse("production-detail", args=[self.pk])
-        for data in ({}, {"next": "https://evil.example/"}, {"next": "//evil.example/x"}):
-            with self.subTest(data=data):
-                response = self.reset(self.users["crew"], **data)
-                self.assertRedirects(response, overview + "?calendar=reset#calendar", fetch_redirect_response=False)
+    def test_the_notice_shows_once_after_a_reset(self):
+        self.reset(self.users["actor"])
+        self.assertContains(self.client.get(self.overview_url), self.NOTICE)
+        self.assertNotContains(self.client.get(self.overview_url), self.NOTICE)
+
+    def test_the_address_alone_never_shows_the_notice(self):
+        self.client.force_login(self.users["actor"])
+        for address in (self.overview_url + "?calendar=reset", self.url + "?calendar=reset", self.overview_url + "?reset=1"):
+            with self.subTest(address=address):
+                self.assertNotContains(self.client.get(address), self.NOTICE)
+
+    def test_the_notice_belongs_to_the_production_that_was_reset(self):
+        other = Production.objects.create(title="Other show", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.users["actor"], role="actor")
+        self.reset(self.users["actor"])
+        self.assertNotContains(self.client.get(reverse("production-detail", args=[other.pk])), self.NOTICE)
+        self.assertContains(self.client.get(self.overview_url), self.NOTICE)
+
+    def test_reset_returns_only_to_this_productions_overview_or_my_part(self):
+        hostile = [
+            "", "overview", "//evil.example/x", "https://evil.example/", "http://testserver//evil.example/x",
+            "https://other.example/productions/1/my-part/", "/productions/999/my-part/", self.url, "MY-PART", "my-part/",
+        ]
+        for value in hostile:
+            with self.subTest(value=value):
+                response = self.reset(self.users["actor"], **{"from": value, "next": "//evil.example/x"})
+                self.assertRedirects(response, self.overview_url + "#calendar", fetch_redirect_response=False)
+        response = self.reset(self.users["actor"], **{"from": "my-part"})
+        self.assertRedirects(response, self.url + "#calendar", fetch_redirect_response=False)
+
+    def test_a_member_without_my_part_returns_to_the_overview(self):
+        response = self.reset(self.users["crew"], **{"from": "my-part"})
+        self.assertRedirects(response, self.overview_url + "#calendar", fetch_redirect_response=False)
 
     def test_reset_before_the_link_was_ever_shown_makes_one(self):
         self.reset(self.users["crew"])
@@ -360,6 +419,31 @@ class ResetTests(FeedTestCase):
         url = self.feed_url(self.users["actor"])
         self.assertEqual(client.post(self.reset_url).status_code, 403)
         self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class RenderedFormTests(FeedTestCase):
+    """Submit the reset form exactly as each page renders it, with CSRF checks on."""
+
+    def submit(self, page_url, expected):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.users["actor"])
+        form = SectionForm(client.get(page_url).content.decode())
+        before = self.member(self.users["actor"]).calendar_feed.token
+        self.assertEqual(form.method, "post")
+        self.assertEqual(form.action, reverse("calendar-reset", args=[self.pk]))
+        self.assertIn("csrfmiddlewaretoken", form.fields)
+        self.assertIn("from", form.fields)
+        self.assertNotIn("calendar-link", form.ids_in_form)
+        response = client.post(form.action, form.fields)
+        self.assertRedirects(response, expected + "#calendar", fetch_redirect_response=False)
+        self.assertNotEqual(CalendarFeed.objects.get(membership__user=self.users["actor"]).token, before)
+
+    def test_the_overview_form_resets_and_returns_to_the_overview(self):
+        overview = reverse("production-detail", args=[self.pk])
+        self.submit(overview, overview)
+
+    def test_the_my_part_form_resets_and_returns_to_my_part(self):
+        self.submit(self.url, self.url)
 
 
 class QueryCountTests(FeedTestCase):
