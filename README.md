@@ -448,11 +448,11 @@ producer is a role with company powers only: it does not allow script, rehearsal
 or cue editing (those stay with directors and stage managers). Every member can open
 **Company** to see who is in the production; only admins see the controls.
 
-Admins can add an existing active account by email with a role (email matching
-ignores case; unknown, inactive or ambiguous accounts are rejected; no email is
-sent), change any member's role with the role list and **Save**, and **Remove** a
-member through a confirmation page. Existing members keep their role if invited
-again. A production must always keep at least one admin: removing or demoting the
+Admins can add someone by email with a role (email matching ignores case; an
+address with no active account becomes a pending invitation; ambiguous accounts
+are rejected; the person is emailed, see Email (US-21)), change any member's role
+with the role list and **Save**, and **Remove** a member through a confirmation page.
+Existing members keep their role if invited again. A production must always keep at least one admin: removing or demoting the
 last director or executive producer is refused, so an admin can change their own
 role or leave only while another admin remains. Removing a member deletes their
 membership, program entry (photo and bio) and the director's notes to them; their
@@ -478,14 +478,14 @@ called the person.
   email signs in, it joins with that role (an existing member keeps their role) and
   the invitation goes away. Invitations stop working after 30 days. The same address
   can be invited to the same production once every 24 hours, cancelled or not.
-  Addresses on `.invalid`, `.test`, `.example` and `.localhost` are refused.
-  This replaces "unknown accounts are rejected; no email is sent" above.
+  An address with no account at a reserved name (below) is refused.
 - **Email the call.** On **Rehearsals**, a director or stage manager presses
   **Email the call** on an upcoming rehearsal. Each called member with an email gets
   their own message with the rehearsal's title, its time in UTC, its scenes and
   their characters in them. All of a call goes in one request; a call goes to at most
   100 people and cannot be emailed again within 10 minutes. The row then shows when
-  the call was last emailed and to how many people.
+  the call was last emailed and to how many people. While email is off the rows show
+  neither the button nor that line.
 
 Mail goes over Resend's HTTPS API (the host blocks outbound SMTP), with the standard
 library and a 10 second timeout. Sending stays **off** until both of these are set in
@@ -497,6 +497,12 @@ the environment; until then nothing is sent and the pages say "Email is off":
 | `MAIL_FROM` | From address on a verified sending subdomain, for example `StageCraft <notices@mail.example.com>`. |
 | `MAIL_DAILY_PRODUCTION_LIMIT` | Messages one production may send per UTC day (default 40). |
 | `MAIL_DAILY_SITE_LIMIT` | Messages the whole site may send per UTC day (default 80, below Resend's free 100). |
+
+Reserved addresses are never emailed: the domains example.com, example.net and
+example.org (and their subdomains) and anything ending in .test, .example, .invalid
+or .localhost. That includes the seeded demo accounts. A member with such an address
+is still added or called but gets no email, and the page says so when nobody could be
+emailed.
 
 When a send would pass either limit, nothing is sent and the page names the limit.
 Each send is counted in `MailLog` (kind, production, rehearsal, sender, how many
