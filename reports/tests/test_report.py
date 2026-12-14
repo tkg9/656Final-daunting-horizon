@@ -385,10 +385,11 @@ class ReportNavTests(ReportTestCase):
             with self.subTest(role=role):
                 links = nav_links(self.get(role, "production-detail"))
                 labels = [label for _, label, _ in links]
+                start = labels.index("Cast")
                 if role in READERS:
                     self.assertIn((list_url, "Reports", None), links)
-                    after = "Rehearsals" if role in WRITERS else "Cast"
-                    self.assertEqual(labels[labels.index(after) + 1], "Reports")
+                    middle = ["Rehearsals"] if role in WRITERS else []
+                    self.assertEqual(labels[start:start + len(middle) + 3], ["Cast", "Conflicts", *middle, "Reports"])
                 else:
                     self.assertNotIn("Reports", labels)
 
