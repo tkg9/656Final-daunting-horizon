@@ -68,6 +68,11 @@ class ProgramPageActionTests(PlaybillTestCase):
         html = self.client.get(reverse("program-book", args=[self.production.pk]) + "?show=incomplete").content.decode()
         self.assertInHTML(f'<a class="action" href="{self.url}">Download playbill (PDF)</a>', html)
 
+    def test_the_page_says_which_is_the_playbill_and_what_printing_gives(self):
+        self.client.force_login(self.users["director"])
+        response = self.client.get(reverse("program-book", args=[self.production.pk]))
+        self.assertContains(response, "Download playbill (PDF) gives the designed playbill; printing this page prints only this list.")
+
 
 class QueryCountTests(PlaybillTestCase):
     def queries(self):
