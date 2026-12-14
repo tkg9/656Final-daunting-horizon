@@ -1,0 +1,13 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Director's note · {{ production.title }}{% endblock %}
+{% block workspace %}
+<h1>Director's note · {{ production.title }}</h1>
+<p class="back"><a href="{% url 'production-info' production.pk %}">{% icon "back" %}Back to info</a></p>
+
+{% include "productions/_form_errors.html" %}
+<form method="post" class="info-form">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Save director's note</button>
+</form>
+{% endblock %}
