@@ -285,8 +285,8 @@ class PrintTests(ReportTestCase):
         self.save(worked="Blocked.")
         main = self.main(self.client.get(self.url))
         self.assertIn("Report saved.", main)
-        self.assertIn('id="print-report"', main)
-        self.assertIn("reports/report_print.js", main)
+        self.assertIn('id="print-cues"', main)
+        self.assertIn("productions/cue_sheet.js", main)
         printed = re.sub(r'<div class="screen-only">.*?</div>', "", main, flags=re.S)
         for marker in ["<button", 'class="action"', 'class="back"', 'role="status"', "<form"]:
             self.assertNotIn(marker, printed)

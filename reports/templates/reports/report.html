@@ -11,7 +11,7 @@
 <div class="screen-only">
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
 {% if membership.can_edit %}<p class="actions">{% url 'rehearsal-report-edit' production.pk rehearsal.pk as edit_url %}{% if report %}{% action edit_url "Edit report" "edit" %}{% else %}{% action edit_url "Write report" "add" %}{% endif %}</p>{% endif %}
-{% if report %}<button type="button" id="print-report">{% icon "print" %}Print report</button>
+{% if report %}<button type="button" id="print-cues">{% icon "print" %}Print report</button>
 <p>Use your browser's print dialog to print or save a PDF.</p>{% endif %}
 </div>
 
@@ -43,7 +43,7 @@
 <p class="empty">Nothing was written in this report.</p>
 {% endfor %}
 <p class="report-text"><small>Last saved by {% if rehearsal.saver_is_member %}{{ report.updated_by.username }}{% else %}a former member{% endif %} on {{ report.updated_at|date:"M j, Y H:i" }} UTC</small></p>
-<script src="{% static 'reports/report_print.js' %}" defer></script>
+<script src="{% static 'productions/cue_sheet.js' %}" defer></script>
 {% else %}
 <h2>Report</h2>
 <p class="empty">No report yet.</p>
