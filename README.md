@@ -441,6 +441,32 @@ for example "7 of 12 complete".
 
 No migration is needed.
 
+## Public show page (US-22)
+
+Directors and executive producers turn a production's **public page** on or off in
+the Public page section at the end of **Edit info**. It is off until someone turns it
+on. The first time it is turned on, the page gets an address at `/shows/<slug>/`: the
+title as a slug with a short random ending, for example `/shows/our-town-k3x9q2/`.
+The address never changes after that, so renaming the production or turning the page
+off and on again keeps a shared link working. While the page is on, the Info page
+shows every member the link.
+
+- **What it shows**: only the title, tagline, poster, venue, dates, ticket link and
+  synopsis, to anyone, with no sign-in, no JavaScript and no pop-up. It never shows member names,
+  emails, photos or bios, the script or anything else from the production. The ticket
+  link has `rel="noopener noreferrer nofollow"`.
+- **Off means off**: while the page is off, the page and its poster
+  (`/shows/<slug>/poster/`) answer 404 for everyone, members included. A wrong slug
+  answers 404. The public poster is cached for five minutes, so turning the page off
+  takes effect quickly; the members' poster route stays private.
+- **Link previews**: the page has a title, a description (the tagline, or the start
+  of the synopsis) and Open Graph title, description and image tags. The image is the
+  poster, or the StageCraft icon when there is none.
+- **Cost**: the page runs one query for a visitor (three when signed in) and never
+  loads the poster bytes.
+
+Run `python manage.py migrate` to create the `PublicPage` table (app `showpage`).
+
 ## Company and admins (US-1 / issue #7)
 
 Directors and executive producers are a production's **admins**. Executive
