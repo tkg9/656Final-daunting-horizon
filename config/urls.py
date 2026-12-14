@@ -12,4 +12,5 @@ urlpatterns = [
     path("", include("abtest.urls")),
     path("", include("calendar_feed.urls")),
     path("", include("productions.urls")),
+    path("", include("conflicts.urls")),
 ]

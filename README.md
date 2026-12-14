@@ -310,6 +310,25 @@ unrecorded, so missing data is not counted as absence.
 Run `python manage.py migrate` before using this feature. Roles are assigned on the
 **Company** page.
 
+## Conflicts (US-19)
+
+Every member can open **Conflicts** (after Cast in the production nav) to give the days they
+cannot rehearse: a first day, a last day (the same day for a single day, never earlier) and an
+optional note of up to 200 characters. They see and remove only their own; a member can hold
+up to 50 conflicts in one production, and the server refuses the 51st with a message.
+Directors and stage managers also see every member's conflicts and notes on the same page,
+grouped by member. Removing someone else's conflict, or one from another production, answers
+404 for every role. Removing a member from the company removes their conflicts.
+
+The Rehearsals page warns about each upcoming rehearsal whose day, its date in the site's
+time zone (UTC), falls inside a conflict of someone on its call list, naming the rehearsal,
+the member and the conflict's days. A conflict never blocks scheduling: the rehearsal is
+saved as before, and the attendance page it opens on shows that rehearsal's clashes straight
+away (each rehearsal's attendance page lists only its own). The code is in the `conflicts`
+app; the warning is its `{% conflict_warnings production %}` tag, or
+`{% conflict_warnings production rehearsal %}` for one rehearsal. Run
+`python manage.py migrate` to create the conflicts table.
+
 ## Rehearsal scenes and call list (US-5)
 
 When a director or stage manager creates a rehearsal, the form lists this production's scenes

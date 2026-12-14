@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'abtest',
     'calendar_feed',
     'productions',
+    'conflicts',
     'accounts',
     'brand',
 ]
