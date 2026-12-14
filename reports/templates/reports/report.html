@@ -1,0 +1,51 @@
+{% extends "productions/_workspace.html" %}
+{% load static %}
+{% block title %}Rehearsal report · {{ rehearsal.title }}{% endblock %}
+{% block workspace %}
+<div class="screen-only">
+{% if membership.can_edit %}<p class="back"><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{% icon "back" %}Back to attendance</a></p>
+{% else %}<p class="back"><a href="{% url 'production-detail' production.pk %}">{% icon "back" %}Back to overview</a></p>{% endif %}
+</div>
+{% page_header "Rehearsal report · "|add:rehearsal.title lead=production.title %}
+<p class="meta">{{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</p>
+<div class="screen-only">
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% if membership.can_edit %}<p class="actions">{% url 'rehearsal-report-edit' production.pk rehearsal.pk as edit_url %}{% if report %}{% action edit_url "Edit report" "edit" %}{% else %}{% action edit_url "Write report" "add" %}{% endif %}</p>{% endif %}
+{% if report %}<button type="button" id="print-report">{% icon "print" %}Print report</button>
+<p>Use your browser's print dialog to print or save a PDF.</p>{% endif %}
+</div>
+
+<h2>Scenes</h2>
+{% if scenes %}
+<ol class="panel-list">
+{% for scene in scenes %}<li><span class="meta">{{ scene.number }}</span> {{ scene.heading }}</li>{% endfor %}
+</ol>
+{% else %}<p class="empty">No scenes listed.</p>{% endif %}
+
+<h2>Attendance</h2>
+{% if called %}
+{% for label, records in groups %}
+<h3>{{ label }} ({{ records|length }})</h3>
+{% if records %}
+<ul class="panel-list">
+{% for record in records %}<li><span><strong>{{ record.actor.username }}</strong> <span class="meta">{% if record.characters %}{{ record.characters|join:", " }}{% else %}Also called{% endif %}</span></span></li>{% endfor %}
+</ul>
+{% else %}<p>Nobody.</p>{% endif %}
+{% endfor %}
+{% else %}<p class="empty">No actors were called to this rehearsal.</p>{% endif %}
+
+{% if report %}
+{% for heading, text in parts %}
+<h2>{{ heading }}</h2>
+{{ text|linebreaks }}
+{% empty %}
+<h2>Report</h2>
+<p class="empty">Nothing was written in this report.</p>
+{% endfor %}
+<p><small>Last saved by {{ report.updated_by.username|default:"a former member" }} on {{ report.updated_at|date:"M j, Y H:i" }} UTC</small></p>
+<script src="{% static 'reports/report_print.js' %}" defer></script>
+{% else %}
+<h2>Report</h2>
+<p class="empty">No report yet.</p>
+{% endif %}
+{% endblock %}
