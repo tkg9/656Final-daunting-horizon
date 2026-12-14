@@ -1,5 +1,6 @@
 """Email the call on the Rehearsals page: {% load notices %}{% call_email rehearsal %} inside each rehearsal's row."""
 from django import template
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
 from .. import mail
@@ -13,11 +14,10 @@ def _last_calls(context, production_id):
     """Each rehearsal's latest emailed call in this production, from one query per page."""
     key = ("notices-last-calls", production_id)
     if key not in context.render_context:
-        latest = {}
-        logs = MailLog.objects.filter(production_id=production_id, kind="call", rehearsal__isnull=False)
-        for log in logs.order_by("rehearsal_id", "-created_at", "-pk").values("rehearsal_id", "created_at", "recipient_count"):
-            latest.setdefault(log["rehearsal_id"], log)
-        context.render_context[key] = latest
+        calls = MailLog.objects.filter(production_id=production_id, kind="call", rehearsal__isnull=False)
+        newest = calls.filter(rehearsal_id=OuterRef("rehearsal_id")).order_by("-created_at", "-pk").values("pk")[:1]
+        latest = calls.filter(pk=Subquery(newest)).values("rehearsal_id", "created_at", "recipient_count")
+        context.render_context[key] = {log["rehearsal_id"]: log for log in latest}
     return context.render_context[key]
 
 
@@ -35,5 +35,4 @@ def call_email(context, rehearsal):
         "email_on": email_on,
         "last": _last_calls(context, rehearsal.production_id).get(rehearsal.pk) if email_on else None,
         "upcoming": email_on and rehearsal.starts_at >= timezone.now(),
-        "csrf_token": context.get("csrf_token"),
     }
