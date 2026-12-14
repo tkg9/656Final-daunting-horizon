@@ -16,6 +16,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from django.conf import settings
+from PIL import Image
 from reportlab import rl_config
 from reportlab.lib.colors import HexColor
 from reportlab.lib.styles import ParagraphStyle
@@ -174,7 +175,7 @@ def image(data):
     try:
         reader = StoredJpeg(io.BytesIO(bytes(data)))
         reader.getSize()
-    except (OSError, SyntaxError, ValueError):
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
         return None
     return reader if reader._image.format == "JPEG" else None
 

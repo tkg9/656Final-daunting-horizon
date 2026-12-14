@@ -1,4 +1,5 @@
 import re
+import struct
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -178,3 +179,21 @@ class GlyphTests(SimpleTestCase):
         self.assertEqual(printable("中文 😀"), "?? ?")
         self.assertEqual(printable("e\u0301 ﬁ ÿ"), "é fi y")
         self.assertEqual(printable("one\ttwo\r\nthree"), "one two \nthree")
+
+
+def claims_size(width, height):
+    """A small JPEG whose header claims another size."""
+    data = bytearray(jpeg(60, 60))
+    start = data.index(b"\xff\xc0")
+    data[start + 5:start + 9] = struct.pack(">HH", height, width)
+    return bytes(data)
+
+
+class ImageTests(SimpleTestCase):
+    def test_a_header_claiming_30000_by_30000_falls_back_to_initials_and_no_poster(self):
+        bomb = claims_size(30000, 30000)
+        pdf = build(Playbill(title="Lorem Ipsum", poster=bomb, company=(Person("Firstname Lastname", "Crew", "", bomb),)))
+        texts = page_texts(pdf)
+        self.assertIn("LOREM", texts[0])
+        self.assertIn("FL", texts[1])
+        self.assertEqual([page["/Resources"].get("/XObject") for page in reader(pdf).pages], [None, None])
