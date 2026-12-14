@@ -378,10 +378,16 @@ The page shows the rehearsal's title, time and scenes, and its attendance as rec
 now (present, absent, not recorded). Attendance is read from the attendance records,
 not copied into the report. Directors, executive producers and stage managers can read
 it; only directors and stage managers can write it. Actors, crew and non-members get a
-404, and so does a rehearsal from another production. Executive producers cannot open
-the attendance page, so they reach a report by its address. **Print report** opens the
+404, and so does a rehearsal from another production. **Print report** opens the
 browser's print dialog; printing hides navigation and buttons. The page runs the same
 number of queries however many actors were called.
+
+The same three roles see **Reports** in the section nav, after Rehearsals
+(`/productions/<id>/reports/`). It lists every rehearsal, newest first, with its time,
+whether a report has been written and when it was last saved, and links to each report.
+Executive producers cannot open the attendance page, so this list is their way in, and
+their report pages link back to it. The list runs the same number of queries however
+many rehearsals there are.
 
 The `reports` app holds the feature. Run `python manage.py migrate` to create its table.
 
