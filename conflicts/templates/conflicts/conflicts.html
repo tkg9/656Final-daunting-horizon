@@ -1,0 +1,47 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Conflicts · {{ production.title }}{% endblock %}
+{% block workspace %}
+  {% page_header "Conflicts" lead="The days you can't rehearse, so they are known before the schedule is made." %}
+  {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+
+  <h2 id="your-conflicts">Your conflicts</h2>
+  {% if conflicts %}
+    <ul class="company">
+      {% for conflict in conflicts %}
+        <li>
+          <span class="company-who"><strong>{{ conflict.days }}</strong>{% if conflict.note %}<span>{{ conflict.note }}</span>{% endif %}</span>
+          <form class="company-controls" method="post" action="{% url 'conflict-remove' production.pk conflict.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="ghost" aria-label="Remove conflict {{ conflict.days }}">{% icon "delete" %}Remove</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">You have not given any conflicts.</p>
+  {% endif %}
+  {% if not membership.can_edit %}<p class="note">Directors and stage managers see your conflicts and notes when they schedule rehearsals.</p>{% endif %}
+
+  <h2>Add a conflict</h2>
+  <p>Give the first and last day you can't rehearse. You can give up to {{ max_conflicts }} conflicts in this production.</p>
+  {% include "productions/_form_errors.html" %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">{% icon "add" %}Add conflict</button>
+  </form>
+
+  {% if company_conflicts is not None %}
+    <h2 id="company-conflicts">Company conflicts</h2>
+    <p class="note">Only directors and stage managers see this list.</p>
+    {% regroup company_conflicts by membership as members %}
+    {% for member in members %}
+      <h3>{{ member.grouper.user.username }} {% tape member.grouper.get_role_display %}</h3>
+      <ul class="panel-list">
+        {% for conflict in member.list %}<li><strong>{{ conflict.days }}</strong>{% if conflict.note %}<span>{{ conflict.note }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+    {% empty %}
+      <p class="empty">Nobody in the company has given a conflict yet.</p>
+    {% endfor %}
+  {% endif %}
+{% endblock %}

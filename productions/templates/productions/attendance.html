@@ -6,6 +6,7 @@
 <p class="back"><a href="{% url 'rehearsal-list' production.pk %}">{% icon "back" %}Back to rehearsals</a></p>
 {% if membership.sees_program %}{% url 'rehearsal-report' production.pk rehearsal.pk as report_url %}<p class="actions">{% action report_url "Rehearsal report" "script" %}</p>{% endif %}
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+{% load conflict_tags %}{% conflict_warnings production rehearsal %}
 <h2>Scenes</h2>
 {% if scenes %}
 <ol class="panel-list">

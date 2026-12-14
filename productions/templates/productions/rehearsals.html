@@ -3,6 +3,7 @@
 {% block workspace %}
 <h1>Rehearsals · {{ production.title }}</h1>
 {% if membership.role == "director" %}<p class="note">Directors can create rehearsals and view attendance. Only stage managers can record it.</p>{% endif %}
+{% load conflict_tags %}{% conflict_warnings production %}
 {% if rehearsals %}
 <ul>
 {% for rehearsal in rehearsals %}

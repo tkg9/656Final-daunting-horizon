@@ -1,0 +1,10 @@
+{% if warnings %}
+<section class="spiked" id="conflict-warnings" aria-labelledby="conflict-warnings-title">
+  <h2 id="conflict-warnings-title">{% if rehearsal %}Conflicts with this rehearsal{% else %}Conflicts with upcoming rehearsals{% endif %}</h2>
+  <ul class="panel-list">
+    {% for warning in warnings %}<li><span><a href="{% url 'rehearsal-attendance' production.pk warning.rehearsal_id %}">{{ warning.title }}</a> on {{ warning.day|date:"M j, Y" }} calls {{ warning.member }}, who can't rehearse {{ warning.days }}.</span></li>{% endfor %}
+  </ul>
+  {% url 'conflicts' production.pk as conflicts_url %}
+  <p class="actions">{% action conflicts_url "All conflicts" "standby" %}</p>
+</section>
+{% endif %}
