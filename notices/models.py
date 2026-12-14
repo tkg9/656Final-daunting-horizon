@@ -9,6 +9,7 @@ from productions.models import Membership, Production, Rehearsal
 
 INVITATION_LIFETIME = timedelta(days=30)
 REINVITE_AFTER = timedelta(hours=24)
+NOTICE_AGAIN_AFTER = timedelta(hours=24)
 
 
 class PendingInvitationQuerySet(models.QuerySet):
@@ -23,8 +24,10 @@ class PendingInvitation(models.Model):
     role = models.CharField(max_length=20, choices=Membership.ROLES)
     invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now)
-    # A cancelled row is kept so the same address can't be invited again within 24 hours.
+    # A cancelled row is kept so an address emailed an invitation isn't emailed again within 24 hours.
     cancelled_at = models.DateTimeField(null=True, blank=True)
+    # When the invitation email went out (or may have); empty means the address may be emailed again.
+    emailed_at = models.DateTimeField(null=True, blank=True)
 
     objects = PendingInvitationQuerySet.as_manager()
 
@@ -37,6 +40,20 @@ class PendingInvitation(models.Model):
 
     def __str__(self):
         return f"{self.email} ({self.get_role_display()})"
+
+
+class CompanyNotice(models.Model):
+    """When an existing account was last emailed that it joined a production, so an add, remove, add again sends one email a day."""
+
+    production = models.ForeignKey(Production, on_delete=models.CASCADE, related_name="+")
+    email = models.EmailField()
+    emailed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["production", "email"], name="one_notice_per_address"),
+            models.CheckConstraint(condition=models.Q(email=Lower("email")), name="notice_email_lower_case"),
+        ]
 
 
 class MailLog(models.Model):
