@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import script
-from .breakdown import add_to_tracker, draft_next_batch, saved_draft
+from .breakdown import add_to_tracker, draft_next_batch, link_speakers, saved_draft
 from .forms import (
     AttendanceForm, CastForm, CharacterForm, CompanyInviteForm, CueForm, ItemFilterForm, ProductionForm,
     ProductionInfoForm, ProductionItemForm, RehearsalForm, ScriptFileForm, ScriptForm,
@@ -116,6 +116,7 @@ def script_upload(request, pk):
             production.scenes.all().delete()
             for scene in script.split_scenes(form.cleaned_data["script"]):
                 Scene.objects.create(production=production, **scene)
+            link_speakers(production)
         return redirect("production-detail", pk=production.pk)
     return _render_script(request, production, membership, form)
 
