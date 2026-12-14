@@ -1,3 +1,4 @@
+import re
 import socket
 import urllib.error
 from datetime import timedelta
@@ -12,7 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from notices.models import MailLog, PendingInvitation
+from notices.models import CompanyNotice, MailLog, PendingInvitation
 from productions.models import Membership, Production
 
 from .base import KEY, OFF, RESEND, MailTestCase, accepted, patch_urlopen, provider_error, sent_payload
@@ -39,16 +40,17 @@ class InviteTestCase(MailTestCase):
 
 class CompanyNoticeTests(InviteTestCase):
     def test_adding_an_existing_account_sends_it_one_plain_message_with_production_role_and_adder(self):
-        newcomer = self.add_account(NEWCOMER)
         for admin in ADMINS:
             with self.subTest(admin=admin):
+                address = f"new-{admin}@stagecraft.stream"
+                newcomer = self.add_account(address)
                 django_mail.outbox.clear()
-                response = self.invite(NEWCOMER.upper(), role="stage_manager", as_user=admin)
+                response = self.invite(address.upper(), role="stage_manager", as_user=admin)
                 self.assertContains(response, "Company member added.")
                 self.assertContains(response, "They have been emailed to say so.")
                 self.assertEqual(Membership.objects.get(user=newcomer).role, "stage_manager")
                 [message] = django_mail.outbox
-                self.assertEqual(message.to, [NEWCOMER])
+                self.assertEqual(message.to, [address])
                 self.assertEqual(message.subject, "Our Town: you were added to the company")
                 self.assertIn("Our Town", message.body)
                 self.assertIn("Your role: Stage manager", message.body)
@@ -81,23 +83,41 @@ class CompanyNoticeTests(InviteTestCase):
         self.assertEqual(django_mail.outbox, [])
 
     @RESEND
-    def test_a_failure_timeout_or_provider_error_still_adds_the_member_and_says_so(self):
+    def test_a_failure_timeout_or_provider_error_still_adds_the_member_and_says_the_email_was_not_sent(self):
         failures = {
-            "failure": urllib.error.URLError(ConnectionRefusedError("refused")),
-            "timeout": urllib.error.URLError(socket.timeout("timed out")),
-            "provider error body": provider_error(),
+            "failure": (urllib.error.URLError(ConnectionRefusedError("refused")), "The email may not have been sent."),
+            "timeout": (urllib.error.URLError(socket.timeout("timed out")), "The email may not have been sent."),
+            "provider error body": (provider_error(), "The email was not sent."),
         }
-        for name, error in failures.items():
+        for name, (error, said) in failures.items():
             with self.subTest(failure=name):
                 newcomer = self.add_account(f"{name.replace(' ', '-')}@stagecraft.stream")
                 with patch_urlopen(side_effect=error), self.assertLogs("notices.mail", "WARNING") as logs:
                     response = self.invite(newcomer.email)
                 self.assertEqual(response.status_code, 200)
-                self.assertContains(response, "Company member added.")
-                self.assertContains(response, "The email could not be sent.")
+                self.assertContains(response, f"Company member added. They can now open this production from My productions. {said}")
+                self.assertNotContains(response, "Try again")
                 self.assertTrue(Membership.objects.filter(user=newcomer).exists())
                 self.assertNotIn(KEY, "\n".join(logs.output))
-        self.assertFalse(MailLog.objects.exists())
+        self.assertEqual(MailLog.objects.count(), 2)
+
+    def test_an_address_is_told_it_joined_a_production_at_most_once_a_day(self):
+        newcomer = self.add_account(NEWCOMER)
+        self.invite(NEWCOMER)
+        Membership.objects.filter(user=newcomer).delete()
+        response = self.invite(NEWCOMER.upper(), role="crew")
+        self.assertContains(response, "Company member added.")
+        self.assertContains(response, "No email was sent: this address was told about this production in the last 24 hours.")
+        self.assertEqual(Membership.objects.get(user=newcomer).role, "crew")
+        self.assertEqual(len(django_mail.outbox), 1)
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.users["director"], role="director")
+        self.client.post(reverse("company-invite", args=[other.pk]), {"email": NEWCOMER, "role": "actor"})
+        self.assertEqual(len(django_mail.outbox), 2)
+        CompanyNotice.objects.update(emailed_at=timezone.now() - timedelta(hours=24, seconds=1))
+        Membership.objects.filter(user=newcomer, production=self.production).delete()
+        self.invite(NEWCOMER)
+        self.assertEqual(len(django_mail.outbox), 3)
 
     @RESEND
     def test_with_sending_on_the_notice_goes_over_https(self):
@@ -179,7 +199,7 @@ class PendingInvitationTests(InviteTestCase):
     def test_the_same_address_is_not_invited_to_the_same_production_twice_in_24_hours(self):
         self.invite(NEWCOMER)
         response = self.invite(NEWCOMER.upper(), role="director", as_user="producer")
-        self.assertContains(response, "This address was already invited to this production in the last 24 hours.")
+        self.assertContains(response, "This address was emailed an invitation to this production in the last 24 hours.")
         self.assertEqual(len(django_mail.outbox), 1)
         self.assertEqual(PendingInvitation.objects.get().role, "actor")
 
@@ -188,13 +208,21 @@ class PendingInvitationTests(InviteTestCase):
         invitation = PendingInvitation.objects.get()
         self.client.post(reverse("invitation-cancel", args=[self.pk, invitation.pk]))
         response = self.invite(NEWCOMER)
-        self.assertContains(response, "already invited to this production in the last 24 hours")
+        self.assertContains(response, "emailed an invitation to this production in the last 24 hours")
         self.assertEqual(len(django_mail.outbox), 1)
         self.assertNotContains(self.client.get(self.company_url), "Pending invitations")
 
+    def test_inviting_again_after_an_hour_is_refused(self):
+        self.invite(NEWCOMER)
+        an_hour_ago = timezone.now() - timedelta(hours=1)
+        PendingInvitation.objects.update(created_at=an_hour_ago, emailed_at=an_hour_ago)
+        self.assertContains(self.invite(NEWCOMER), "emailed an invitation to this production in the last 24 hours")
+        self.assertEqual(len(django_mail.outbox), 1)
+
     def test_after_24_hours_the_address_can_be_invited_again(self):
         self.invite(NEWCOMER)
-        PendingInvitation.objects.update(created_at=timezone.now() - timedelta(hours=24, seconds=1), cancelled_at=timezone.now())
+        a_day_ago = timezone.now() - timedelta(hours=24, seconds=1)
+        PendingInvitation.objects.update(created_at=a_day_ago, emailed_at=a_day_ago, cancelled_at=timezone.now())
         response = self.invite(NEWCOMER, role="crew")
         self.assertContains(response, "Invitation held for")
         invitation = PendingInvitation.objects.get()
@@ -231,17 +259,57 @@ class PendingInvitationTests(InviteTestCase):
     @RESEND
     def test_a_failure_timeout_or_provider_error_still_holds_the_invitation(self):
         failures = {
-            "failure": urllib.error.URLError(ConnectionRefusedError("refused")),
-            "timeout": urllib.error.URLError(socket.timeout("timed out")),
-            "provider-error": provider_error(),
+            "failure": (urllib.error.URLError(ConnectionRefusedError("refused")), "The email may not have been sent."),
+            "timeout": (urllib.error.URLError(socket.timeout("timed out")), "The email may not have been sent."),
+            "provider-error": (provider_error(), "The email was not sent."),
         }
-        for name, error in failures.items():
+        for name, (error, said) in failures.items():
             with self.subTest(failure=name):
                 with patch_urlopen(side_effect=error), self.assertLogs("notices.mail", "WARNING"):
                     response = self.invite(f"{name}@stagecraft.stream")
                 self.assertContains(response, "Invitation held for")
-                self.assertContains(response, "The email could not be sent.")
+                self.assertContains(response, said)
                 self.assertTrue(PendingInvitation.objects.filter(email=f"{name}@stagecraft.stream").exists())
+
+    def test_the_invitation_records_when_its_email_went_out(self):
+        self.invite(NEWCOMER)
+        self.assertIsNotNone(PendingInvitation.objects.get().emailed_at)
+
+    @RESEND
+    def test_an_invitation_whose_email_was_refused_can_be_sent_again_at_once(self):
+        with patch_urlopen(side_effect=provider_error()), self.assertLogs("notices.mail", "WARNING"):
+            self.invite(NEWCOMER)
+        self.assertIsNone(PendingInvitation.objects.get().emailed_at)
+        with patch_urlopen(return_value=accepted()) as urlopen:
+            response = self.invite(NEWCOMER, role="crew")
+        self.assertContains(response, "They have been emailed to sign in with Google using that address.")
+        urlopen.assert_called_once()
+        invitation = PendingInvitation.objects.get()
+        self.assertEqual(invitation.role, "crew")
+        self.assertIsNotNone(invitation.emailed_at)
+
+    @RESEND
+    def test_an_invitation_that_may_have_been_emailed_is_not_emailed_again_within_24_hours(self):
+        with patch_urlopen(side_effect=urllib.error.URLError(socket.timeout("timed out"))), self.assertLogs("notices.mail", "WARNING"):
+            self.invite(NEWCOMER)
+        with patch_urlopen(return_value=accepted()) as urlopen:
+            response = self.invite(NEWCOMER)
+        self.assertContains(response, "emailed an invitation to this production in the last 24 hours")
+        urlopen.assert_not_called()
+
+    def test_an_address_longer_than_254_characters_is_refused(self):
+        address = "a" * 65 + "@" + ".".join(["b" * 60] * 3) + ".stream"
+        self.assertEqual(len(address), 255)
+        response = self.invite(address)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ensure this value has at most 254 characters")
+        self.assertFalse(PendingInvitation.objects.exists())
+
+    def test_an_address_with_markup_is_escaped_on_the_company_page(self):
+        PendingInvitation.objects.create(production=self.production, email="<img/src=x>@stagecraft.stream", role="actor")
+        page = self.client.get(self.company_url)
+        self.assertContains(page, "&lt;img/src=x&gt;@stagecraft.stream")
+        self.assertNotContains(page, "<img/src=x>")
 
     @override_settings(MAIL_DAILY_SITE_LIMIT=1)
     def test_at_the_site_limit_the_invitation_is_held_but_not_emailed(self):
@@ -300,6 +368,27 @@ class CancelTests(InviteTestCase):
         self.assertEqual(self.client.post(reverse("invitation-cancel", args=[self.pk, foreign.pk])).status_code, 404)
         foreign.refresh_from_db()
         self.assertIsNone(foreign.cancelled_at)
+
+    def test_cancelled_and_expired_invitations_cannot_be_cancelled(self):
+        an_hour_ago = timezone.now() - timedelta(hours=1)
+        PendingInvitation.objects.update(cancelled_at=an_hour_ago)
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.cancelled_at, an_hour_ago)
+        PendingInvitation.objects.update(cancelled_at=None, created_at=timezone.now() - timedelta(days=30, seconds=1))
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.invitation.refresh_from_db()
+        self.assertIsNone(self.invitation.cancelled_at)
+
+    def test_an_invitation_claimed_before_the_cancel_is_404(self):
+        PendingInvitation.objects.all().delete()
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+
+    def test_the_cancel_form_carries_its_csrf_token(self):
+        page = self.client.get(self.company_url).content.decode()
+        form = re.search(rf'<form method="post" action="{re.escape(self.url)}">(.*?)</form>', page, re.S)
+        self.assertIsNotNone(form)
+        self.assertRegex(form.group(1), r'name="csrfmiddlewaretoken" value="[^"]+"')
 
     def test_login_and_csrf_are_required(self):
         self.client.logout()
@@ -371,6 +460,20 @@ class ClaimTests(InviteTestCase):
         newcomer = self.add_account(NEWCOMER)
         self.sign_in(newcomer)
         self.assertFalse(Membership.objects.filter(user=newcomer).exists())
+
+    def test_the_same_name_at_another_domain_does_not_claim(self):
+        self.invite(NEWCOMER)
+        namesake = self.add_account("newcomer@elsewhere.org")
+        self.sign_in(namesake)
+        self.assertFalse(Membership.objects.filter(user=namesake).exists())
+        self.assertTrue(PendingInvitation.objects.exists())
+
+    def test_an_invitation_still_claims_after_29_days(self):
+        self.invite(NEWCOMER)
+        PendingInvitation.objects.update(created_at=timezone.now() - timedelta(days=29))
+        newcomer = self.add_account(NEWCOMER)
+        self.sign_in(newcomer)
+        self.assertTrue(Membership.objects.filter(user=newcomer, production=self.production).exists())
 
     def test_another_address_does_not_claim(self):
         self.invite(NEWCOMER)

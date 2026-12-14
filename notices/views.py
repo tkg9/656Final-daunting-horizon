@@ -52,10 +52,12 @@ def invitation_cancel(request, pk, invitation_pk):
     production, membership = _admin(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    invitation = get_object_or_404(production.pending_invitations.live(), pk=invitation_pk)
-    invitation.cancelled_at = timezone.now()
-    invitation.save(update_fields=["cancelled_at"])
-    messages.success(request, f"The invitation for {invitation.email} is cancelled.")
+    invitations = production.pending_invitations.live().filter(pk=invitation_pk)
+    email = invitations.values_list("email", flat=True).first()
+    # One filtered update, so an invitation claimed or cancelled meanwhile is left alone.
+    if not invitations.update(cancelled_at=timezone.now()):
+        raise Http404
+    messages.success(request, f"The invitation for {email} is cancelled.")
     return redirect("company", pk=pk)
 
 

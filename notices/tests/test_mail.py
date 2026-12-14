@@ -1,9 +1,13 @@
+import os
+import runpy
 import socket
 import urllib.error
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
+from unittest import mock
 
+from django.conf import settings
 from django.core import mail as django_mail
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
 from notices import mail
@@ -72,22 +76,24 @@ class ResendRequestTests(SendTestCase):
         self.assertEqual(MailLog.objects.get().recipient_count, 3)
 
     def test_url_error_timeout_and_provider_error_each_fail_without_raising_or_leaking(self):
+        # Only a refusal from the provider is uncounted: after anything else the email may have gone out.
         failures = {
-            "network": urllib.error.URLError(ConnectionRefusedError("Connection refused")),
-            "timeout": urllib.error.URLError(socket.timeout("timed out")),
-            "bare timeout": TimeoutError("timed out"),
-            "provider error body": provider_error(),
+            "network": (urllib.error.URLError(ConnectionRefusedError("Connection refused")), True),
+            "timeout": (urllib.error.URLError(socket.timeout("timed out")), True),
+            "bare timeout": (TimeoutError("timed out"), True),
+            "provider error body": (provider_error(), False),
         }
         body = "Hello,\n\nSECRET-BODY-TEXT\n"
-        for name, error in failures.items():
+        for name, (error, counted) in failures.items():
+            MailLog.objects.all().delete()
             with self.subTest(failure=name), patch_urlopen(side_effect=error), self.assertLogs("notices.mail", "WARNING") as logs:
                 result = self.send(body=body)
             self.assertEqual(result.status, mail.FAILED)
-            self.assertEqual(result.problem, "The email could not be sent. Try again later.")
+            self.assertEqual(result.problem, "The email may not have been sent." if counted else "The email was not sent.")
+            self.assertEqual(MailLog.objects.exists(), counted, name)
             output = "\n".join(logs.output)
             for secret in (KEY, "Bearer", "Authorization", "SECRET-BODY-TEXT", "person0@stagecraft.stream"):
                 self.assertNotIn(secret, output)
-        self.assertFalse(MailLog.objects.exists())
 
     def test_the_log_has_the_providers_status_and_reason(self):
         with patch_urlopen(side_effect=provider_error()), self.assertLogs("notices.mail", "WARNING") as logs:
@@ -96,17 +102,27 @@ class ResendRequestTests(SendTestCase):
         self.assertIn(ERROR_BODY["name"], logs.output[0])
         self.assertIn(ERROR_BODY["message"], logs.output[0])
 
+    def test_addresses_in_the_providers_reason_are_replaced_and_the_line_is_capped(self):
+        body = {"name": "validation_error", "message": "Invalid `to` field: person0@stagecraft.stream. " + "x" * 600}
+        with patch_urlopen(side_effect=provider_error(body=body)), self.assertLogs("notices.mail", "WARNING") as logs:
+            self.send()
+        self.assertIn("Invalid `to` field: [address]", logs.output[0])
+        self.assertNotIn("person0", logs.output[0])
+        self.assertNotIn("stagecraft.stream", logs.output[0])
+        self.assertLess(len(logs.output[0]), 400)
+
     def test_timeout_is_named_in_the_log(self):
         with patch_urlopen(side_effect=urllib.error.URLError(socket.timeout("timed out"))), self.assertLogs("notices.mail", "WARNING") as logs:
             self.send()
         self.assertIn("timed out", logs.output[0])
 
-    def test_an_unexpected_error_is_logged_by_type_only_and_never_raised(self):
+    def test_an_unexpected_error_is_logged_by_type_only_never_raised_and_stays_counted(self):
         with patch_urlopen(side_effect=RuntimeError(f"boom {KEY}")), self.assertLogs("notices.mail", "WARNING") as logs:
             result = self.send()
         self.assertEqual(result.status, mail.FAILED)
+        self.assertEqual(result.problem, "The email may not have been sent.")
         self.assertNotIn(KEY, "\n".join(logs.output))
-        self.assertFalse(MailLog.objects.exists())
+        self.assertTrue(MailLog.objects.exists())
 
 
 class LimitTests(SendTestCase):
@@ -171,6 +187,26 @@ class LimitTests(SendTestCase):
         from config import settings as defaults
         self.assertEqual((defaults.MAIL_DAILY_PRODUCTION_LIMIT, defaults.MAIL_DAILY_SITE_LIMIT), (40, 80))
 
+    @override_settings(MAIL_DAILY_PRODUCTION_LIMIT=5, MAIL_DAILY_SITE_LIMIT=80)
+    def test_today_is_the_utc_day_so_two_hours_ago_counts_and_yesterday_does_not(self):
+        noon = datetime(2027, 3, 4, 12, 0, tzinfo=dt_timezone.utc)
+        self.log(3, when=noon - timedelta(hours=2))
+        self.log(5, when=noon - timedelta(days=1))
+        with mock.patch("django.utils.timezone.now", return_value=noon):
+            self.assertEqual(self.send(count=3).limit, "production")
+            self.assertTrue(self.send(count=2).sent)
+
+    @override_settings(MAIL_DAILY_SENDER_LIMIT=3, MAIL_DAILY_PRODUCTION_LIMIT=40, MAIL_DAILY_SITE_LIMIT=80)
+    def test_one_sender_is_limited_across_all_their_productions(self):
+        other = Production.objects.create(title="Other", created_by=self.users["director"])
+        MailLog.objects.create(production=other, kind="added", sender=self.users["director"], recipient_count=2)
+        result = self.send(count=2)
+        self.assertEqual((result.status, result.limit), (mail.LIMIT, "sender"))
+        self.assertEqual(result.problem, "No email was sent: you have reached your limit of 3 emails today (UTC).")
+        self.assertEqual(django_mail.outbox, [])
+        self.assertTrue(self.send(count=1).sent)
+        producer = mail.send("added", self.production, "Our Town: notice", [("someone@stagecraft.stream", "Hello")], sender=self.users["producer"])
+        self.assertTrue(producer.sent)
 
 class ReservedAddressTests(SendTestCase):
     RESERVED = [
@@ -213,3 +249,39 @@ class ReservedAddressTests(SendTestCase):
         self.assertEqual((result.count, result.skipped), (1, 2))
         self.assertEqual([m.to for m in django_mail.outbox], [["actor.one@stagecraft.stream"]])
         self.assertEqual(MailLog.objects.get().recipient_count, 1)
+
+class RepeatTests(SendTestCase):
+    def rehearsal(self, title):
+        return Rehearsal.objects.create(production=self.production, title=title, starts_at=timezone.now() + timedelta(days=1), created_by=self.users["director"])
+
+    def test_a_call_emailed_9_minutes_ago_is_not_emailed_again_but_one_11_minutes_ago_is(self):
+        rehearsal = self.rehearsal("Act one")
+        log = MailLog.objects.create(production=self.production, rehearsal=rehearsal, kind="call", recipient_count=1, created_at=timezone.now() - timedelta(minutes=9))
+        self.assertEqual(self.send(kind="call", rehearsal=rehearsal).limit, "repeat")
+        MailLog.objects.filter(pk=log.pk).update(created_at=timezone.now() - timedelta(minutes=11))
+        self.assertTrue(self.send(kind="call", rehearsal=rehearsal).sent)
+
+    def test_the_10_minute_rule_is_for_each_rehearsal(self):
+        first, second = self.rehearsal("Act one"), self.rehearsal("Act two")
+        self.assertTrue(self.send(kind="call", rehearsal=first).sent)
+        self.assertTrue(self.send(kind="call", rehearsal=second).sent)
+        self.assertEqual(self.send(kind="call", rehearsal=first).limit, "repeat")
+
+
+class MailSettingsTests(SimpleTestCase):
+    def load(self, **env):
+        clean = {k: v for k, v in os.environ.items() if k not in ("DEBUG", "SECRET_KEY", "RESEND_API_KEY", "MAIL_FROM")}
+        with mock.patch.dict(os.environ, {**clean, **env}, clear=True):
+            return runpy.run_path(str(settings.BASE_DIR / "config" / "settings.py"))
+
+    def test_production_has_no_local_outbox_and_development_writes_files(self):
+        production = self.load(DEBUG="0", SECRET_KEY="a-test-only-secret-key-for-settings")
+        self.assertFalse(production["MAIL_LOCAL_OUTBOX"])
+        self.assertEqual(production["EMAIL_BACKEND"], "django.core.mail.backends.dummy.EmailBackend")
+        development = self.load(DEBUG="1")
+        self.assertTrue(development["MAIL_LOCAL_OUTBOX"])
+        self.assertEqual(development["EMAIL_BACKEND"], "django.core.mail.backends.filebased.EmailBackend")
+        self.assertEqual(development["EMAIL_FILE_PATH"], settings.BASE_DIR / "dev-mail")
+
+    def test_the_sender_limit_defaults_to_the_production_limit(self):
+        self.assertEqual(self.load(DEBUG="1", MAIL_DAILY_PRODUCTION_LIMIT="17")["MAIL_DAILY_SENDER_LIMIT"], 17)

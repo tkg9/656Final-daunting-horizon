@@ -427,7 +427,7 @@ def company_invite(request, pk):
             emailed = "They have been emailed to sign in with Google using that address." if result.sent else result.problem
             messages.success(request, f"Invitation held for {invitation.email} as {invitation.get_role_display().lower()}. {emailed}")
             return redirect("company", pk=pk)
-        form.add_error("email", "This address was already invited to this production in the last 24 hours.")
+        form.add_error("email", "This address was emailed an invitation to this production in the last 24 hours.")
     elif form.is_valid():
         member, created = Membership.objects.get_or_create(
             production=production, user=form.invited_user,

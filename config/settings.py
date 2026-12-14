@@ -202,9 +202,10 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Email (US-21). Sent over Resend's HTTPS API, only when both the key and the from address are set.
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
 MAIL_FROM = os.environ.get('MAIL_FROM', '')
-# Messages each production, and the whole site, may send per UTC day.
+# Messages each production, each sending member, and the whole site may send per UTC day.
 MAIL_DAILY_SITE_LIMIT = int(os.environ.get('MAIL_DAILY_SITE_LIMIT', '80'))
 MAIL_DAILY_PRODUCTION_LIMIT = int(os.environ.get('MAIL_DAILY_PRODUCTION_LIMIT', '40'))
+MAIL_DAILY_SENDER_LIMIT = int(os.environ.get('MAIL_DAILY_SENDER_LIMIT', MAIL_DAILY_PRODUCTION_LIMIT))
 # With DEBUG on and no key, messages are written to files in dev-mail/ (the test runner swaps in an in-memory outbox).
 MAIL_LOCAL_OUTBOX = DEBUG
 EMAIL_BACKEND = 'django.core.mail.backends.filebased.EmailBackend' if DEBUG else 'django.core.mail.backends.dummy.EmailBackend'

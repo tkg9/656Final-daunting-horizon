@@ -110,7 +110,7 @@ class CueForm(forms.ModelForm):
 
 
 class CompanyInviteForm(forms.Form):
-    email = forms.EmailField(label="Email")
+    email = forms.EmailField(label="Email", max_length=254)
     role = forms.ChoiceField(choices=Membership.ROLES, initial="actor")
 
     def clean_email(self):

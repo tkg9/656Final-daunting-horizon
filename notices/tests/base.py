@@ -12,7 +12,7 @@ KEY = "re_test_not_a_real_key_9f8e7d"
 FROM = "StageCraft <notices@mail.example.com>"
 ERROR_BODY = {"statusCode": 422, "name": "validation_error", "message": "The mail.example.com domain is not verified."}
 
-LOCAL = override_settings(RESEND_API_KEY="", MAIL_FROM="", MAIL_LOCAL_OUTBOX=True, MAIL_DAILY_SITE_LIMIT=80, MAIL_DAILY_PRODUCTION_LIMIT=40)
+LOCAL = override_settings(RESEND_API_KEY="", MAIL_FROM="", MAIL_LOCAL_OUTBOX=True, MAIL_DAILY_SITE_LIMIT=80, MAIL_DAILY_PRODUCTION_LIMIT=40, MAIL_DAILY_SENDER_LIMIT=40)
 OFF = override_settings(RESEND_API_KEY="", MAIL_FROM="", MAIL_LOCAL_OUTBOX=False)
 RESEND = override_settings(RESEND_API_KEY=KEY, MAIL_FROM=FROM, MAIL_LOCAL_OUTBOX=True)
 

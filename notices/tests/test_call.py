@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from notices.models import MailLog
+from notices.views import CALL_RESULT
 from productions.models import Character, Membership, Rehearsal
 from productions.tests.test_cast import SCRIPT, speak
 from productions.tests.test_workspace import add_scenes
@@ -106,6 +107,37 @@ class EmailTheCallTests(CallTestCase):
         self.assertContains(response, "Call emailed to 2 people")
         self.assertEqual(set(self.by_address()), {"anna@stagecraft.stream", "ben@stagecraft.stream"})
 
+    def test_two_accounts_sharing_an_address_get_one_message(self):
+        twin = get_user_model().objects.create_user("anna-twin", email="ANNA@StageCraft.stream")
+        Membership.objects.create(production=self.production, user=twin, role="actor")
+        rehearsal = self.make_rehearsal(STARTS, also=[twin])
+        response = self.press(url=reverse("rehearsal-email-call", args=[self.pk, rehearsal.pk]))
+        self.assertContains(response, "Call emailed to 2 people")
+        self.assertEqual(sorted(message.to[0] for message in django_mail.outbox), ["anna@stagecraft.stream", "ben@stagecraft.stream"])
+
+    def test_link_like_text_in_a_scene_heading_is_spelled_out(self):
+        self.production.scenes.filter(number=1).update(heading="MEET AT evil.example.com OR www.bücher.de")
+        self.press()
+        body = self.by_address()["anna@stagecraft.stream"].body
+        self.assertIn("MEET AT evil dot example dot com OR www dot bücher dot de", body)
+        self.assertNotIn("evil.example", body)
+
+    def test_the_result_is_escaped_on_the_page(self):
+        self.client.force_login(self.users["director"])
+        session = self.client.session
+        session[CALL_RESULT] = {"rehearsal": self.rehearsal.pk, "text": "<script>alert(1)</script>"}
+        session.save()
+        page = self.client.get(self.list_url)
+        self.assertContains(page, "&lt;script&gt;alert(1)&lt;/script&gt;")
+        self.assertNotContains(page, "<script>alert(1)</script>")
+
+    def test_the_call_form_carries_its_csrf_token(self):
+        self.client.force_login(self.users["director"])
+        page = self.client.get(self.list_url).content.decode()
+        form = re.search(rf'<form method="post" action="{re.escape(self.url)}">(.*?)</form>', page, re.S)
+        self.assertIsNotNone(form)
+        self.assertRegex(form.group(1), r'name="csrfmiddlewaretoken" value="[^"]+"')
+
     def test_a_call_with_nobody_to_email_sends_nothing(self):
         self.rehearsal.attendance.all().delete()
         response = self.press()
@@ -171,21 +203,29 @@ class EmailTheCallOverHttpsTests(CallTestCase):
             self.assertNotIn("html", item)
             self.assertIsNone(re.search(r"https?:|www\.|stagecraft\.stream", item["text"]))
 
-    def test_a_failure_timeout_or_provider_error_says_the_email_could_not_be_sent_and_allows_another_press(self):
-        failures = {
-            "failure": urllib.error.URLError(ConnectionRefusedError("refused")),
-            "timeout": urllib.error.URLError(socket.timeout("timed out")),
-            "provider error body": provider_error(),
-        }
-        for name, error in failures.items():
-            with self.subTest(failure=name), patch_urlopen(side_effect=error), self.assertLogs("notices.mail", "WARNING") as logs:
-                response = self.press()
-                self.assertContains(response, "The email could not be sent. Try again later.")
-                self.assertNotIn(KEY, "\n".join(logs.output))
-                self.assertNotIn("Act one run", "\n".join(logs.output))
+    def test_a_provider_refusal_says_the_email_was_not_sent_and_allows_another_press(self):
+        with patch_urlopen(side_effect=provider_error()), self.assertLogs("notices.mail", "WARNING") as logs:
+            self.assertContains(self.press(), "The email was not sent.")
+        self.assertNotIn(KEY, "\n".join(logs.output))
+        self.assertNotIn("Act one run", "\n".join(logs.output))
         self.assertFalse(MailLog.objects.exists())
         with patch_urlopen(return_value=accepted(2)):
             self.assertContains(self.press(), "Call emailed to 2 people")
+
+    def test_a_failure_or_timeout_says_the_email_may_not_have_been_sent_and_stays_counted(self):
+        failures = {
+            "failure": urllib.error.URLError(ConnectionRefusedError("refused")),
+            "timeout": urllib.error.URLError(socket.timeout("timed out")),
+        }
+        for name, error in failures.items():
+            MailLog.objects.all().delete()
+            with self.subTest(failure=name), patch_urlopen(side_effect=error), self.assertLogs("notices.mail", "WARNING") as logs:
+                self.assertContains(self.press(), "The email may not have been sent.")
+                self.assertNotIn(KEY, "\n".join(logs.output))
+                self.assertEqual(MailLog.objects.get().recipient_count, 2)
+        with patch_urlopen(return_value=accepted(2)) as urlopen:
+            self.assertContains(self.press(), "this call was emailed less than 10 minutes ago")
+        urlopen.assert_not_called()
 
 
 class EmailTheCallAccessTests(CallTestCase):

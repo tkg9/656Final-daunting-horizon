@@ -470,14 +470,18 @@ called the person.
 
 - **Company notice.** When a director or executive producer adds an existing
   account on **Company**, that account gets one email with the production and its
-  role. The add happens whether or not the email goes out.
+  role. The add happens whether or not the email goes out. One address gets at most
+  one such email per production every 24 hours, so adding, removing and adding again
+  sends one.
 - **Pending invitation.** When no active account has the email, the invitation is
   held and the address gets one email asking them to sign in with Google using it
   (there is no password sign-up). Admins see pending invitations on **Company** with
   their role and date, and can **Cancel** them. When an active account with that
   email signs in, it joins with that role (an existing member keeps their role) and
-  the invitation goes away. Invitations stop working after 30 days. The same address
-  can be invited to the same production once every 24 hours, cancelled or not.
+  the invitation goes away. Invitations stop working after 30 days. An address that
+  was emailed an invitation to a production is not emailed another for 24 hours,
+  cancelled or not; if the email did not go out, the address can be invited again
+  straight away.
   An address with no account at a reserved name (below) is refused.
 - **Email the call.** On **Rehearsals**, a director or stage manager presses
   **Email the call** on an upcoming rehearsal. Each called member with an email gets
@@ -496,6 +500,7 @@ the environment; until then nothing is sent and the pages say "Email is off":
 | `RESEND_API_KEY` | Resend API key. Never commit it. |
 | `MAIL_FROM` | From address on a verified sending subdomain, for example `StageCraft <notices@mail.example.com>`. |
 | `MAIL_DAILY_PRODUCTION_LIMIT` | Messages one production may send per UTC day (default 40). |
+| `MAIL_DAILY_SENDER_LIMIT` | Messages one member may send per UTC day, across all their productions (default: the production limit). |
 | `MAIL_DAILY_SITE_LIMIT` | Messages the whole site may send per UTC day (default 80, below Resend's free 100). |
 
 Reserved addresses are never emailed: the domains example.com, example.net and
@@ -504,18 +509,23 @@ or .localhost. That includes the seeded demo accounts. A member with such an add
 is still added or called but gets no email, and the page says so when nobody could be
 emailed.
 
-When a send would pass either limit, nothing is sent and the page names the limit.
-Each send is counted in `MailLog` (kind, production, rehearsal, sender, how many
-people, when) with no message text and no addresses. A failed send is not counted;
-the member's change stays done, the page says the email could not be sent, and the
-log line has Resend's status and reason, never the key, the headers or the message.
+When a send would pass any of the three limits, nothing is sent and the page names the
+limit. Each send is counted in `MailLog` (kind, production, rehearsal, sender, how many
+people, when) with no message text and no addresses; one lock taken by every send
+keeps two at once from passing a limit together. A send that Resend refused with an
+error status is not counted. A send that timed out or got no answer stays counted,
+because it may have gone out. Either way the member's change stays done, the page
+says the email was not sent (or may not have been), and the log line has Resend's
+status and reason with any address replaced, never the key, the headers or the
+message.
 
 With `DEBUG` on and no key, messages are written to files in `dev-mail/` (git-ignored)
 instead of being sent; tests use Django's in-memory outbox and a stand-in for the API.
 The site sends no password reset email: `/password_reset/` says so and points to
-Google sign-in and the member's director.
+Google sign-in and the member's director, as do Django's other reset addresses
+(`/password_reset/done/`, `/reset/<uid>/<token>/`, `/reset/done/`).
 
-Run `python manage.py migrate` to add the invitation and mail log tables. Before
+Run `python manage.py migrate` to add the invitation, company notice and mail log tables. Before
 switching sending on, set up the Resend account, the sending subdomain's DNS records
 and the two variables on the hosted services.
 
