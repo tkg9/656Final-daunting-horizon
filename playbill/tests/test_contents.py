@@ -205,6 +205,12 @@ class CompanyTests(ContentTestCase):
         positions = [company.index(name) for name in order]
         self.assertEqual(positions, sorted(positions))
 
+    def test_names_sort_without_regard_to_capitals(self):
+        self.add_member("c3@example.com", "crew", "Bob", "Placeholder")
+        self.add_member("c4@example.com", "crew", "alice", "Placeholder")
+        company = self.company()
+        self.assertLess(company.index("alice Placeholder"), company.index("Bob Placeholder"))
+
     def test_a_bio_of_line_breaks_adds_no_pages(self):
         self.client.force_login(self.users["actor"])
         bio_url = reverse("program-entry-bio", args=[self.production.pk])
