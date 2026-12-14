@@ -1,0 +1,9 @@
+<h2 id="public-page">Public page</h2>
+{% if page.is_on %}<p>{% tape "On" "go" %} Anyone with the link can see it, without signing in. It shows only the title, tagline, poster, venue, dates, ticket link and synopsis.</p>
+<p><a href="{{ url }}">{{ url }}</a></p>
+{% else %}<p>{% tape "Off" %} Turn it on to get a link you can share with audiences. It shows only the title, tagline, poster, venue, dates, ticket link and synopsis.{% if page %} Turning it back on brings back the same link.{% endif %}</p>
+{% endif %}<form method="post" action="{% url 'public-page-switch' production.pk %}" class="info-form">
+  {% csrf_token %}
+  <input type="hidden" name="is_on" value="{% if page.is_on %}0{% else %}1{% endif %}">
+  {% if page.is_on %}<button type="submit" class="ghost">Turn off public page</button>{% else %}<button type="submit">Turn on public page</button>{% endif %}
+</form>
