@@ -435,7 +435,8 @@ The server lays out a 5.5 by 8.5 inch booklet from what the company has entered,
 ReportLab (`playbill/pdf.py`), and sends it as a private download that is not cached.
 
 1. **Cover**: the standard playbill cover, the same on every production. A yellow
-   masthead box with PLAYBILL (`MASTHEAD` in `playbill/pdf.py`) and the venue, then the
+   masthead box with the word PLAYBILL (drawn from the outlines in
+   `visual-brand/playbill/masthead.svg`) and the venue, then the
    poster in a framed panel. `POSTER_FIT` in `playbill/pdf.py` sets how the poster sits
    there: `"fit"` (the default) shows all of it on the dark panel, `"fill"` covers the
    panel and crops evenly. With no poster the panel holds the title, tagline,
@@ -454,7 +455,9 @@ printed. Everything typed is escaped before ReportLab reads it, and nothing is f
 from an address. The pages follow the design board in
 [`docs/design/playbill/`](docs/design/playbill/README.md), which lists where the PDF
 departs from it. The fonts are static cuts of the brand fonts, embedded in the file; how
-they are made is in [`visual-brand/fonts/pdf/`](visual-brand/fonts/pdf/README.md).
+they are made is in [`visual-brand/fonts/pdf/`](visual-brand/fonts/pdf/README.md). The
+masthead word is a drawing, not type: see Licences in
+[`visual-brand/README.md`](visual-brand/README.md).
 
 The brand fonts hold only Basic Latin and Latin-1 (about 210 characters in every cut). A
 letter outside them prints as its base letter (ł as l, ễ as e, ř as r), and a character

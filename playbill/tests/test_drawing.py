@@ -7,6 +7,7 @@ from reportlab import rl_config
 from reportlab.lib import utils as rl_utils
 from reportlab.lib.rl_accel import fp_str
 
+from playbill.masthead import WORDMARK
 from playbill.pdf import COLOR, LEAD, Person, Playbill, Text, build, image, px, style
 
 from .helpers import jpeg, reader, text_runs
@@ -43,6 +44,20 @@ class CoverDrawingTests(SimpleTestCase):
     def test_masthead_box_is_the_tape_colour_and_88_by_360(self):
         drawn = content(build(Playbill(title="Lorem")), 0)
         self.assertIn(f"{rgb('tape')} rg\n{rgb('deck')} RG\n1.5 w\nn 18.75 506.75 358.5 86.5 re B*", drawn)
+
+    def test_masthead_word_is_filled_and_stroked_outlines_centred_in_the_box(self):
+        drawn = content(build(Playbill(title="Lorem")), 0)
+        left, top = 18 + (360 - WORDMARK.width) / 2, 612 - 18 - 51.4 + WORDMARK.height
+        start = f"q\n1 0 0 -1 {fp_str(left, top)} cm\n{rgb('deck')} rg\n{rgb('deck')} RG\n{fp_str(WORDMARK.stroke)} w\n0 j\n4 M\nn "
+        self.assertIn(start, drawn)
+        outlines, painted = drawn.split(start)[1].split("\n", 1)
+        self.assertEqual(outlines.count(" h"), 12)
+        self.assertTrue(painted.startswith("B\nQ\n"))
+
+    def test_masthead_word_is_also_text_that_is_not_painted(self):
+        drawn = content(build(Playbill(title="Lorem")), 0)
+        self.assertRegex(drawn, r"3 Tr [^()]*\(PLAYBILL\) Tj T\* 0 Tr")
+        self.assertEqual(drawn.count("(PLAYBILL)"), 1)
 
     def test_frame_without_a_poster_starts_126_below_the_top(self):
         drawn = content(build(Playbill(title="Lorem")), 0)

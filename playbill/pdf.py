@@ -25,12 +25,14 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import BaseDocTemplate, CondPageBreak, Flowable, Frame, Indenter, NextPageTemplate, PageBreak, PageTemplate, Paragraph
 
+from .masthead import WORDMARK
+
 # Nothing in a playbill is fetched from an address, and JPEGs are embedded as binary, not ASCII text.
 rl_config.trustedHosts = None
 rl_config.trustedSchemes = []
 rl_config.useA85 = 0
 
-MASTHEAD = "PLAYBILL"
+MASTHEAD = WORDMARK.word
 # How the poster sits in the cover's art panel: "fit" shows all of it on the dark panel,
 # "fill" covers the panel and crops evenly at the edges it overflows.
 POSTER_FIT = "fit"
@@ -507,14 +509,12 @@ class Cover(Flowable):
         canvas.setStrokeColor(COLOR["deck"])
         canvas.setLineWidth(1.5)
         canvas.rect(x + 0.75, PAGE_H - top - h + 0.75, w - 1.5, h - 1.5, stroke=1, fill=1)
-        span, size = w * 0.8, 46
-        natural = pdfmetrics.stringWidth(MASTHEAD, DISPLAY, size)
-        if natural > span:
-            size, natural = size * span / natural, span
-        tracking = (span - natural) / (len(MASTHEAD) - 1) if len(MASTHEAD) > 1 else 0
+        word_left, word_bottom = x + (w - WORDMARK.width) / 2, PAGE_H - top - 51.4
+        WORDMARK.draw(canvas, word_left, word_bottom, COLOR["deck"])
         canvas.setFillColor(COLOR["deck"])
-        canvas.setFont(DISPLAY, size)
-        canvas.drawString(x + (w - span) / 2, PAGE_H - top - 50, MASTHEAD, charSpace=tracking)
+        # The word again as text that is not painted, so it can be read aloud, searched and copied.
+        canvas.setFont(DISPLAY, WORDMARK.height)
+        canvas.drawString(word_left, word_bottom, MASTHEAD, mode=3)
         venue = self.playbill.venue.upper()
         if venue:
             fit = w - 24

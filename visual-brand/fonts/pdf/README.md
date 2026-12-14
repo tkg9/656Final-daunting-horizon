@@ -6,7 +6,7 @@ Generated files: do not edit them by hand. A PDF needs static TrueType fonts, so
 
 | File | From | Setting | Playbill use |
 |---|---|---|---|
-| `BricolageGrotesque-Display.ttf` | `BricolageGrotesque-Variable.woff2` | weight 800, width 75, optical size 84 | Cover title and masthead |
+| `BricolageGrotesque-Display.ttf` | `BricolageGrotesque-Variable.woff2` | weight 800, width 75, optical size 84 | Cover title |
 | `BricolageGrotesque-Heading.ttf` | same | 800, 75, 34 | Section titles on tape, initials |
 | `BricolageGrotesque-Name.ttf` | same | 700, 85, 19 | Names in the company and on the note |
 | `BricolageGrotesque-Cast.ttf` | same | 600, 100, 14 | Names on the cast and team list |
