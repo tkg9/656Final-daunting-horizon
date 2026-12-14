@@ -144,6 +144,19 @@ class RehearsalWarningTests(WarningTestCase):
         Membership.objects.filter(production=self.production, user=self.anna).delete()
         self.assertEqual(self.warnings(), [])
 
+    def test_two_identical_conflicts_give_one_line(self):
+        rehearsal = self.rehearsal("Run", called=[self.anna])
+        self.client.force_login(self.anna)
+        for _ in range(2):
+            self.client.post(reverse("conflicts", args=[self.pk]), {"first_day": self.day.isoformat(), "last_day": self.day.isoformat(), "note": "Same"})
+        self.assertEqual(Conflict.objects.count(), 2)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(self.warnings(), [self.line("Run", self.day, self.anna, self.day)])
+        self.assertTrue(any(q["sql"].startswith("SELECT DISTINCT") and "conflicts_conflict" in q["sql"] for q in queries))
+        self.assertContains(self.page(), "who can't rehearse", count=1)
+        self.client.force_login(self.users["director"])
+        self.assertContains(self.client.get(self.attendance_url(rehearsal)), "who can't rehearse", count=1)
+
 
 class SchedulingIsNotBlockedTests(WarningTestCase):
     def test_a_rehearsal_on_a_called_members_conflict_is_saved_and_the_list_warns(self):

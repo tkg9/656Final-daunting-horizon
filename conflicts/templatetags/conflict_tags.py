@@ -27,6 +27,7 @@ def clashes(production, rehearsal=None):
             "rehearsal_id", "day", title=F("rehearsal__title"), member=F("actor__username"),
             first_day=F("actor__memberships__conflicts__first_day"), last_day=F("actor__memberships__conflicts__last_day"),
         )
+        .distinct()
         .order_by("rehearsal__starts_at", "rehearsal_id", "actor__username", "first_day", "last_day")
     )
     return [{**row, "days": format_days(row["first_day"], row["last_day"])} for row in rows]
