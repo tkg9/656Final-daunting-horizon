@@ -10,6 +10,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from notices import invitations, mail
+
 from . import script
 from .breakdown import add_to_tracker, draft_next_batch, saved_draft
 from .forms import (
@@ -407,6 +409,8 @@ def _render_company(request, production, membership, invite_form=None):
         "members": production.memberships.select_related("user").order_by("role", "user__username"),
         "roles": Membership.ROLES,
         "invite_form": invite_form or CompanyInviteForm(),
+        "pending": production.pending_invitations.live() if membership.is_admin else [],
+        "email_on": mail.is_on(),
     })
 
 
@@ -416,13 +420,23 @@ def company_invite(request, pk):
     if request.method != "POST":
         return redirect("company", pk=pk)
     form = CompanyInviteForm(request.POST)
-    if form.is_valid():
-        _, created = Membership.objects.get_or_create(
+    if form.is_valid() and form.invited_user is None:
+        invitation = invitations.hold(production, form.cleaned_data["email"], form.cleaned_data["role"], request.user)
+        if invitation:
+            result = invitations.send_invitation(invitation)
+            emailed = "They have been emailed to sign in with Google using that address." if result.sent else result.problem
+            messages.success(request, f"Invitation held for {invitation.email} as {invitation.get_role_display().lower()}. {emailed}")
+            return redirect("company", pk=pk)
+        form.add_error("email", "This address was emailed an invitation to this production in the last 24 hours.")
+    elif form.is_valid():
+        member, created = Membership.objects.get_or_create(
             production=production, user=form.invited_user,
             defaults={"role": form.cleaned_data["role"]},
         )
         if created:
-            messages.success(request, "Company member added. They can now open this production from My productions.")
+            result = invitations.notify_added(member, request.user)
+            emailed = "They have been emailed to say so." if result.sent else result.problem
+            messages.success(request, f"Company member added. They can now open this production from My productions. {emailed}")
             return redirect("company", pk=pk)
         form.add_error("email", "This account is already in the company. Its role has not been changed.")
     return _render_company(request, production, membership, form)

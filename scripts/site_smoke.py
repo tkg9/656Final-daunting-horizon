@@ -106,7 +106,7 @@ def read_only(site):
     status, url, body = site.request('/productions/')
     site.check('protected page reaches working sign-in', status == 200 and urllib.parse.urlsplit(url).path == '/login/', status)
     status, _, _ = site.request('/password_reset/')
-    site.check('password-reset form renders', status == 200, status)
+    site.check('password-reset page renders', status == 200, status)
 
 
 def local_write(site, sample):

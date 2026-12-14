@@ -63,13 +63,20 @@ class CompanyInviteTests(TestCase):
         client.force_login(self.director)
         self.assertEqual(client.post(self.url, self.data).status_code, 403)
 
-    def test_unknown_malformed_or_inactive_email_does_not_create_account_or_membership(self):
-        self.invitee.is_active = False
-        self.invitee.save()
-        for email in ["missing@example.com", "not-an-email", self.invitee.email, ""]:
+    def test_malformed_email_is_rejected(self):
+        for email in ["not-an-email", ""]:
             response = self.client.post(self.url, {**self.data, "email": email})
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.context["form"].errors)
+        self.assertEqual(Membership.objects.count(), 1)
+
+    def test_unknown_or_inactive_email_is_held_without_creating_account_or_membership(self):
+        self.invitee.email = "invitee@stagecraft.stream"
+        self.invitee.is_active = False
+        self.invitee.save()
+        for email in ["missing@stagecraft.stream", self.invitee.email]:
+            response = self.client.post(self.url, {**self.data, "email": email}, follow=True)
+            self.assertContains(response, "Invitation held for")
         self.assertEqual(get_user_model().objects.count(), 2)
         self.assertEqual(Membership.objects.count(), 1)
 

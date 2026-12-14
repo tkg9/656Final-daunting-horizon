@@ -108,7 +108,7 @@ class CompanyViewTests(CompanyTestCase):
             member = get_user_model().objects.create_user(f"extra{n}@example.com")
             Membership.objects.create(production=self.production, user=member, role="crew")
         self.get("director", "company")
-        with self.assertNumQueries(5):
+        with self.assertNumQueries(6):
             self.client.get(reverse("company", args=[self.pk]))
         self.get("actor", "company")
         with self.assertNumQueries(5):

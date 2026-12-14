@@ -1,0 +1,5 @@
+{% if result or email_on %}<div id="email-call-{{ rehearsal.pk }}">
+  {% if result %}<p role="status">{{ result }}</p>{% endif %}
+  {% if last %}<div class="meta">Call emailed {{ last.created_at|date:"M j, Y H:i" }} UTC to {{ last.recipient_count }} {% if last.recipient_count == 1 %}person{% else %}people{% endif %}</div>{% endif %}
+  {% if upcoming %}<form method="post" action="{% url 'rehearsal-email-call' rehearsal.production_id rehearsal.pk %}">{% csrf_token %}<button type="submit" class="ghost">Email the call</button></form>{% endif %}
+</div>{% endif %}

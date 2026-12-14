@@ -3,6 +3,8 @@ from django.contrib.auth import get_user_model
 from django.db.models import Value
 from django.db.models.functions import Lower
 
+from notices.mail import can_receive
+
 from .importers import ACCEPT
 from .models import ActorNote, Character, Cue, Membership, Production, ProductionItem, Rehearsal, Scene, ScriptLine, clean_paragraphs, clean_text
 
@@ -130,16 +132,19 @@ class CueForm(forms.ModelForm):
 
 
 class CompanyInviteForm(forms.Form):
-    email = forms.EmailField(label="Account email")
+    email = forms.EmailField(label="Email", max_length=254)
     role = forms.ChoiceField(choices=Membership.ROLES, initial="actor")
 
     def clean_email(self):
-        email = self.cleaned_data["email"]
+        email = self.cleaned_data["email"].lower()
         # Email is not unique on Django's default User model. Never guess an account.
         users = list(get_user_model().objects.filter(email__iexact=email)[:2])
-        if len(users) != 1 or not users[0].is_active:
+        if len(users) > 1:
             raise forms.ValidationError("Enter the email of one existing active account. Contact the account owner if it cannot be found uniquely.")
-        self.invited_user = users[0]
+        # No active account: the invitation is held until one signs in with this email.
+        self.invited_user = users[0] if users and users[0].is_active else None
+        if self.invited_user is None and not can_receive(email):
+            raise forms.ValidationError("Enter an address that can receive email.")
         return email
 
 

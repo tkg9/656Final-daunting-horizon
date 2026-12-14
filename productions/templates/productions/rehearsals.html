@@ -7,7 +7,7 @@
 {% if rehearsals %}
 <ul>
 {% for rehearsal in rehearsals %}
-<li><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{{ rehearsal.title }}</a> — {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC{% if rehearsal.scenes.all %}<br><span class="meta">{% for scene in rehearsal.scenes.all %}{{ scene.number }} {{ scene.heading }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}</li>
+<li><a href="{% url 'rehearsal-attendance' production.pk rehearsal.pk %}">{{ rehearsal.title }}</a> — {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC{% if rehearsal.scenes.all %}<br><span class="meta">{% for scene in rehearsal.scenes.all %}{{ scene.number }} {{ scene.heading }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}{% load notices %}{% call_email rehearsal %}</li>
 {% endfor %}
 </ul>
 {% else %}<p class="empty">No rehearsals yet.</p>{% endif %}

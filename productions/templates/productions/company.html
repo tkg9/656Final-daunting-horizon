@@ -27,8 +27,26 @@
 </ul>
 
 {% if is_admin %}
+{% if pending %}
+<h2>Pending invitations</h2>
+<ul class="company">
+  {% for invitation in pending %}
+  <li>
+    <span class="company-who">{{ invitation.email }} <span class="tape">{{ invitation.get_role_display }}</span> <span class="meta">Invited {{ invitation.created_at|date:"M j, Y" }}</span></span>
+    <div class="company-controls">
+      <form method="post" action="{% url 'invitation-cancel' production.pk invitation.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="ghost" aria-label="Cancel the invitation for {{ invitation.email }}">Cancel</button>
+      </form>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
 <h2>Add a member</h2>
-<p>Enter an existing account’s email and choose their role. They will gain access immediately through My productions. No email is sent.</p>
+<p>Enter their email and choose their role. If they have an account, they join now and can open this production from My productions. If not, the invitation is held here for 30 days and they join when they sign in with Google using that email.</p>
+{% if email_on %}<p class="note">Either way they get one email saying so. The same address can be invited once a day.</p>{% else %}<p class="note">Email is off, so nobody is told by email.</p>{% endif %}
 {% include "productions/_form_errors.html" with form=invite_form %}
 <form method="post" action="{% url 'company-invite' production.pk %}">
   {% csrf_token %}
