@@ -10,7 +10,7 @@
 {% endblock %}
 {% block content %}
 {% page_header production.title lead=production.tagline %}
-{% if production.has_info %}
+{% if has_info %}
 <div class="info">
   {% if poster_url %}
   <img class="info-poster" src="{{ poster_url }}" alt="Poster for {{ production.title }}">

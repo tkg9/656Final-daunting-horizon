@@ -18,6 +18,14 @@ DESCRIPTION_LENGTH = 160
 POSTER_CACHE = "public, max-age=300"
 
 
+def _has_public_info(production):
+    """Whether anything besides the title is public, read from PUBLIC_FIELDS only (not Production.has_info)."""
+    return production.has_poster or any([
+        production.tagline, production.synopsis, production.venue,
+        production.opening_date, production.closing_date, production.ticket_url,
+    ])
+
+
 def _shown(slug, fields):
     return get_object_or_404(Production.objects.only(*fields), public_page__slug=slug, public_page__is_on=True)
 
@@ -35,6 +43,7 @@ def public_page(request, slug):
         poster_url = f"{reverse('public-poster', args=[slug])}?v={int(production.poster_updated_at.timestamp())}"
     return render(request, "showpage/public.html", {
         "production": production,
+        "has_info": _has_public_info(production),
         "description": _description(production),
         "page_url": request.build_absolute_uri(reverse("public-page", args=[slug])),
         "poster_url": poster_url,
