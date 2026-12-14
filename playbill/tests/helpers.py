@@ -14,9 +14,9 @@ SEES_PROGRAM = {"director", "executive_producer", "stage_manager"}
 
 
 @cache
-def jpeg(width, height):
+def jpeg(width, height, colour=(120, 110, 100)):
     out = io.BytesIO()
-    Image.new("RGB", (width, height), (120, 110, 100)).save(out, "JPEG", quality=85)
+    Image.new("RGB", (width, height), colour).save(out, "JPEG", quality=85)
     return out.getvalue()
 
 

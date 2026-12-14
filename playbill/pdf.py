@@ -9,6 +9,7 @@ Example: build(Playbill(title="Lorem Ipsum", company=(Person("Firstname Lastname
 import hashlib
 import io
 import re
+import threading
 import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -736,8 +737,17 @@ def printable_playbill(playbill):
     )
 
 
+# ReportLab keeps each font's per-document state in the process-wide font objects, so two
+# builds on two threads at once can corrupt each other's font subsets.
+_BUILD_LOCK = threading.Lock()
+
+
 def build(playbill):
-    playbill = printable_playbill(playbill)
+    with _BUILD_LOCK:
+        return _build(printable_playbill(playbill))
+
+
+def _build(playbill):
     story = [NextPageTemplate("inner"), Cover(playbill)]
     sections = []
     if playbill.note.strip():
