@@ -163,7 +163,7 @@ class OverviewTests(WorkspaceTestCase):
             Rehearsal.objects.create(
                 production=self.production, title=f"Run {n}", starts_at=timezone.now() + timedelta(days=n + 1), created_by=self.users["director"])
         self.get("director", "production-detail")
-        with self.assertNumQueries(9):
+        with self.assertNumQueries(10):
             self.client.get(reverse("production-detail", args=[self.pk]))
 
 

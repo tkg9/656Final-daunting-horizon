@@ -1,0 +1,336 @@
+import base64
+import re
+from datetime import UTC, datetime
+
+from django.contrib.auth import get_user_model
+from django.db import connection
+from django.db.models import F, Value
+from django.db.models.functions import Concat
+from django.test import Client
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from calendar_feed.models import CalendarFeed
+from productions.models import PROGRAM_ROLES, Membership, Production, Rehearsal
+from productions.tests.test_cast import ALL_ROLES, SCRIPT
+from productions.tests.test_my_part import MyPartTestCase
+from productions.tests.test_workspace import add_scenes
+
+SUBSCRIBE = "In your calendar app, choose to subscribe to a calendar by URL and paste this link."
+LINK = re.compile(r'id="calendar-link" value="(http://testserver/calendar/([A-Za-z0-9_-]+)\.ics)"')
+
+
+def events(body):
+    """Each VEVENT of an unfolded feed as a dict of property name to raw value."""
+    lines = body.replace("\r\n ", "").split("\r\n")
+    found, current = [], None
+    for line in lines:
+        if line == "BEGIN:VEVENT":
+            current = {}
+        elif line == "END:VEVENT":
+            found.append(current)
+            current = None
+        elif current is not None:
+            name, _, value = line.partition(":")
+            current[name] = value
+    return found
+
+
+class FeedTestCase(MyPartTestCase):
+    """MyPartTestCase's production with every role, plus names and emails on every account."""
+
+    def setUp(self):
+        super().setUp()
+        get_user_model().objects.update(
+            email=Concat(F("username"), Value(".mail")), first_name=Concat(Value("First"), F("pk")), last_name=Concat(Value("Last"), F("pk")))
+
+    def feed_url(self, user, production=None):
+        membership = user.memberships.get(production=production or self.production)
+        feed, _ = CalendarFeed.objects.get_or_create(membership=membership)
+        return reverse("calendar-feed", args=[feed.token])
+
+    def fetch(self, user, production=None):
+        self.client.logout()
+        return self.client.get(self.feed_url(user, production))
+
+    def titles(self, user, production=None):
+        return [event["SUMMARY"] for event in events(self.fetch(user, production).content.decode())]
+
+    def overview(self, user):
+        self.client.force_login(user)
+        return self.client.get(reverse("production-detail", args=[self.pk]))
+
+    def shown_link(self, response):
+        match = LINK.search(response.content.decode())
+        self.assertIsNotNone(match)
+        return match
+
+
+class SectionTests(FeedTestCase):
+    def test_every_member_sees_the_calendar_section_on_the_overview(self):
+        for role in ALL_ROLES:
+            with self.subTest(role=role):
+                response = self.overview(self.users[role])
+                html = response.content.decode()
+                self.assertIn('<h2 id="calendar-heading">Calendar</h2>', html)
+                self.assertIn(SUBSCRIBE, html)
+                self.assertInHTML('<button type="submit" class="ghost">Reset link</button>', html)
+                url, token = self.shown_link(response).groups()
+                self.assertTrue(url.endswith(".ics"))
+                self.assertEqual(token, self.users[role].memberships.get().calendar_feed.token)
+
+    def test_actors_also_see_it_on_my_part(self):
+        response = self.page()
+        self.assertIn(SUBSCRIBE, response.content.decode())
+        self.assertEqual(self.shown_link(response).group(2), self.member(self.users["actor"]).calendar_feed.token)
+
+    def test_the_link_is_made_once_and_shown_again(self):
+        first = self.shown_link(self.overview(self.users["actor"])).group(1)
+        self.assertEqual(self.shown_link(self.page()).group(1), first)
+        self.assertEqual(CalendarFeed.objects.count(), 1)
+
+    def test_the_link_says_what_it_lists_for_each_kind_of_member(self):
+        self.assertContains(self.overview(self.users["actor"]), "the rehearsals you are called to")
+        for role in PROGRAM_ROLES:
+            with self.subTest(role=role):
+                self.assertContains(self.overview(self.users[role]), "every rehearsal of this production")
+
+    def test_the_token_is_random_and_at_least_32_bytes(self):
+        tokens = [self.shown_link(self.overview(self.users[role])).group(2) for role in ALL_ROLES]
+        self.assertEqual(len(set(tokens)), len(tokens))
+        for token in tokens:
+            self.assertGreaterEqual(len(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))), 32)
+
+
+class FeedFileTests(FeedTestCase):
+    def setUp(self):
+        super().setUp()
+        self.cast("ANNA", self.users["actor"])
+        self.cast("BEN", self.users["actor"])
+        self.table_read = self.rehearsal("Table read", 2, called=[self.users["actor"]], scenes=[1, 2])
+        Rehearsal.objects.filter(pk=self.table_read.pk).update(starts_at=datetime(2030, 3, 4, 18, 30, tzinfo=UTC))
+
+    def test_the_feed_works_without_signing_in_and_is_marked_private(self):
+        response = self.fetch(self.users["actor"])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/calendar; charset=utf-8")
+        cache = {part.strip() for part in response["Cache-Control"].split(",")}
+        self.assertIn("private", cache)
+        self.assertIn("max-age=300", cache)
+        self.assertNotIn("public", cache)
+
+    def test_the_file_is_icalendar_with_crlf_lines_of_at_most_75_octets(self):
+        Production.objects.filter(pk=self.pk).update(title="Our Town 🎭, the long revival; " + "very long " * 12)
+        body = self.fetch(self.users["actor"]).content.decode()
+        self.assertTrue(body.startswith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:"))
+        self.assertTrue(body.endswith("END:VCALENDAR\r\n"))
+        self.assertNotIn("\n", body.replace("\r\n", ""))
+        for line in body.split("\r\n"):
+            self.assertLessEqual(len(line.encode()), 75)
+        self.assertIn("SUMMARY:Our Town 🎭\\, the long revival\\; very long", body.replace("\r\n ", ""))
+
+    def test_each_event_has_uid_stamp_utc_start_summary_and_description(self):
+        [event] = events(self.fetch(self.users["actor"]).content.decode())
+        self.assertEqual(event["UID"], f"rehearsal-{self.table_read.pk}@testserver")
+        self.assertRegex(event["DTSTAMP"], r"^\d{8}T\d{6}Z$")
+        self.assertEqual(event["DTSTART"], "20300304T183000Z")
+        self.assertEqual(event["SUMMARY"], "Our Town: Table read")
+        self.assertEqual(
+            event["DESCRIPTION"],
+            "Scenes:\\n1 SCENE 1. The dock. · You play ANNA\\, BEN\\n2 SCENE 2. The road. · You play BEN")
+        self.assertNotIn("DTEND", event)
+        self.assertNotIn("LOCATION", event)
+
+    def test_uids_are_stable_across_requests_and_unique_per_rehearsal(self):
+        self.rehearsal("Run", 3, called=[self.users["actor"]], scenes=[3])
+        first = [event["UID"] for event in events(self.fetch(self.users["actor"]).content.decode())]
+        second = [event["UID"] for event in events(self.fetch(self.users["actor"]).content.decode())]
+        self.assertEqual(first, second)
+        self.assertEqual(len(set(first)), 2)
+
+    def test_scenes_without_your_characters_and_members_who_do_not_act_list_scenes_only(self):
+        self.rehearsal("Road", 3, called=[self.users["actor"]], scenes=[3])
+        descriptions = {e["SUMMARY"]: e["DESCRIPTION"] for e in events(self.fetch(self.users["actor"]).content.decode())}
+        self.assertEqual(descriptions["Our Town: Road"], "Scenes:\\n3 SCENE 3. The house.")
+        descriptions = {e["SUMMARY"]: e["DESCRIPTION"] for e in events(self.fetch(self.users["director"]).content.decode())}
+        self.assertEqual(descriptions["Our Town: Table read"], "Scenes:\\n1 SCENE 1. The dock.\\n2 SCENE 2. The road.")
+
+    def test_a_rehearsal_without_scenes_says_so(self):
+        self.rehearsal("Fight call", 4, called=[self.users["actor"]])
+        descriptions = {e["SUMMARY"]: e["DESCRIPTION"] for e in events(self.fetch(self.users["actor"]).content.decode())}
+        self.assertEqual(descriptions["Our Town: Fight call"], "No scenes listed.")
+
+    def test_the_file_never_names_another_member(self):
+        self.rehearsal("Everyone", 3, called=[self.users["actor"], self.ben, self.users["crew"]], scenes=[1, 2, 3])
+        self.cast("CARA", self.ben)
+        for viewer in ("actor", "director", "crew"):
+            body = self.fetch(self.users[viewer]).content.decode().replace("\r\n ", "")
+            for user in get_user_model().objects.exclude(pk=self.users[viewer].pk):
+                for value in (user.username, user.email, user.first_name, user.last_name):
+                    with self.subTest(viewer=viewer, value=value):
+                        self.assertNotIn(value, body)
+
+
+class WhoGetsWhatTests(FeedTestCase):
+    def setUp(self):
+        super().setUp()
+        self.rehearsal("Called", 1, called=[self.users["actor"]], scenes=[1])
+        self.rehearsal("Ben only", 2, called=[self.ben], scenes=[2])
+        self.rehearsal("Crew call", 3, called=[self.users["crew"]])
+
+    def test_a_member_gets_the_rehearsals_they_are_called_to(self):
+        self.assertEqual(self.titles(self.users["actor"]), ["Our Town: Called"])
+        self.assertEqual(self.titles(self.ben), ["Our Town: Ben only"])
+        self.assertEqual(self.titles(self.users["crew"]), ["Our Town: Crew call"])
+
+    def test_directors_executive_producers_and_stage_managers_get_every_rehearsal(self):
+        for role in PROGRAM_ROLES:
+            with self.subTest(role=role):
+                self.assertEqual(self.titles(self.users[role]), ["Our Town: Called", "Our Town: Ben only", "Our Town: Crew call"])
+
+    def test_events_come_soonest_first_including_past_rehearsals(self):
+        self.rehearsal("Earlier", -5, called=[self.users["actor"]])
+        self.assertEqual(self.titles(self.users["actor"]), ["Our Town: Earlier", "Our Town: Called"])
+
+    def test_a_token_reads_one_production_only(self):
+        other = Production.objects.create(title="Other show", created_by=self.users["director"])
+        add_scenes(other, SCRIPT)
+        Membership.objects.create(production=other, user=self.users["actor"], role="actor")
+        Membership.objects.create(production=other, user=self.users["director"], role="director")
+        self.rehearsal("Elsewhere", 1, called=[self.users["actor"]], scenes=[1], production=other)
+        self.assertEqual(self.titles(self.users["actor"]), ["Our Town: Called"])
+        self.assertEqual(self.titles(self.users["actor"], other), ["Other show: Elsewhere"])
+        self.assertNotIn("Other show: Elsewhere", self.titles(self.users["director"]))
+
+    def test_the_feed_follows_a_role_change(self):
+        Membership.objects.filter(pk=self.member(self.users["crew"]).pk).update(role="stage_manager")
+        self.assertEqual(len(self.titles(self.users["crew"])), 3)
+
+
+class NotFoundTests(FeedTestCase):
+    def test_a_wrong_token_is_404(self):
+        self.fetch(self.users["actor"])
+        for token in ("nope", "A" * 43, CalendarFeed.objects.get().token[:-1] + "x"):
+            with self.subTest(token=token):
+                self.assertEqual(self.client.get(reverse("calendar-feed", args=[token])).status_code, 404)
+        self.assertEqual(self.client.get("/calendar/.ics").status_code, 404)
+
+    def test_a_member_removed_from_the_company_gets_404_on_their_old_link(self):
+        url = self.feed_url(self.users["actor"])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_login(self.users["director"])
+        removed = self.client.post(reverse("company-remove", args=[self.pk, self.member(self.users["actor"]).pk]))
+        self.assertEqual(removed.status_code, 302)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertFalse(CalendarFeed.objects.filter(membership__user=self.users["actor"]).exists())
+
+    def test_only_get_and_head_are_answered(self):
+        url = self.feed_url(self.users["actor"])
+        self.assertEqual(self.client.head(url).status_code, 200)
+        self.assertEqual(self.client.post(url).status_code, 405)
+
+
+class ResetTests(FeedTestCase):
+    def setUp(self):
+        super().setUp()
+        self.reset_url = reverse("calendar-reset", args=[self.pk])
+
+    def reset(self, user, **data):
+        self.client.force_login(user)
+        return self.client.post(self.reset_url, data)
+
+    def test_reset_makes_a_new_link_and_the_old_one_answers_404(self):
+        old = self.shown_link(self.page()).group(1)
+        response = self.reset(self.users["actor"], next=self.url)
+        self.assertRedirects(response, self.url + "?calendar=reset#calendar", fetch_redirect_response=False)
+        page = self.client.get(self.url + "?calendar=reset")
+        new = self.shown_link(page).group(1)
+        self.assertNotEqual(new, old)
+        self.assertContains(page, "New link made. The old link no longer works.")
+        self.client.logout()
+        self.assertEqual(self.client.get(old).status_code, 404)
+        self.assertEqual(self.client.get(new).status_code, 200)
+
+    def test_reset_returns_to_the_overview_without_a_safe_next(self):
+        overview = reverse("production-detail", args=[self.pk])
+        for data in ({}, {"next": "https://evil.example/"}, {"next": "//evil.example/x"}):
+            with self.subTest(data=data):
+                response = self.reset(self.users["crew"], **data)
+                self.assertRedirects(response, overview + "?calendar=reset#calendar", fetch_redirect_response=False)
+
+    def test_reset_before_the_link_was_ever_shown_makes_one(self):
+        self.reset(self.users["crew"])
+        self.assertTrue(CalendarFeed.objects.filter(membership__user=self.users["crew"]).exists())
+
+    def test_reset_changes_only_your_own_link(self):
+        others = {role: self.feed_url(self.users[role]) for role in ALL_ROLES if role != "actor"}
+        self.reset(self.users["actor"])
+        for role, url in others.items():
+            with self.subTest(role=role):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_non_members_get_404_and_change_nothing(self):
+        url = self.feed_url(self.users["actor"])
+        self.assertEqual(self.reset(self.outsider).status_code, 404)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_signed_out_visitors_go_to_sign_in_and_get_is_refused(self):
+        url = self.feed_url(self.users["actor"])
+        self.client.logout()
+        response = self.client.post(self.reset_url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
+        self.client.force_login(self.users["actor"])
+        self.assertEqual(self.client.get(self.reset_url).status_code, 405)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_reset_needs_the_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.users["actor"])
+        url = self.feed_url(self.users["actor"])
+        self.assertEqual(client.post(self.reset_url).status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class QueryCountTests(FeedTestCase):
+    def build(self, count):
+        """Add `count` rehearsals of scenes 1 to 3, each calling the actor and ben."""
+        for n in range(count):
+            self.rehearsal(f"Call {n}", n + 1, called=[self.users["actor"], self.ben], scenes=[1, 2, 3])
+
+    def count(self, user):
+        url = self.feed_url(user)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return queries, len(events(response.content.decode()))
+
+    def test_the_feed_runs_a_fixed_number_of_queries(self):
+        self.cast("ANNA", self.users["actor"])
+        self.cast("BEN", self.users["actor"])
+        for user in (self.users["actor"], self.users["director"]):
+            with self.subTest(user=user.username):
+                Rehearsal.objects.all().delete()
+                self.build(1)
+                few, shown = self.count(user)
+                self.assertEqual(shown, 1)
+                self.build(9)
+                many, shown = self.count(user)
+                self.assertEqual(shown, 10)
+                self.assertEqual(len(few), len(many))
+                self.assertLessEqual(len(many), 4)
+
+    def test_the_feed_never_loads_the_poster_or_scene_text(self):
+        self.build(2)
+        queries, _ = self.count(self.users["actor"])
+        sql = " ".join(q["sql"] for q in queries)
+        self.assertNotIn('."poster"', sql)
+        self.assertNotIn('"productions_scene"."text"', sql)
+
+    def test_the_section_adds_one_query_once_the_link_exists(self):
+        self.overview(self.users["actor"])
+        with CaptureQueriesContext(connection) as queries:
+            self.client.get(reverse("production-detail", args=[self.pk]))
+        self.assertEqual(len([q for q in queries if "calendar_feed" in q["sql"]]), 1)
+
