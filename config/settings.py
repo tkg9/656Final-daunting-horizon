@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'abtest',
     'productions',
     'accounts',
+    'playbill',
     'brand',
 ]
 
