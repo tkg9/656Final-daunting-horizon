@@ -12,8 +12,12 @@ BASE = Path(settings.BASE_DIR)
 TEMPLATE_ROOTS = [BASE / 'templates', *BASE.glob('*/templates')]
 STANDALONE_PAGES = {'abtest/page.html'}
 LAYOUTS = {'productions/_workspace.html'}
-PARTIALS = {'productions/_form_errors.html', 'productions/_note.html'}
 HEX = re.compile(r'#[0-9a-fA-F]{3,8}\b')
+
+
+def is_partial(name):
+    """A template whose file name starts with an underscore is included by a page, unless it is a layout."""
+    return name.rsplit('/', 1)[-1].startswith('_') and name not in LAYOUTS
 
 
 def page_templates():
@@ -70,7 +74,7 @@ class BrandRuleTests(SimpleTestCase):
 
     def test_pages_extend_the_base_layout(self):
         for name, source in page_templates():
-            if name == 'base.html' or name in STANDALONE_PAGES or name in PARTIALS:
+            if name == 'base.html' or name in STANDALONE_PAGES or is_partial(name):
                 continue
             parents = ['base.html', *LAYOUTS]
             with self.subTest(template=name):
