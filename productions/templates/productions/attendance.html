@@ -4,6 +4,7 @@
 <h1>Attendance · {{ rehearsal.title }}</h1>
 <p>{{ production.title }} · {{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</p>
 <p class="back"><a href="{% url 'rehearsal-list' production.pk %}">{% icon "back" %}Back to rehearsals</a></p>
+{% if membership.sees_program %}{% url 'rehearsal-report' production.pk rehearsal.pk as report_url %}<p class="actions">{% action report_url "Rehearsal report" "script" %}</p>{% endif %}
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
 <h2>Scenes</h2>
 {% if scenes %}
