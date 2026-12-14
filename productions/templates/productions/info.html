@@ -31,4 +31,5 @@
 {% if production.info_updated_at %}
 <p><small>Last updated{% if updated_by %} by {{ updated_by.username }}{% endif %} on {{ production.info_updated_at|date:"M j, Y" }}</small></p>
 {% endif %}
+{% load showpage %}{% public_page_link production %}
 {% endblock %}

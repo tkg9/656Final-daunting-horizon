@@ -95,7 +95,7 @@ class InfoViewTests(InfoTestCase):
         self.post_poster()
         for role in ("actor", "director"):
             self.get(role, "production-info")
-            with self.assertNumQueries(5):
+            with self.assertNumQueries(6):
                 self.client.get(self.info_url)
 
     def test_overview_summarises_info_and_links_to_it(self):
