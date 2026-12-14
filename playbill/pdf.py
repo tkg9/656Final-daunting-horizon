@@ -9,7 +9,8 @@ Example: build(Playbill(title="Lorem Ipsum", company=(Person("Firstname Lastname
 import hashlib
 import io
 import re
-from dataclasses import dataclass
+import unicodedata
+from dataclasses import dataclass, replace
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -66,6 +67,31 @@ def _register_fonts():
 
 
 _register_fonts()
+# The brand fonts hold Basic Latin, Latin-1 and a little more; these are the characters every cut has,
+# leaving out the few whose capital no cut has, since most text is also printed in capitals.
+_EVERY_CUT = set.intersection(*(set(pdfmetrics.getFont(name).face.charToGlyph) for name in FONT_FILES))
+PRINTABLE = {code for code in _EVERY_CUT if chr(code).isprintable()
+             and all(ord(letter) in _EVERY_CUT for letter in chr(code).upper())}
+# Letters with a stroke have no decomposition to strip, so their base letters are given here.
+STROKED = str.maketrans("ŁłĐđĦħŦŧ", "LlDdHhTt")
+
+
+def printable(text):
+    """Text with each character the fonts lack replaced by its base letter, or "?" when the fonts lack that too."""
+    out = []
+    for char in unicodedata.normalize("NFC", text).translate(STROKED):
+        if char.isspace():
+            out.append("\n" if char == "\n" else " ")
+        elif ord(char) in PRINTABLE:
+            out.append(char)
+        elif not unicodedata.combining(char):
+            base = "".join(c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c))
+            out.append(base if base and all(ord(c) in PRINTABLE for c in base) else "?")
+    return "".join(out)
+
+
+def printable_person(person):
+    return replace(person, name=printable(person.name), role=printable(person.role), bio=printable(person.bio))
 
 
 @dataclass(frozen=True)
@@ -698,7 +724,20 @@ def company_story(playbill):
     return story
 
 
+def printable_playbill(playbill):
+    """The playbill with every typed text made printable in the brand fonts."""
+    return replace(
+        playbill,
+        **{field: printable(getattr(playbill, field)) for field in ("title", "venue", "tagline", "dates", "note")},
+        directors=tuple(printable_person(p) for p in playbill.directors),
+        cast=tuple((printable(label), printable(name)) for label, name in playbill.cast),
+        team=tuple((printable(label), printable(name)) for label, name in playbill.team),
+        company=tuple(printable_person(p) for p in playbill.company),
+    )
+
+
 def build(playbill):
+    playbill = printable_playbill(playbill)
     story = [NextPageTemplate("inner"), Cover(playbill)]
     sections = []
     if playbill.note.strip():

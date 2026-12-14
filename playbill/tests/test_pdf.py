@@ -4,7 +4,7 @@ from unittest import mock
 from django.test import SimpleTestCase
 from PIL import Image
 
-from playbill.pdf import COLOR, POSTER_FIT, Person, Playbill, build, initials, wrap_words
+from playbill.pdf import COLOR, POSTER_FIT, PRINTABLE, Person, Playbill, build, initials, printable, wrap_words
 
 from .helpers import jpeg, page_texts, pages_with, reader, text_runs
 
@@ -147,3 +147,34 @@ class PosterFitTests(SimpleTestCase):
 
     def test_fit_is_the_default(self):
         self.assertEqual(POSTER_FIT, "fit")
+
+
+class GlyphTests(SimpleTestCase):
+    NAMES = ["Łukasz Nguyễn-Dvořák", "Zażółć Gęślą-Jaźń", "Příliš Žluťoučký", "Trần Thị Đông"]
+
+    def test_letters_outside_the_fonts_print_as_their_base_letters(self):
+        pdf = build(Playbill(title="Lorem", company=tuple(Person(name, "Crew", name) for name in self.NAMES)))
+        text = " ".join(page_texts(pdf))
+        for name in ["Lukasz Nguyen-Dvorák", "Zazólc Gesla-Jazn", "Prílis Zlutoucký", "Tran Thi Dông"]:
+            self.assertIn(name, text)
+
+    def test_a_title_in_greek_cyrillic_and_chinese_prints_a_mark_for_every_letter(self):
+        title = "Ελληνικά Русский 中文"
+        pdf = build(Playbill(title=title, company=(Person("Firstname Lastname", "Crew"),)))
+        cover = "".join(text for text, font, _, _ in text_runs(pdf, 0) if font.endswith("-Display") and text != "STAGECRAFT")
+        self.assertEqual(cover.replace(" ", ""), "?" * len(title.replace(" ", "")))
+        self.assertIn("???????? ??????? ??", page_texts(pdf)[1])
+
+    def test_only_characters_the_fonts_hold_reach_the_page(self):
+        odd = "Łukasz Nguyễn Ελληνικά Русский 中文 😀 e\u0301 ﬁ µ ÿ"
+        person = Person(odd, odd, odd)
+        pdf = build(Playbill(title=odd, venue=odd, tagline=odd, dates=odd, note=odd, directors=(person,),
+                             cast=((odd, odd),), team=((odd, odd),), company=(person,)))
+        for text in page_texts(pdf):
+            self.assertEqual({c for c in text if ord(c) not in PRINTABLE and not c.isspace()}, set())
+
+    def test_printable(self):
+        self.assertEqual(printable("Łukasz Nguyễn-Dvořák"), "Lukasz Nguyen-Dvorák")
+        self.assertEqual(printable("中文 😀"), "?? ?")
+        self.assertEqual(printable("e\u0301 ﬁ ÿ"), "é fi y")
+        self.assertEqual(printable("one\ttwo\r\nthree"), "one two \nthree")

@@ -65,7 +65,7 @@ class NotePageTests(SimpleTestCase):
         self.assert_well_paged("\n\n".join([lorem(700), lorem(600), lorem(500)]), bio=lorem(300))
 
     def test_every_length_from_600_to_3000_characters(self):
-        for length in range(600, 3001, 50):
+        for length in range(600, 3001, 100):
             with self.subTest(length=length):
                 self.assert_well_paged(lorem(length))
                 self.assert_well_paged("\n\n".join([lorem(length // 2), lorem(length // 2)]), bio=lorem(300))

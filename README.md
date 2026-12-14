@@ -456,6 +456,10 @@ from an address. The pages follow the design board in
 departs from it. The fonts are static cuts of the brand fonts, embedded in the file; how
 they are made is in [`visual-brand/fonts/pdf/`](visual-brand/fonts/pdf/README.md).
 
+The brand fonts hold only Basic Latin and Latin-1 (about 210 characters in every cut). A
+letter outside them prints as its base letter (ł as l, ễ as e, ř as r), and a character
+with no base letter in the fonts (Greek, Cyrillic, Chinese, emoji) prints as `?`.
+
 The file is made in a fixed number of database queries, and the stored JPEGs are copied
 into it as they are, never decoded. Measured locally for 60 members with 600 by 600
 photos and a 1200 by 1800 poster: about 0.07 seconds a request, 17 MB peak Python memory,
