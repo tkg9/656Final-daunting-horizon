@@ -4,7 +4,7 @@ from django.http import Http404, HttpResponse
 from django.utils import dateformat
 from django.utils.http import content_disposition_header
 from django.utils.text import slugify
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 
 from productions.views import _membership
 
@@ -70,7 +70,7 @@ def playbill_for(production):
 
 
 @login_required
-@require_GET
+@require_safe
 def playbill_pdf(request, pk):
     production, membership = _membership(request, pk)
     if not membership.sees_program:

@@ -45,6 +45,13 @@ class AccessTests(PlaybillTestCase):
         self.client.force_login(self.users["director"])
         self.assertEqual(self.client.post(self.url).status_code, 405)
 
+    def test_head_answers_like_get_without_a_body(self):
+        self.client.force_login(self.users["director"])
+        response = self.client.head(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(response.content, b"")
+
     def test_filename_comes_from_the_title(self):
         self.production.title = "<Ünïcode> / Show!"
         self.production.save()
