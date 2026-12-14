@@ -63,10 +63,6 @@ class CoverDrawingTests(SimpleTestCase):
         drawn = content(build(Playbill(title="Lorem")), 0)
         self.assertIn(f"{rgb('deck')} RG\n1.5 w\nn 18.75 18.75 358.5 466.5 re S", drawn)
 
-    def test_poster_panel_is_filled_dark(self):
-        drawn = content(build(Playbill(title="Lorem", poster=jpeg(1000, 1000))), 0)
-        self.assertIn(f"{rgb('deck')} rg\nn 18 18 360 468 re f*", drawn)
-
 
 class TypeTests(SimpleTestCase):
     def test_note_body_is_text_at_13px_and_bios_at_12px(self):

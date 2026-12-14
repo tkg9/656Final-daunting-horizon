@@ -7,7 +7,7 @@ from PIL import Image
 from reportlab.pdfbase import pdfmetrics
 
 from playbill.pdf import (
-    COLOR, MASTHEAD, MONO_MEDIUM, POSTER_FIT, PRINTABLE, Person, Playbill, build, initials, printable, wrap_words,
+    COLOR, MASTHEAD, MONO_MEDIUM, PRINTABLE, Person, Playbill, build, initials, printable, wrap_words,
 )
 
 from .helpers import jpeg, page_texts, pages_with, reader, text_runs
@@ -130,27 +130,18 @@ class CoverWithoutPosterTests(SimpleTestCase):
         self.assertEqual(list(self.blocks(playbill)), ["title", "tagline", "directed", "dates"])
 
 
-class PosterFitTests(SimpleTestCase):
-    PANEL = (18.0, 18.0, 360.0, 468.0)
-
-    def placement(self, fit, poster):
+class PosterTests(SimpleTestCase):
+    def placement(self, poster):
         """The poster's drawn x, y, width and height, and whether the panel clips it."""
-        with mock.patch("playbill.pdf.POSTER_FIT", fit):
-            pdf = build(Playbill(title="Lorem", poster=poster))
+        pdf = build(Playbill(title="Lorem", poster=poster))
         content = reader(pdf).pages[0].get_contents().get_data().decode("latin-1")
         w, h, x, y = map(float, re.search(r"([\d.]+) 0 0 ([\d.]+) ([-\d.]+) ([-\d.]+) cm\s+/FormXob\S+ Do", content).groups())
         return (x, y, w, h), "18 18 360 468 re W* n" in content
 
-    def test_fit_shows_the_whole_poster_centred_on_the_panel(self):
-        self.assertEqual(self.placement("fit", jpeg(1200, 1800)), ((42.0, 18.0, 312.0, 468.0), False))
-        self.assertEqual(self.placement("fit", jpeg(1000, 1000)), ((18.0, 72.0, 360.0, 360.0), False))
-
-    def test_fill_covers_the_panel_and_crops_evenly(self):
-        self.assertEqual(self.placement("fill", jpeg(1200, 1800)), ((18.0, -18.0, 360.0, 540.0), True))
-        self.assertEqual(self.placement("fill", jpeg(1000, 1000)), ((-36.0, 18.0, 468.0, 468.0), True))
-
-    def test_fit_is_the_default(self):
-        self.assertEqual(POSTER_FIT, "fit")
+    def test_the_poster_covers_the_panel_and_is_cropped_evenly(self):
+        self.assertEqual(self.placement(jpeg(1200, 1800)), ((18.0, -18.0, 360.0, 540.0), True))
+        self.assertEqual(self.placement(jpeg(1000, 1000)), ((-36.0, 18.0, 468.0, 468.0), True))
+        self.assertEqual(self.placement(jpeg(1800, 900)), ((-270.0, 18.0, 936.0, 468.0), True))
 
 
 class GlyphTests(SimpleTestCase):
