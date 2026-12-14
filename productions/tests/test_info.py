@@ -303,6 +303,62 @@ class DirectorNoteEditTests(DirectorNoteTestCase):
         self.assertNotIn("director_note", ProductionInfoForm.Meta.fields)
 
 
+class DirectorNoteInfoPageTests(DirectorNoteTestCase):
+    def test_every_member_sees_the_note_with_its_paragraphs_after_the_synopsis(self):
+        self.save_info()
+        self.save_note()
+        for role in ALL_ROLES:
+            with self.subTest(role=role):
+                page = self.get(role, "production-info").content.decode()
+                self.assertIn("<h2>Director's note</h2>", page)
+                self.assertIn("<p>We open in winter.</p>\n\n<p>The set is bare on purpose.</p>\n\n<p>Trust the text.</p>", page)
+                self.assertLess(page.index("<h2>Synopsis</h2>"), page.index("<h2>Director's note</h2>"))
+
+    def test_markup_in_the_note_is_escaped(self):
+        self.save_note("<script>alert(1)</script>\n\n<b>bold</b>")
+        response = self.get("actor", "production-info")
+        self.assertNotContains(response, "<script>alert")
+        self.assertNotContains(response, "<b>bold</b>")
+        self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
+
+    def test_an_empty_note_removes_the_section(self):
+        self.save_info()
+        self.save_note()
+        self.save_note("")
+        self.assertNotContains(self.get("actor", "production-info"), "Director's note")
+
+    def test_only_directors_see_the_action_and_its_label_follows_the_note(self):
+        for role in ALL_ROLES:
+            with self.subTest(role=role):
+                page = self.get(role, "production-info").content.decode()
+                self.assertEqual(role == "director", self.note_url in page)
+                self.assertEqual(role == "director", "Write director's note</a>" in page)
+                self.assertNotIn("Edit director's note", page)
+        self.save_note()
+        for role in ALL_ROLES:
+            with self.subTest(role=role):
+                page = self.get(role, "production-info").content.decode()
+                self.assertEqual(role == "director", self.note_url in page)
+                self.assertEqual(role == "director", "Edit director's note</a>" in page)
+                self.assertNotIn("Write director's note", page)
+
+    def test_a_production_with_only_a_note_shows_it_and_not_the_empty_line(self):
+        self.save_note()
+        response = self.get("actor", "production-info")
+        self.assertContains(response, "<h2>Director's note</h2>")
+        self.assertNotContains(response, "No production info yet.")
+        self.assertNotContains(self.get("actor", "production-detail"), "No production info yet.")
+
+    def test_query_count_is_bounded(self):
+        self.save_info()
+        self.post_poster()
+        self.save_note()
+        for role in ("actor", "director"):
+            self.get(role, "production-info")
+            with self.assertNumQueries(5):
+                self.client.get(self.info_url)
+
+
 class PosterEndpointTests(InfoTestCase):
     def test_admins_can_upload_replace_and_remove(self):
         for role in ADMINS:

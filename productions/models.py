@@ -57,7 +57,7 @@ class Production(models.Model):
 
     @property
     def has_info(self):
-        return any([self.tagline, self.synopsis, self.venue, self.opening_date, self.closing_date, self.ticket_url, self.has_poster])
+        return any([self.tagline, self.synopsis, self.venue, self.opening_date, self.closing_date, self.ticket_url, self.has_poster, self.director_note])
 
     def set_poster(self, jpeg_bytes, user):
         self.poster = jpeg_bytes
