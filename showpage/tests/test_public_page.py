@@ -4,7 +4,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.test import Client, SimpleTestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -119,6 +119,16 @@ class SwitchTests(PublicPageTestCase):
         self.switch(False)
         self.assertFalse(PublicPage.objects.exists())
 
+    def test_edit_info_shows_only_this_productions_page(self):
+        other = Production.objects.create(title="Hamlet", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.users["director"], role="director")
+        page = self.turn_on(other.pk)
+        response = self.get("director", "production-info-edit")
+        self.assertNotContains(response, page.slug)
+        self.assertNotContains(response, '<span class="tape go">On</span>')
+        self.assertContains(response, '<span class="tape">Off</span>')
+        self.assertContains(response, "Turn on public page")
+
     def test_a_slug_another_page_has_is_drawn_again(self):
         other = Production.objects.create(title="Our Town", created_by=self.users["crew"])
         PublicPage.objects.create(production=other, slug="our-town-aaaaaa")
@@ -149,6 +159,12 @@ class SlugTests(PublicPageTestCase):
         self.assertEqual(PublicPage.objects.get().slug, slug)
         response = self.visitor.get(f"/shows/{slug}/")
         self.assertContains(response, "A New Title")
+
+    def test_two_pages_cannot_share_a_slug(self):
+        page = self.turn_on()
+        other = Production.objects.create(title="Hamlet", created_by=self.users["crew"])
+        with self.assertRaises(IntegrityError):
+            PublicPage.objects.create(production=other, slug=page.slug)
 
     def test_same_title_gets_different_slugs(self):
         other = Production.objects.create(title="Our Town", created_by=self.users["director"])
@@ -246,6 +262,7 @@ class PublicPageViewTests(PublicPageTestCase):
         self.assertIn('<meta name="description" content="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">', html)
         self.assertIn('<meta property="og:title" content="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">', html)
         self.assertIn("<title>&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</title>", html)
+        self.assertIn('<a href="https://example.com/t?a=&quot;x&quot;" rel="noopener noreferrer nofollow">https://example.com/t?a=&quot;x&quot;</a>', html)
 
     def test_ticket_link_opens_without_referrer_or_follow(self):
         self.assertContains(
@@ -282,6 +299,20 @@ class PublicPageViewTests(PublicPageTestCase):
         self.client.post(self.remove_url)
         self.save_info(**{key: "" for key in ("tagline", "synopsis", "venue", "opening_date", "closing_date", "ticket_url")})
         self.assertContains(self.visitor.get(self.url), "More about this show soon.")
+
+    def test_a_show_with_only_a_poster_shows_the_poster(self):
+        self.save_info(**{key: "" for key in ("tagline", "synopsis", "venue", "opening_date", "closing_date", "ticket_url")})
+        response = self.visitor.get(self.url)
+        self.assertContains(response, f'<img class="info-poster" src="{self.public_poster(self.page)}?v=')
+        self.assertNotContains(response, "More about this show soon.")
+
+    def test_the_production_id_is_never_in_the_page(self):
+        other = Production.objects.create(pk=48213, title="Hamlet", tagline="Something is rotten.", created_by=self.users["crew"])
+        other.set_poster(image_bytes((400, 600), "JPEG"), self.users["crew"])
+        page = PublicPage.objects.create(production=other, slug="hamlet-abc123", is_on=True)
+        html = self.visitor.get(self.public_url(page)).content.decode()
+        self.assertIn(self.public_poster(page), html)
+        self.assertNotIn("48213", html)
 
     def test_head_answers_and_post_is_refused(self):
         for url in (self.url, self.public_poster(self.page)):
@@ -348,6 +379,14 @@ class OffAndIsolationTests(PublicPageTestCase):
         self.switch(True)
         self.assertEqual(self.visitor.get(self.public_url(self.page)).status_code, 200)
         self.assertEqual(self.visitor.get(self.public_poster(self.page)).status_code, 200)
+
+    def test_slug_with_its_letter_case_swapped_is_404(self):
+        swapped = self.page.slug.swapcase()
+        self.assertNotEqual(swapped, self.page.slug)
+        for path in (f"/shows/{swapped}/", f"/shows/{swapped}/poster/"):
+            with self.subTest(path=path):
+                self.assertEqual(self.visitor.get(path).status_code, 404)
+                self.assertEqual(self.visitor.get(path.replace(swapped, self.page.slug)).status_code, 200)
 
     def test_wrong_slug_is_404(self):
         for slug in ("our-town", self.page.slug + "x", "our-town-zzzzzz"):
