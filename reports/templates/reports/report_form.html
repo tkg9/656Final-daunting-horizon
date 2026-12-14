@@ -1,0 +1,15 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}{% if is_new %}Write report{% else %}Edit report{% endif %} · {{ rehearsal.title }}{% endblock %}
+{% block workspace %}
+{% url 'rehearsal-report' production.pk rehearsal.pk as report_url %}
+{% if is_new %}{% page_header "Write report · "|add:rehearsal.title lead=production.title back_url=report_url back_label="Back to report" %}
+{% else %}{% page_header "Edit report · "|add:rehearsal.title lead=production.title back_url=report_url back_label="Back to report" %}{% endif %}
+<p class="meta">{{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</p>
+<p>Every part is optional. Line breaks are kept. Attendance comes from the attendance record, so it is not written here.</p>
+{% include "productions/_form_errors.html" %}
+<form method="post" class="info-form">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Save report</button>
+</form>
+{% endblock %}

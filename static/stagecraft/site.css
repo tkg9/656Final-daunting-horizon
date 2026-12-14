@@ -238,7 +238,7 @@ ol.panel-list li { justify-content: flex-start; }
   .table-scroll { overflow: visible; }
   .cue-table { min-width: 0; }
   h1, h3, strong, pre, td { color: #000; }
-  h2, p, th, small, .meta, ul { color: #333; }
+  h2, p, th, small, .meta, ul, .empty { color: #333; }
   main.page li, main.page a, main.page dd, main.page .company-who { color: #000; }
   th, td { border-color: #999; }
   .screen-only { display: none; }
@@ -263,3 +263,6 @@ ol.panel-list li { justify-content: flex-start; }
 
 /* My part: the actor's own lines in the scene text */
 mark { padding: 0 2px; border-radius: 2px; background: var(--tape); color: var(--deck); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* Rehearsal report (US-20): a long unbroken word or link in a report part wraps */
+.report-text { overflow-wrap: anywhere; }

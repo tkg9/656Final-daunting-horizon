@@ -437,6 +437,33 @@ On a printed My part the actor's own lines are bold and underlined (#73). Printe
 notes, scene links, cast and company names and Info facts in dark text (#75). Forms are not
 restyled for print.
 
+## Rehearsal report (US-20)
+
+On a rehearsal's attendance page, directors and stage managers select **Rehearsal
+report** (`/productions/<id>/rehearsals/<rehearsal id>/report/`). Each rehearsal has one
+report with optional parts: what was worked (up to 2,000 characters) and notes for props,
+costumes, set, lights and sound, and general notes (up to 1,000 each). Line breaks are
+kept and the limits count the text after it is cleaned, as for director notes. Directors
+and stage managers see **Write report**, then **Edit report**; the page shows who last
+saved it and when.
+
+The page shows the rehearsal's title, time and scenes, and its attendance as recorded
+now (present, absent, not recorded). Attendance is read from the attendance records,
+not copied into the report. Directors, executive producers and stage managers can read
+it; only directors and stage managers can write it. Actors, crew and non-members get a
+404, and so does a rehearsal from another production. **Print report** opens the
+browser's print dialog; printing hides navigation and buttons. The page runs the same
+number of queries however many actors were called.
+
+The same three roles see **Reports** in the section nav, after Rehearsals
+(`/productions/<id>/reports/`). It lists every rehearsal, newest first, with its time,
+whether a report has been written and when it was last saved, and links to each report.
+Executive producers cannot open the attendance page, so this list is their way in, and
+their report pages link back to it. The list runs the same number of queries however
+many rehearsals there are.
+
+The `reports` app holds the feature. Run `python manage.py migrate` to create its table.
+
 ## Script-line cues (US-8)
 
 Open a production's **Cue sheet**. Stage managers can add, edit, and delete

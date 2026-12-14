@@ -1,0 +1,13 @@
+{% extends "productions/_workspace.html" %}
+{% block title %}Rehearsal reports · {{ production.title }}{% endblock %}
+{% block workspace %}
+{% page_header "Rehearsal reports" lead=production.title %}
+{% if rehearsals %}
+<ul class="panel-list">
+{% for rehearsal in rehearsals %}
+<li><span><a href="{% url 'rehearsal-report' production.pk rehearsal.pk %}">{{ rehearsal.title }}</a><br><span class="meta">{{ rehearsal.starts_at|date:"M j, Y H:i" }} UTC</span></span>
+<small>{% if rehearsal.saved_report %}Report saved {{ rehearsal.saved_report.updated_at|date:"M j, Y H:i" }} UTC{% else %}No report yet{% endif %}</small></li>
+{% endfor %}
+</ul>
+{% else %}<p class="empty">No rehearsals yet, so there are no reports.</p>{% endif %}
+{% endblock %}
