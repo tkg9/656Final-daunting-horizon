@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ production.title }}{% endblock %}
+{% block head %}
+  <meta name="description" content="{{ description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ production.title }}">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:url" content="{{ page_url }}">
+  <meta property="og:image" content="{{ image_url }}">
+{% endblock %}
+{% block content %}
+{% page_header production.title lead=production.tagline %}
+{% if has_info %}
+<div class="info">
+  {% if poster_url %}
+  <img class="info-poster" src="{{ poster_url }}" alt="Poster for {{ production.title }}">
+  {% endif %}
+  <div class="info-text">
+    {% if production.venue or production.opening_date or production.closing_date or production.ticket_url %}
+    <dl class="info-facts">
+      {% if production.venue %}<dt>Venue</dt><dd>{{ production.venue }}</dd>{% endif %}
+      {% if production.opening_date or production.closing_date %}
+      <dt>Dates</dt>
+      <dd>{% if production.opening_date and production.closing_date %}{% if production.opening_date == production.closing_date %}{{ production.opening_date|date:"M j, Y" }}{% else %}{{ production.opening_date|date:"M j, Y" }} to {{ production.closing_date|date:"M j, Y" }}{% endif %}{% elif production.opening_date %}Opens {{ production.opening_date|date:"M j, Y" }}{% else %}Closes {{ production.closing_date|date:"M j, Y" }}{% endif %}</dd>
+      {% endif %}
+      {% if production.ticket_url %}<dt>Tickets</dt><dd><a href="{{ production.ticket_url }}" rel="noopener noreferrer nofollow">{{ production.ticket_url }}</a></dd>{% endif %}
+    </dl>
+    {% endif %}
+    {% if production.synopsis %}
+    <h2>Synopsis</h2>
+    {{ production.synopsis|linebreaks }}
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<p class="empty">More about this show soon.</p>
+{% endif %}
+{% endblock %}
