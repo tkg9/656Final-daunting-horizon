@@ -12,7 +12,7 @@ from django.urls import reverse
 from brand.tests.test_brand import split_print_blocks
 from productions.models import Attendance, Membership, Production, Rehearsal
 from productions.tests.test_cast import ALL_ROLES, SCRIPT, speak
-from productions.tests.test_workspace import WorkspaceTestCase, add_scenes
+from productions.tests.test_workspace import WorkspaceTestCase, add_scenes, nav_links
 from reports.models import RehearsalReport
 
 READERS = ["director", "executive_producer", "stage_manager"]
@@ -300,3 +300,109 @@ class QueryCountTests(ReportTestCase):
         self.assertEqual(sum(len(records) for _, records in response.context["groups"]), 14)
         self.assertEqual(few, many)
         self.assertEqual(many, 8)
+
+
+class ReportListTests(ReportTestCase):
+    def setUp(self):
+        super().setUp()
+        self.list_url = reverse("rehearsal-report-list", args=[self.pk])
+        self.later = Rehearsal.objects.create(
+            production=self.production, title="Act 2 table read", starts_at=datetime(2026, 12, 5, 9, 0, tzinfo=dt_timezone.utc),
+            created_by=self.users["director"])
+
+    def rows(self, response):
+        """(title, report url, rest of the row) for each listed rehearsal, in page order."""
+        return re.findall(r'<li><span><a href="([^"]+)">([^<]+)</a>(.*?)</li>', self.main(response), re.S)
+
+    def test_readers_see_every_rehearsal_newest_first_with_its_report_status(self):
+        self.save(worked="Blocked.")
+        RehearsalReport.objects.update(updated_at=datetime(2026, 12, 3, 22, 5, tzinfo=dt_timezone.utc))
+        for role in READERS:
+            with self.subTest(role=role):
+                rows = self.rows(self.get(role, "rehearsal-report-list"))
+                self.assertEqual([(url, title) for url, title, _ in rows], [
+                    (self.report_url(self.pk, self.later.pk), "Act 2 table read"),
+                    (self.url, "Act 1 blocking"),
+                ])
+                self.assertIn("Dec 5, 2026 09:00 UTC", rows[0][2])
+                self.assertIn("No report yet", rows[0][2])
+                self.assertIn("Dec 3, 2026 18:30 UTC", rows[1][2])
+                self.assertIn("Report saved Dec 3, 2026 22:05 UTC", rows[1][2])
+
+    def test_an_empty_production_says_so(self):
+        Rehearsal.objects.all().delete()
+        self.assertContains(self.get("executive_producer", "rehearsal-report-list"), "No rehearsals yet, so there are no reports.")
+
+    def test_other_productions_rehearsals_are_not_listed(self):
+        other = Production.objects.create(title="Other show", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.users["director"], role="director")
+        theirs = self.make_rehearsal(other, "Their call")
+        RehearsalReport.objects.create(rehearsal=theirs, worked="Theirs.")
+        response = self.get("director", "rehearsal-report-list")
+        self.assertNotContains(response, "Their call")
+        self.assertNotContains(response, self.report_url(other.pk, theirs.pk))
+        self.assertEqual(len(self.rows(response)), 2)
+
+    def test_actors_crew_and_outsiders_get_404(self):
+        outsider = get_user_model().objects.create_user("outsider@example.com")
+        for user in [self.users["actor"], self.users["crew"], outsider]:
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+                self.assertEqual(self.client.get(self.list_url).status_code, 404)
+
+    def test_signed_out_visitors_are_sent_to_sign_in_and_only_get_is_allowed(self):
+        self.assertRedirects(self.client.get(self.list_url), f"{reverse('login')}?next={self.list_url}", fetch_redirect_response=False)
+        self.as_role("director")
+        self.assertEqual(self.client.post(self.list_url).status_code, 405)
+
+    def test_the_list_costs_the_same_queries_for_few_and_many_rehearsals(self):
+        def count():
+            self.as_role("executive_producer")
+            self.client.get(self.list_url)
+            with CaptureQueriesContext(connection) as queries:
+                response = self.client.get(self.list_url)
+            return len(queries), response
+        self.save(worked="Blocked.")
+        few, _ = count()
+        for n in range(10):
+            rehearsal = self.make_rehearsal(self.production, f"Call {n}")
+            if n % 2:
+                RehearsalReport.objects.create(rehearsal=rehearsal, worked=f"Report {n}.")
+        many, response = count()
+        self.assertEqual(len(response.context["rehearsals"]), 12)
+        self.assertEqual(few, many)
+        self.assertEqual(many, 5)
+
+
+class ReportNavTests(ReportTestCase):
+    def reports_link(self, response):
+        links = [link for link in nav_links(response) if link[1] == "Reports"]
+        return links[0] if links else None
+
+    def test_the_nav_shows_reports_after_rehearsals_to_readers_only(self):
+        list_url = reverse("rehearsal-report-list", args=[self.pk])
+        for role in ALL_ROLES:
+            with self.subTest(role=role):
+                links = nav_links(self.get(role, "production-detail"))
+                labels = [label for _, label, _ in links]
+                if role in READERS:
+                    self.assertIn((list_url, "Reports", None), links)
+                    after = "Rehearsals" if role in WRITERS else "Cast"
+                    self.assertEqual(labels[labels.index(after) + 1], "Reports")
+                else:
+                    self.assertNotIn("Reports", labels)
+
+    def test_reports_is_the_current_section_on_the_list_report_and_edit_pages(self):
+        list_url = reverse("rehearsal-report-list", args=[self.pk])
+        for name, args, mark in [("rehearsal-report-list", [], "page"), ("rehearsal-report", [self.rehearsal.pk], "true"), ("rehearsal-report-edit", [self.rehearsal.pk], "true")]:
+            with self.subTest(page=name):
+                links = nav_links(self.get("stage_manager", name, *args))
+                self.assertEqual([(href, current) for href, _, current in links if current], [(list_url, mark)])
+
+    def test_back_links_on_the_report_page(self):
+        list_url = reverse("rehearsal-report-list", args=[self.pk])
+        attendance_url = reverse("rehearsal-attendance", args=[self.pk, self.rehearsal.pk])
+        self.assertContains(self.get("executive_producer", "rehearsal-report", self.rehearsal.pk), f'<p class="back"><a href="{list_url}">')
+        for role in WRITERS:
+            with self.subTest(role=role):
+                self.assertContains(self.get(role, "rehearsal-report", self.rehearsal.pk), f'<p class="back"><a href="{attendance_url}">')
