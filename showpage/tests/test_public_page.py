@@ -1,5 +1,6 @@
 import io
 import re
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
@@ -117,6 +118,14 @@ class SwitchTests(PublicPageTestCase):
     def test_turning_off_a_page_that_was_never_on_makes_no_page(self):
         self.switch(False)
         self.assertFalse(PublicPage.objects.exists())
+
+    def test_a_slug_another_page_has_is_drawn_again(self):
+        other = Production.objects.create(title="Our Town", created_by=self.users["crew"])
+        PublicPage.objects.create(production=other, slug="our-town-aaaaaa")
+        with mock.patch("showpage.views.new_slug", side_effect=["our-town-aaaaaa", "our-town-bbbbbb"]):
+            response = self.switch(True)
+        self.assertRedirects(response, self.edit_url)
+        self.assertEqual(PublicPage.objects.get(production=self.production).slug, "our-town-bbbbbb")
 
     def test_edit_info_query_count_is_bounded(self):
         self.turn_on()
