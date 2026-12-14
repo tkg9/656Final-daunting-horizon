@@ -303,8 +303,10 @@ grouped by member. Removing someone else's conflict, or one from another product
 The Rehearsals page warns about each upcoming rehearsal whose day, its date in the site's
 time zone (UTC), falls inside a conflict of someone on its call list, naming the rehearsal,
 the member and the conflict's days. A conflict never blocks scheduling: the rehearsal is
-saved as before and the warning shows on the Rehearsals page. The code is in the `conflicts`
-app; the warning is its `{% conflict_warnings production %}` tag. Run
+saved as before, and the attendance page it opens on shows that rehearsal's clashes straight
+away (each rehearsal's attendance page lists only its own). The code is in the `conflicts`
+app; the warning is its `{% conflict_warnings production %}` tag, or
+`{% conflict_warnings production rehearsal %}` for one rehearsal. Run
 `python manage.py migrate` to create the conflicts table.
 
 ## Rehearsal scenes and call list (US-5)
