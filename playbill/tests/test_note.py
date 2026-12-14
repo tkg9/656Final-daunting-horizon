@@ -69,3 +69,17 @@ class NotePageTests(SimpleTestCase):
             with self.subTest(length=length):
                 self.assert_well_paged(lorem(length))
                 self.assert_well_paged("\n\n".join([lorem(length // 2), lorem(length // 2)]), bio=lorem(300))
+
+
+class SeveralDirectorsTests(SimpleTestCase):
+    def assert_all_printed(self, directors):
+        pdf = build(Playbill(title="Lorem", note=lorem(600), directors=directors))
+        text = "".join("".join(page.extract_text().split()) for page in reader(pdf).pages[1:])
+        for director in directors:
+            self.assertIn("".join(director.name.split()), text)
+
+    def test_two_directors_with_unbroken_301_character_names(self):
+        self.assert_all_printed(tuple(Person(letter * 301, "Director") for letter in "WM"))
+
+    def test_forty_directors(self):
+        self.assert_all_printed(tuple(Person(f"Firstname{i} Lastname{i}", "Director") for i in range(40)))

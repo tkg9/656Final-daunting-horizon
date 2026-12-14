@@ -618,6 +618,9 @@ class NoteEnd(Flowable):
         leading = self.text.style.leading
         lines = round(self.text_h / leading)
         here = min(int((avail_h + 0.01) // leading), lines - self.TAIL)
+        frame = getattr(self, "_frame", None)
+        if here < 2 and frame and frame._atTop:
+            return [self.text, self.signature]
         if here < 2:
             return []
         parts = self.text.split(avail_w, here * leading + 0.01)
@@ -683,8 +686,10 @@ def note_story(playbill):
     if len(directors) == 1:
         story.append(Entry(directors[0], DIRECTOR_LOOK, first=True, space_before=22))
     elif directors:
-        together = Person(join_names(p.name for p in directors), "Directors")
-        story.append(Entry(together, DIRECTOR_LOOK, first=True, show_photo=False, space_before=22))
+        # Several directors: names only, as text that wraps and runs on to the next page.
+        names = style(NAME, DIRECTOR_LOOK.name_size, DIRECTOR_LOOK.name_line)
+        story.append(Text(join_names(p.name for p in directors), ParagraphStyle("directors", parent=names, spaceBefore=px(22))))
+        story.append(Mono("Directors", space_before=DIRECTOR_LOOK.role_gap))
     # The note starts on this page only if its rule and about three lines fit.
     story.append(CondPageBreak(px(22 + 1 + 20 + 3 * 20)))
     story.append(Rule(space_before=22, padding_after=20))
