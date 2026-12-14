@@ -211,10 +211,16 @@ class PublicPageViewTests(PublicPageTestCase):
                 self.assertNotIn("Production sections", html)
                 self.assertNotIn(f"/productions/{self.pk}/", html)
 
-    def test_only_the_public_fields_are_read(self):
-        production = self.visitor.get(self.url).context["production"]
-        loaded = {f.attname for f in Production._meta.concrete_fields} - production.get_deferred_fields()
-        self.assertEqual(loaded, {"id", *PUBLIC_FIELDS})
+    def test_only_the_public_fields_are_read_with_full_or_empty_info(self):
+        for state in ("full", "empty"):
+            if state == "empty":
+                self.client.post(self.remove_url)
+                self.save_info(**{key: "" for key in ("tagline", "synopsis", "venue", "opening_date", "closing_date", "ticket_url")})
+            with self.subTest(info=state), CaptureQueriesContext(connection) as queries:
+                production = self.visitor.get(self.url).context["production"]
+                self.assertEqual(len(queries), 1, "a deferred column was read")
+                loaded = {f.attname for f in Production._meta.concrete_fields} - production.get_deferred_fields()
+                self.assertEqual(loaded, {"id", *PUBLIC_FIELDS})
 
     def test_typed_text_is_escaped_everywhere(self):
         attack = '"><script>alert(1)</script>'
