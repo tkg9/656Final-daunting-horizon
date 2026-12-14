@@ -1,0 +1,15 @@
+<section id="calendar" aria-labelledby="calendar-heading">
+  <h2 id="calendar-heading">Calendar</h2>
+  {% if reset %}<p role="status">New link made. The old link no longer works.</p>{% endif %}
+  <p>This link puts {% if every_rehearsal %}every rehearsal of this production{% else %}the rehearsals you are called to{% endif %} in your own calendar. Keep it to yourself.</p>
+  <p class="actions">{% for label, href in subscribe_links %}{% action href label %}{% endfor %}</p>
+  <p><small>Each button opens that calendar and asks you to confirm. The calendar then updates by itself, which can take up to a day.</small></p>
+  <label for="calendar-link">Your private link</label>
+  <input type="text" id="calendar-link" value="{{ url }}" readonly>
+  <p><small>For any other calendar app, choose to subscribe to a calendar by URL and paste this link.</small></p>
+  <form method="post" action="{{ reset_url }}">
+    {% csrf_token %}
+    <input type="hidden" name="from" value="{{ back_to }}">
+    <button type="submit" class="ghost">Reset link</button>
+  </form>
+</section>
