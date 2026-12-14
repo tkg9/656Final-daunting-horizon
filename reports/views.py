@@ -20,12 +20,29 @@ def _report_or_none(rehearsal):
         return None
 
 
-@login_required
-@require_GET
-def report(request, pk, rehearsal_pk):
+def _reader(request, pk):
     production, membership = _membership(request, pk)
     if not membership.sees_program:
         raise Http404
+    return production, membership
+
+
+@login_required
+@require_GET
+def report_list(request, pk):
+    production, membership = _reader(request, pk)
+    rehearsals = list(production.rehearsals.select_related("report"))
+    for rehearsal in rehearsals:
+        rehearsal.saved_report = _report_or_none(rehearsal)
+    return render(request, "reports/report_list.html", {
+        "production": production, "membership": membership, "rehearsals": rehearsals,
+    })
+
+
+@login_required
+@require_GET
+def report(request, pk, rehearsal_pk):
+    production, membership = _reader(request, pk)
     rehearsal = get_object_or_404(production.rehearsals.with_scenes().select_related("report__updated_by"), pk=rehearsal_pk)
     records = list(rehearsal.attendance.select_related("actor"))
     characters = rehearsal.characters_by_actor()
