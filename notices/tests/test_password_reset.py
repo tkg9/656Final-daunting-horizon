@@ -22,6 +22,16 @@ class PasswordResetTests(MailTestCase):
         self.assertNotContains(response, "<input")
         self.assertNotContains(response, "<form method")
 
+    def test_djangos_other_reset_addresses_answer_with_the_same_explanation(self):
+        for url in ["/password_reset/done/", "/reset/MQ/set-password/", "/reset/Mg/abc-123/", "/reset/done/"]:
+            with self.subTest(url=url):
+                self.assertEqual(resolve(url).func, views.password_reset)
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "StageCraft does not send password reset email.")
+                self.assertNotContains(response, "<input")
+        self.assertEqual(self.client.post("/reset/done/").status_code, 200)
+
     def test_posting_an_address_sends_nothing(self):
         get_user_model().objects.create_user("member@stagecraft.stream", email="member@stagecraft.stream", password="pw-123-abc")
         with patch_urlopen() as urlopen:

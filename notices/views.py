@@ -59,5 +59,5 @@ def invitation_cancel(request, pk, invitation_pk):
     return redirect("company", pk=pk)
 
 
-def password_reset(request):
+def password_reset(request, **kwargs):
     return render(request, "notices/password_reset.html")
