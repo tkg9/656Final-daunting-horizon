@@ -190,7 +190,7 @@ replace or remove the poster.
   within 1200 by 1800 pixels (never enlarged, aspect ratio kept) and stores a
   metadata-free JPEG in the database. The original is never kept. It is served only
   to members of that production, as a private response with a version in the URL.
-- **Director's note** (US-17, issue #70): plain text of up to 3,000 characters, with
+- **Director's note** (US-17, issues #70 and #79): plain text of up to 3,000 characters, with
   a blank line between paragraphs. Every member reads it on Info, after the
   synopsis. Only a director can write or change it, with **Write director's note**
   (or **Edit director's note**) on Info; every other role gets a 404 on that page.
