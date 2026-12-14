@@ -6,6 +6,7 @@ cast and team, and the company, each left out when it has nothing to show.
 Sizes are the design board's px values (docs/design/playbill/) times 0.75.
 Example: build(Playbill(title="Lorem Ipsum", company=(Person("Firstname Lastname", "Crew"),)))
 """
+import hashlib
 import io
 import re
 from dataclasses import dataclass
@@ -113,16 +114,36 @@ def wrap_words(text, width_of, max_width):
     return lines
 
 
+def share_line(left_w, right_w, room):
+    """Widths for two texts on one line: both whole if they fit, else the shorter whole if it takes at most half."""
+    if left_w + right_w <= room:
+        return room, room
+    if left_w <= room / 2:
+        return left_w, room - left_w
+    if right_w <= room / 2:
+        return room - right_w, right_w
+    return room / 2, room / 2
+
+
+class StoredJpeg(ImageReader):
+    """A stored JPEG, embedded as its own bytes and never decoded."""
+
+    def getRGBData(self):
+        # drawImage decodes a picture only to name it; a hash of the JPEG names it as well.
+        self._dataA = None
+        return hashlib.sha256(self.fp.getvalue()).digest()
+
+
 def image(data):
-    """An ImageReader for stored JPEG bytes, or None if they cannot be read as an image."""
+    """The stored JPEG bytes as an image to draw, or None if they are not a readable JPEG."""
     if not data:
         return None
     try:
-        reader = ImageReader(io.BytesIO(bytes(data)))
+        reader = StoredJpeg(io.BytesIO(bytes(data)))
         reader.getSize()
     except (OSError, SyntaxError, ValueError):
         return None
-    return reader
+    return reader if reader._image.format == "JPEG" else None
 
 
 def initials(name):
@@ -307,15 +328,7 @@ class Row(Flowable):
     def wrap(self, avail_w, avail_h):
         self.width = avail_w
         room = avail_w - 2 * self.GAP - self.MIN_LEADER
-        label_w, name_w = self.label.width_of(self.label.text), self.name_width(self.name)
-        if label_w + name_w <= room:
-            label_max, name_max = room, room
-        elif label_w <= room / 2:
-            label_max, name_max = label_w, room - label_w
-        elif name_w <= room / 2:
-            label_max, name_max = room - name_w, name_w
-        else:
-            label_max = name_max = room / 2
+        label_max, name_max = share_line(self.label.width_of(self.label.text), self.name_width(self.name), room)
         self.label_lines = wrap_words(self.label.text, self.label.width_of, label_max) or [""]
         self.name_lines = wrap_words(self.name, self.name_width, name_max) or [""]
         self.extra = (max(len(self.label_lines), len(self.name_lines)) - 1) * self.LINE_STEP
@@ -556,14 +569,11 @@ class PlaybillDoc(BaseDocTemplate):
         ])
 
     def running_head_lines(self):
-        """The title on the left and the venue on the right, each wrapped if the two do not share one line."""
+        """Title left and venue right, as the board's space-between row; each wraps when they cannot share a line."""
         head = Mono("")
         title, venue = self.playbill.title.upper(), self.playbill.venue.upper()
-        room = INNER_W - px(16)
-        title_w, venue_w = head.width_of(title), head.width_of(venue)
-        venue_max = venue_w if title_w + venue_w <= room or venue_w <= room / 2 else room / 2
-        venue_lines = wrap_words(venue, head.width_of, venue_max) if venue else []
-        title_max = INNER_W if not venue else room - min(venue_w, venue_max)
+        title_max, venue_max = share_line(head.width_of(title), head.width_of(venue), INNER_W) if venue else (INNER_W, 0)
+        venue_lines = wrap_words(venue, head.width_of, venue_max)
         title_lines = wrap_words(title, head.width_of, title_max) or [""]
         return title_lines, venue_lines, max(len(title_lines), len(venue_lines)) * px(16)
 

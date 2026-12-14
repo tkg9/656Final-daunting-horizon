@@ -1,8 +1,11 @@
+from unittest import mock
+
 from django.test import SimpleTestCase
+from PIL import Image
 
 from playbill.pdf import COLOR, Person, Playbill, build, initials, wrap_words
 
-from .helpers import jpeg, page_texts, pages_with
+from .helpers import jpeg, page_texts, pages_with, reader
 
 
 class BuildTests(SimpleTestCase):
@@ -32,6 +35,22 @@ class BuildTests(SimpleTestCase):
         texts = page_texts(build(Playbill(title=title, venue=venue, company=(Person("Firstname Lastname", "Crew"),))))
         for word in [*title.split(), *venue.split()]:
             self.assertIn(word.upper(), texts[1])
+
+    def test_title_and_venue_share_one_running_head_line_when_they_fit(self):
+        pdf = build(Playbill(title="Lorem production", venue="Venue Name Theatre, 12 Placeholder St.",
+                             company=(Person("Firstname Lastname", "Crew"),)))
+        first_line = reader(pdf).pages[1].extract_text().splitlines()[0]
+        self.assertEqual(first_line, "LOREM PRODUCTION VENUE NAME THEATRE, 12 PLACEHOLDER ST.")
+
+    def test_photos_and_poster_are_embedded_without_being_decoded(self):
+        photos = [jpeg(600, 600) for _ in range(2)]
+        playbill = Playbill(title="Lorem", poster=jpeg(1200, 1800),
+                            company=tuple(Person(f"Person {n}", "Crew", "", photo) for n, photo in enumerate(photos)))
+        with mock.patch.object(Image.Image, "tobytes", side_effect=AssertionError("decoded")):
+            pdf = build(playbill)
+        images = [obj for page in reader(pdf).pages for obj in page["/Resources"]["/XObject"].values()]
+        self.assertTrue(images)
+        self.assertTrue(all(obj.get_object()["/Filter"] in ("/DCTDecode", ["/DCTDecode"]) for obj in images))
 
     def test_text_outside_the_fonts_does_not_stop_the_file(self):
         build(Playbill(title="Ω 日本 🎭", venue="Ω 日本 🎭", note="Ω 日本 🎭",
