@@ -520,6 +520,52 @@ any member's program photo (the data for a director-assembled program).
 Run `python manage.py migrate` to create the `ProgramEntry` table. Photos and posters
 need Pillow, which is in `requirements.txt`.
 
+## Playbill PDF (US-17)
+
+The Program page has **Download playbill (PDF)**
+(`/productions/<id>/program/playbill.pdf`) for directors, executive producers and
+stage managers; every other role, non-members and other productions' ids get a 404.
+The server lays out a 5.5 by 8.5 inch booklet from what the company has entered, with
+ReportLab (`playbill/pdf.py`), and sends it as a private download that is not cached.
+
+1. **Cover**: the standard playbill cover, the same on every production. A yellow
+   masthead box with the word PLAYBILL (drawn from the outlines in
+   `visual-brand/playbill/masthead.svg`) and the venue, then the
+   poster filling a panel below it, cropped evenly at the edges where its shape differs
+   from the panel's. With no poster the panel holds the title, tagline,
+   "Directed by" line and dates.
+2. **Director's note** (left out when there is none): the director's photo, name and
+   bio, then the note, running on to a second page if it is long. With more than one
+   director, their names without photo or bio.
+3. **The cast** (each character with who plays it, in order of first appearance when
+   every character is in a scene, otherwise by name) and **Team and crew** by role.
+4. **The company**: cast first, then director, executive producer, stage manager and
+   crew, by name inside each group, with photo (or initials), name, characters or role,
+   and bio. No entry is split across two pages.
+
+A name is the account's full name, or the username up to any `@`; no email address is
+printed. Everything typed is escaped before ReportLab reads it, and nothing is fetched
+from an address. The pages follow the design board in
+[`docs/design/playbill/`](docs/design/playbill/README.md), which lists where the PDF
+departs from it. The fonts are static cuts of the brand fonts, embedded in the file; how
+they are made is in [`visual-brand/fonts/pdf/`](visual-brand/fonts/pdf/README.md). The
+masthead word is a drawing, not type: see Licences in
+[`visual-brand/README.md`](visual-brand/README.md).
+
+The PDF's fonts are cut from the brand's full source fonts, so Latin letters with accents
+(Polish, Czech, Turkish, Romanian, the Nordic languages) print as typed: about 360
+characters are in every cut. A letter outside them prints as its base letter (the
+Vietnamese ễ as e, the Maltese ħ as h), and a character with no base letter in the fonts
+(Greek, Cyrillic, Chinese, emoji) prints as `?`, because the brand's typefaces have no
+such letters.
+
+The file is made in a fixed number of database queries, and the stored JPEGs are copied
+into it as they are, never decoded. Measured locally for 60 members with 600 by 600
+photos and a 1200 by 1800 poster: about 0.07 seconds a request, 17 MB peak Python memory,
+and a 5.1 MB file.
+
+No migration is needed.
+
 ## Program book (US-15)
 
 Directors, executive producers and stage managers see **Program** in the section

@@ -8,6 +8,7 @@ urlpatterns = [
     path("terms/", TemplateView.as_view(template_name="terms.html"), name="terms"),
     path("", include("notices.urls")),
     path("", include("django.contrib.auth.urls")),
+    path("", include("playbill.urls")),
     path("", include("accounts.urls")),
     path("", include("showpage.urls")),
     path("admin/", admin.site.urls),

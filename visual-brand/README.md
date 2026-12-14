@@ -21,6 +21,7 @@ Open [`index.html`](index.html) in a browser for a sheet of every asset.
 | `logo/favicon-32.png`, `logo/apple-touch-icon.png`, `logo/icon-512.png` | PNG renders of the mark. |
 | `icons/*.svg` | 21 line icons, 24px grid, 2px stroke, square caps, `currentColor`. |
 | `fonts/` | Bricolage Grotesque (variable) and DM Mono, subset to Latin, WOFF2, with their OFL licences. |
+| `playbill/masthead.svg` | The word PLAYBILL for the playbill PDF's cover, as outlines. Made by `scripts/make_playbill_masthead.py`; do not edit it by hand. |
 | `tools/` | Scripts that regenerate fonts, logo, tokens and PNGs, plus the source font files. |
 
 ## Colour
@@ -106,3 +107,9 @@ visual-brand/tools/render_pngs.sh   # macOS: needs Chrome and sips
 
 Bricolage Grotesque and DM Mono are under the SIL Open Font License 1.1
 (`fonts/OFL-*.txt`); both come from github.com/google/fonts.
+
+`playbill/masthead.svg` is drawn from the typeface Argentina by Carlos Matteoli
+(Qbotype), in its free version. That licence allows personal use and no commercial
+use; StageCraft is a student project for a class and uses it on that basis. The font
+file is not in this repository and must not be added. Anyone using this code
+commercially needs the designer's paid licence or another masthead.

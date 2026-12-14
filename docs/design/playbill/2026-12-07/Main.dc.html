@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Playbill cover</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&amp;family=DM+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 528px; height: 816px; box-sizing: border-box; padding: 40px 40px 36px; display: flex; flex-direction: column; gap: 20px; background: #FFFFFF; color: #0E0E10; font-family: 'Bricolage Grotesque', 'Arial Narrow', Arial, sans-serif">
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px">
+<div style="background: #FFD60A; padding: 10px 28px 8px 20px; transform: rotate(-1.5deg); clip-path: polygon(0 6%, 6px 0, 100% 0, calc(100% - 7px) 20%, 100% 42%, calc(100% - 5px) 63%, 100% 82%, calc(100% - 8px) 100%, 5px 100%, 0 78%, 7px 58%, 0 36%, 6px 18%)">
+<h1 style="margin: 0; font-size: 62px; line-height: 1; font-weight: 800; font-stretch: 75%; letter-spacing: 0.01em; text-transform: uppercase">Program</h1>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; text-align: right; font-family: 'DM Mono', ui-monospace, Menlo, monospace; font-size: 12px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase">
+<span style="font-weight: 500">Venue Name</span>
+<span style="color: #3A3A42">City, State</span>
+</div>
+</div>
+<div style="flex-grow: 1; min-height: 0; box-sizing: border-box; border: 2px solid #0E0E10; padding: 28px; display: flex; flex-direction: column; justify-content: space-between">
+<div style="font-family: 'DM Mono', ui-monospace, Menlo, monospace; font-size: 12px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase">The Company Name presents</div>
+<div style="display: flex; flex-direction: column; gap: 18px; align-items: flex-start">
+<div style="font-size: 84px; line-height: 0.92; font-weight: 800; font-stretch: 75%; text-transform: uppercase">Lorem<br>Ipsum<br>Dolor</div>
+<div style="font-size: 18px; line-height: 24px; font-weight: 500; max-width: 300px">Sit amet consectetur, a play in two acts by Firstname Lastname</div>
+<div style="font-family: 'DM Mono', ui-monospace, Menlo, monospace; font-size: 12px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: #3A3A42">Directed by Firstname Lastname</div>
+</div>
+<div style="display: flex">
+<div style="background: #FFD60A; padding: 6px 16px 5px 10px; clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 30%, 100% 62%, calc(100% - 5px) 100%, 0 100%); font-family: 'DM Mono', ui-monospace, Menlo, monospace; font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase">Month 00 to 00, 0000</div>
+</div>
+</div>
+<div style="display: flex; justify-content: space-between; font-family: 'DM Mono', ui-monospace, Menlo, monospace; font-size: 12px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: #3A3A42">
+<span>Running time 0 hr 00 min</span>
+<span>One intermission</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":528,"height":816}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

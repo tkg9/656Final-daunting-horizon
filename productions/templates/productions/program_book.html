@@ -4,8 +4,8 @@
 {% page_header "Program" lead=progress %}
 <div class="screen-only">
 {% url 'program-book' production.pk as book_url %}
-<p class="actions">{% if show_incomplete %}{% action book_url "Show everyone" %}{% else %}{% action book_url|add:"?show=incomplete" "Show incomplete only" %}{% endif %}</p>
-<p>Every company member’s program photo and bio. Use your browser’s print dialog to print or save a PDF.</p>
+<p class="actions">{% if show_incomplete %}{% action book_url "Show everyone" %}{% else %}{% action book_url|add:"?show=incomplete" "Show incomplete only" %}{% endif %} {% url 'playbill-pdf' production.pk as playbill_url %}{% action playbill_url "Download playbill (PDF)" %}</p>
+<p>Every company member’s program photo and bio. Download playbill (PDF) gives the designed playbill; printing this page prints only this list.</p>
 </div>
 
 <ul class="program-book">
