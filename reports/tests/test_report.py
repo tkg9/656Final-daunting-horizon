@@ -173,10 +173,30 @@ class ReadTests(ReportTestCase):
         RehearsalReport.objects.update(updated_at=datetime(2026, 12, 3, 22, 5, tzinfo=dt_timezone.utc))
         self.assertContains(self.client.get(self.url), "Last saved by stage_manager@example.com on Dec 3, 2026 22:05 UTC")
 
-    def test_a_deleted_author_shows_as_a_former_member(self):
+    def last_saved(self, role="director"):
+        main = self.main(self.get(role, "rehearsal-report", self.rehearsal.pk))
+        return main.split("Last saved by ", 1)[1].split("</small>", 1)[0]
+
+    def test_the_report_stays_when_the_savers_account_is_deleted(self):
         self.save(worked="Blocked.")
-        RehearsalReport.objects.update(updated_by=None)
-        self.assertContains(self.client.get(self.url), "Last saved by a former member")
+        self.users["stage_manager"].delete()
+        report = RehearsalReport.objects.get()
+        self.assertEqual((report.worked, report.updated_by), ("Blocked.", None))
+        self.assertTrue(self.last_saved().startswith("a former member on "))
+
+    def test_a_saver_who_left_the_company_is_not_named(self):
+        self.save(worked="Blocked.")
+        self.assertTrue(self.last_saved().startswith("stage_manager@example.com on "))
+        self.users["stage_manager"].memberships.get(production=self.production).delete()
+        line = self.last_saved()
+        self.assertTrue(line.startswith("a former member on "))
+        self.assertNotIn("stage_manager@example.com", line)
+
+    def test_deleting_a_rehearsal_deletes_its_report(self):
+        self.save(worked="Blocked.")
+        Attendance.objects.filter(rehearsal=self.rehearsal).delete()
+        self.rehearsal.delete()
+        self.assertFalse(RehearsalReport.objects.exists())
 
     def test_before_a_report_the_page_says_so_and_offers_write(self):
         for role in WRITERS:

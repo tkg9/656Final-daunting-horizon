@@ -1,10 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
+from productions.models import Membership
 from productions.views import _membership
 
 from .forms import RehearsalReportForm
@@ -43,7 +45,9 @@ def report_list(request, pk):
 @require_GET
 def report(request, pk, rehearsal_pk):
     production, membership = _reader(request, pk)
-    rehearsal = get_object_or_404(production.rehearsals.with_scenes().select_related("report__updated_by"), pk=rehearsal_pk)
+    saver_in_company = Membership.objects.filter(production=OuterRef("production"), user=OuterRef("report__updated_by"))
+    rehearsals = production.rehearsals.with_scenes().select_related("report__updated_by").annotate(saver_is_member=Exists(saver_in_company))
+    rehearsal = get_object_or_404(rehearsals, pk=rehearsal_pk)
     records = list(rehearsal.attendance.select_related("actor"))
     characters = rehearsal.characters_by_actor()
     for record in records:

@@ -42,7 +42,7 @@
 <h2>Report</h2>
 <p class="empty">Nothing was written in this report.</p>
 {% endfor %}
-<p><small>Last saved by {{ report.updated_by.username|default:"a former member" }} on {{ report.updated_at|date:"M j, Y H:i" }} UTC</small></p>
+<p class="report-text"><small>Last saved by {% if rehearsal.saver_is_member %}{{ report.updated_by.username }}{% else %}a former member{% endif %} on {{ report.updated_at|date:"M j, Y H:i" }} UTC</small></p>
 <script src="{% static 'reports/report_print.js' %}" defer></script>
 {% else %}
 <h2>Report</h2>
