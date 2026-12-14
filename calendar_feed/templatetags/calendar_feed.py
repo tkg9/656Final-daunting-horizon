@@ -16,7 +16,7 @@ def calendar_section(context):
     return {
         "url": request.build_absolute_uri(reverse("calendar-feed") + "?" + urlencode({"key": feed.token})),
         "reset_url": reverse("calendar-reset", args=[membership.production_id]),
-        "back_to": "my-part" if request.resolver_match.url_name == "my-part" else "overview",
+        "back_to": "my-part" if request.path == reverse("my-part", args=[membership.production_id]) else "overview",
         "every_rehearsal": membership.sees_program,
         "reset": request.session.pop(reset_flag(membership.production_id), False),
     }
