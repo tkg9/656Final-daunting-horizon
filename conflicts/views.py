@@ -4,7 +4,7 @@ from django.db import transaction
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
-from productions.models import Membership
+from productions.models import Production
 from productions.views import _membership
 
 from .forms import ConflictForm
@@ -19,8 +19,9 @@ def conflict_list(request, pk):
     form = ConflictForm(request.POST if request.method == "POST" else None)
     if request.method == "POST":
         with transaction.atomic():
-            # Lock the member's row so two adds at once can't pass the limit together.
-            get_object_or_404(Membership.objects.select_for_update().only("pk"), pk=membership.pk)
+            # The production lock company removal takes: a member can't be removed mid-add, and two adds can't both pass the limit.
+            get_object_or_404(Production.objects.select_for_update().only("pk"), pk=pk)
+            production, membership = _membership(request, pk)
             if form.is_valid():
                 if membership.conflicts.count() >= Conflict.MAX_PER_MEMBER:
                     form.add_error(None, LIMIT_REACHED)
