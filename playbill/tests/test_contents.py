@@ -69,22 +69,22 @@ class PageTests(ContentTestCase):
 
 
 class CoverTests(ContentTestCase):
-    def test_masthead_is_stagecraft(self):
-        self.assertEqual(pdf.MASTHEAD, "STAGECRAFT")
-        self.assertTrue(self.texts()[0].startswith("STAGECRAFT"))
+    def test_masthead_is_playbill(self):
+        self.assertEqual(pdf.MASTHEAD, "PLAYBILL")
+        self.assertTrue(self.texts()[0].startswith("PLAYBILL"))
 
     def test_with_a_poster_the_cover_shows_it_instead_of_the_title(self):
         self.production.set_poster(jpeg(1200, 1800), self.users["director"])
         content = self.download()
         cover = reader(content).pages[0]
         self.assertEqual(image_filters(cover), ["/DCTDecode"])
-        self.assertEqual(page_texts(content)[0].replace(" ", ""), "STAGECRAFTVENUENAME")
+        self.assertEqual(page_texts(content)[0].replace(" ", ""), pdf.MASTHEAD + "VENUENAME")
 
     def test_without_a_poster_the_cover_shows_title_tagline_director_and_dates(self):
         content = self.download()
         self.assertEqual(image_filters(reader(content).pages[0]), [])
         cover = page_texts(content)[0]
-        for text in ["STAGECRAFT", "VENUE NAME", "LOREM IPSUM DOLOR", "Sit amet consectetur",
+        for text in [pdf.MASTHEAD, "VENUE NAME", "LOREM IPSUM DOLOR", "Sit amet consectetur",
                      "DIRECTED BY PLACEHOLDER DIRECTOR", "DECEMBER 12 TO 20, 2026"]:
             with self.subTest(text=text):
                 self.assertIn(text, cover)
@@ -101,7 +101,7 @@ class CoverTests(ContentTestCase):
         self.members["director"].role = "stage_manager"
         self.members["director"].save()
         cover = self.texts()[0]
-        self.assertEqual(cover.replace(" ", ""), "STAGECRAFTVENUENAMELOREMIPSUMDOLOR")
+        self.assertEqual(cover.replace(" ", ""), pdf.MASTHEAD + "VENUENAMELOREMIPSUMDOLOR")
 
     def test_a_long_title_shrinks_and_is_never_cut(self):
         words = [f"Word{i}" for i in range(24)]

@@ -7,7 +7,7 @@ from PIL import Image
 from reportlab.pdfbase import pdfmetrics
 
 from playbill.pdf import (
-    COLOR, MONO_MEDIUM, POSTER_FIT, PRINTABLE, Person, Playbill, build, initials, printable, wrap_words,
+    COLOR, MASTHEAD, MONO_MEDIUM, POSTER_FIT, PRINTABLE, Person, Playbill, build, initials, printable, wrap_words,
 )
 
 from .helpers import jpeg, page_texts, pages_with, reader, text_runs
@@ -95,7 +95,7 @@ class CoverWithoutPosterTests(SimpleTestCase):
         """Top and bottom of the title, tagline, Directed by and dates blocks, from the glyph extents of their lines."""
         blocks = {}
         for text, font, size, baseline in text_runs(build(playbill), 0):
-            kind = ("title" if font.endswith("-Display") and text != "STAGECRAFT" else "tagline" if font.endswith("-Lead")
+            kind = ("title" if font.endswith("-Display") and text != MASTHEAD else "tagline" if font.endswith("-Lead")
                     else "directed" if font == "DMMono-Regular" else "dates" if text == playbill.dates.upper() else None)
             if kind:
                 ascent, descent = EXTENT[font.split("-")[0].removesuffix("GrotesquePlaybill")]
@@ -120,7 +120,7 @@ class CoverWithoutPosterTests(SimpleTestCase):
     def test_the_cases_wrap_as_intended(self):
         playbill = Playbill(title=TITLES[2], tagline=TAGLINES[2], directors=DIRECTORS[1])
         runs = text_runs(build(playbill), 0)
-        self.assertEqual(sum(font.endswith("-Display") and text != "STAGECRAFT" for text, font, _, _ in runs), 4)
+        self.assertEqual(sum(font.endswith("-Display") and text != MASTHEAD for text, font, _, _ in runs), 4)
         self.assertEqual(sum(font.endswith("-Lead") for _, font, _, _ in runs), 3)
         self.assertEqual(sum(font == "DMMono-Regular" for _, font, _, _ in runs), 2)
 
@@ -165,7 +165,7 @@ class GlyphTests(SimpleTestCase):
     def test_a_title_in_greek_cyrillic_and_chinese_prints_a_mark_for_every_letter(self):
         title = "Ελληνικά Русский 中文"
         pdf = build(Playbill(title=title, company=(Person("Firstname Lastname", "Crew"),)))
-        cover = "".join(text for text, font, _, _ in text_runs(pdf, 0) if font.endswith("-Display") and text != "STAGECRAFT")
+        cover = "".join(text for text, font, _, _ in text_runs(pdf, 0) if font.endswith("-Display") and text != MASTHEAD)
         self.assertEqual(cover.replace(" ", ""), "?" * len(title.replace(" ", "")))
         self.assertIn("???????? ??????? ??", page_texts(pdf)[1])
 

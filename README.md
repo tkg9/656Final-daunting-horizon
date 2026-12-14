@@ -435,7 +435,7 @@ The server lays out a 5.5 by 8.5 inch booklet from what the company has entered,
 ReportLab (`playbill/pdf.py`), and sends it as a private download that is not cached.
 
 1. **Cover**: the standard playbill cover, the same on every production. A yellow
-   masthead box with STAGECRAFT (`MASTHEAD` in `playbill/pdf.py`) and the venue, then the
+   masthead box with PLAYBILL (`MASTHEAD` in `playbill/pdf.py`) and the venue, then the
    poster in a framed panel. `POSTER_FIT` in `playbill/pdf.py` sets how the poster sits
    there: `"fit"` (the default) shows all of it on the dark panel, `"fill"` covers the
    panel and crops evenly. With no poster the panel holds the title, tagline,

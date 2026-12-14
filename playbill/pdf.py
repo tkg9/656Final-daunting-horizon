@@ -30,7 +30,7 @@ rl_config.trustedHosts = None
 rl_config.trustedSchemes = []
 rl_config.useA85 = 0
 
-MASTHEAD = "STAGECRAFT"
+MASTHEAD = "PLAYBILL"
 # How the poster sits in the cover's art panel: "fit" shows all of it on the dark panel,
 # "fill" covers the panel and crops evenly at the edges it overflows.
 POSTER_FIT = "fit"

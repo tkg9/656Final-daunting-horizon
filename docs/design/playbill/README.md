@@ -7,7 +7,7 @@ spec; the PDF (`playbill/pdf.py`) uses each px value times 0.75 as points.
 
 | Page | File | Canon | Superseded |
 |---|---|---|---|
-| 1 Cover | `Main.dc.html` | The content of the framed area: title, tagline, "Directed by" line and the dates label, in their styles. It is the cover's fallback when a production has no poster. | The cover as a whole: the PDF draws the standard playbill cover (a yellow masthead box with STAGECRAFT and the venue, then a framed art panel). The board's "presents", running time and intermission lines have no data and are left out. |
+| 1 Cover | `Main.dc.html` | The content of the framed area: title, tagline, "Directed by" line and the dates label, in their styles. It is the cover's fallback when a production has no poster. | The cover as a whole: the PDF draws the standard playbill cover (a yellow masthead box with PLAYBILL and the venue, then a framed art panel). The board's "presents", running time and intermission lines have no data and are left out. |
 | 2 Director's note | `DirectorsNote.dc.html` | Everything | |
 | 3 Cast and creative team | `CastList.dc.html` | Everything | |
 | 4 Company | `Company.dc.html` | Everything | |
