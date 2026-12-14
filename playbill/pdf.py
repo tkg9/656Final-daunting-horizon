@@ -179,7 +179,10 @@ class Text(Paragraph):
             return width, height
         full = self._wrapWidths[-1]
         keep = max(len(lines) - 4, 0)
-        for narrower in sorted((self.used_width(line, full) - 0.01 for line in lines[keep:-1]), reverse=True):
+        # ReportLab lets a line run over by its spaces' shrinkage, so narrow by that too.
+        space = self.style.spaceShrinkage * pdfmetrics.stringWidth(" ", self.style.fontName, self.style.fontSize)
+        narrowed = (self.used_width(line, full) - space * self.word_count(line) - 0.01 for line in lines[keep:-1])
+        for narrower in sorted(narrowed, reverse=True):
             relaid = self.breakLines([full] * keep + [narrower])
             if len(relaid.lines) == len(lines) and self.word_count(relaid.lines[-1]) > 1:
                 self.blPara = relaid
