@@ -59,7 +59,7 @@
   {% else %}
     <p class="empty">No characters yet.{% if not is_director %} A director adds them.{% endif %}</p>
     {% if is_director %}
-      <p><a href="{% url 'breakdown' production.pk %}">Draft the breakdown</a> to list the speaking characters from the script, or add a character below.</p>
+      <p>Saving a script lists its speaking characters here: each name written in capitals at the start of a line, with a colon after it or alone on its line. <a href="{% url 'breakdown' production.pk %}">Draft the breakdown</a> to read the script again, or add a character below.</p>
     {% endif %}
   {% endif %}
 

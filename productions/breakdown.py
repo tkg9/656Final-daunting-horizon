@@ -126,7 +126,8 @@ def saved_draft(production):
     # _save inserts links in reply order, so link order within a scene is order of appearance.
     for link in SceneLink.objects.filter(scene__production=production).select_related("character").order_by("scene__number", "pk"):
         by_pk[link.scene_id].cast.append(link.character.name)
-        first_seen.setdefault(link.character_id, len(first_seen))
+        if by_pk[link.scene_id].drafted_at:
+            first_seen.setdefault(link.character_id, len(first_seen))
     for suggestion in BreakdownSuggestion.objects.filter(scene__production=production):
         by_pk[suggestion.scene_id].suggestion_list.append(suggestion)
     characters = list(production.characters.all())
@@ -142,6 +143,16 @@ def draft_from_script(production):
         _lock(production)
         scenes = list(production.scenes.filter(drafted_at__isnull=True))
         _save(production, scenes, {scene.number: _from_rules(scene) for scene in scenes})
+
+
+def link_speakers(production):
+    """Link each scene to the characters its text cues, creating them. The scenes stay undrafted. Never calls the model."""
+    known = {c.name.lower(): c for c in production.characters.all()}
+    SceneLink.objects.bulk_create([
+        SceneLink(scene_id=scene.pk, character_id=character(production, name, known).pk)
+        for scene in production.scenes.all()
+        for name in _from_rules(scene).characters
+    ])
 
 
 def _lock(production):

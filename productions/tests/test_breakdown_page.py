@@ -20,6 +20,11 @@ SCRIPT = "SCENE 1. A room.\nANNA: Hi.\nBEN: Hello.\nSCENE 2. A street.\nCARL: Ta
 ROLES = ["director", "executive_producer", "stage_manager", "actor", "crew"]
 
 
+def scene_links():
+    """Each link from a scene to a character as (scene number, name), in the order they were made."""
+    return list(Scene.characters.through.objects.order_by("scene__number", "pk").values_list("scene__number", "character__name"))
+
+
 def full_reply():
     return model_reply([
         {"number": 1, "characters": ["ANNA", "BEN"], "props": ["Teapot"], "costumes": ["Red coat"],
@@ -542,12 +547,62 @@ class ScriptReplacementTests(BreakdownPageTestCase):
         self.as_role("director").post(reverse("script-upload", args=[self.pk]), {"script": "SCENE 1. New.\nDORA: Hi."})
         self.assertFalse(BreakdownSuggestion.objects.exists())
         self.assertFalse(Scene.objects.filter(drafted_at__isnull=False).exists())
-        self.assertEqual(Scene.characters.through.objects.count(), 0)
+        self.assertEqual(scene_links(), [(1, "DORA")])
         self.assertTrue(Character.objects.filter(pk=anna.pk).exists())
         response = self.page()
         self.assertContains(response, "Drafted 0 of 1 scene")
         self.draft()
         self.assertEqual([c.name for c in self.page().context["characters"]], ["DORA", "ANNA", "BEN", "CARL"])
+
+
+class SpeakersOnSaveTests(BreakdownPageTestCase):
+    """Saving a script makes its speaking characters at once, so the Cast page is filled before any draft."""
+
+    def save(self, text):
+        return self.as_role("director").post(reverse("script-upload", args=[self.pk]), {"script": text})
+
+    @override_settings(OPENROUTER_API_KEY="test-key")
+    def test_saving_a_script_links_each_scene_to_its_speakers_without_the_model(self):
+        with patch(URLOPEN) as urlopen:
+            self.save("SCENE 1. Here.\nDORA: Hi.\n\nEVE\nHello.\nSCENE 2. There.\nDORA: Bye.")
+        urlopen.assert_not_called()
+        self.assertEqual(scene_links(), [(1, "DORA"), (1, "EVE"), (2, "DORA")])
+        self.assertEqual(list(Character.objects.order_by("pk").values_list("name", flat=True)), ["DORA", "EVE"])
+
+    def test_the_scenes_stay_undrafted_so_a_draft_can_still_be_made(self):
+        self.save("SCENE 1. Here.\nDORA: Hi.")
+        self.assertFalse(Scene.objects.filter(drafted_at__isnull=False).exists())
+        self.assertContains(self.page(), "Drafted 0 of 1 scene")
+        self.draft()
+        self.assertEqual(scene_links(), [(1, "DORA")])
+        self.assertEqual(Scene.objects.get().draft_source, "rules")
+
+    def test_the_cast_page_lists_them_and_an_actor_can_be_cast_at_once(self):
+        cast = reverse("cast", args=[self.pk])
+        self.assertContains(self.as_role("director").get(cast), "No characters yet.")
+        self.save("SCENE 1. Here.\nDORA: Hi.")
+        response = self.as_role("director").get(cast)
+        self.assertNotContains(response, "No characters yet.")
+        self.assertContains(response, "DORA")
+
+    def test_a_name_still_in_the_new_script_keeps_its_actor(self):
+        self.save("SCENE 1. Here.\nDORA: Hi.")
+        actor = Membership.objects.get(production=self.production, role="actor")
+        Character.objects.filter(name="DORA").update(actor=actor)
+        self.save("SCENE 1. Again.\nEVE: Hi.\nDora: not a cue.\nDORA: Hello again.")
+        self.assertEqual(scene_links(), [(1, "EVE"), (1, "DORA")])
+        self.assertEqual(Character.objects.get(name="DORA").actor, actor)
+
+    def test_a_script_with_no_cues_makes_no_characters(self):
+        self.save("SCENE 1. Here.\nA quiet room. Nobody speaks.")
+        self.assertFalse(Character.objects.exists())
+        self.assertEqual(scene_links(), [])
+
+    def test_a_character_only_in_a_scene_not_yet_drafted_is_marked_so(self):
+        self.save("SCENE 1. Here.\nDORA: Hi.\nSCENE 2. There.\nEVE: Bye.")
+        Scene.objects.filter(number=1).update(drafted_at=timezone.now(), draft_source="rules")
+        characters = {c.name: c.in_draft for c in self.page().context["characters"]}
+        self.assertEqual(characters, {"DORA": True, "EVE": False})
 
 
 class QueryCountTests(BreakdownPageTestCase):
