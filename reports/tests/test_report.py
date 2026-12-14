@@ -1,0 +1,302 @@
+import re
+from datetime import datetime, timezone as dt_timezone
+from pathlib import Path
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, connection, transaction
+from django.test import Client
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from brand.tests.test_brand import split_print_blocks
+from productions.models import Attendance, Membership, Production, Rehearsal
+from productions.tests.test_cast import ALL_ROLES, SCRIPT, speak
+from productions.tests.test_workspace import WorkspaceTestCase, add_scenes
+from reports.models import RehearsalReport
+
+READERS = ["director", "executive_producer", "stage_manager"]
+WRITERS = ["director", "stage_manager"]
+EMPTY = {name: "" for name in RehearsalReport.PARTS}
+
+
+class ReportTestCase(WorkspaceTestCase):
+    """Scenes 1 to 3; ANNA (scene 1) is cast to the actor. The rehearsal works scenes 1 and 2 and calls the actor and ben@."""
+
+    ROLES = ALL_ROLES
+
+    def setUp(self):
+        super().setUp()
+        add_scenes(self.production, SCRIPT)
+        characters = speak(self.production, {"ANNA": [1], "BEN": [1, 2], "CARA": [3]})
+        characters["ANNA"].actor = self.users["actor"].memberships.get()
+        characters["ANNA"].save()
+        self.ben = get_user_model().objects.create_user("ben@example.com")
+        Membership.objects.create(production=self.production, user=self.ben, role="actor")
+        self.rehearsal = self.make_rehearsal(self.production, "Act 1 blocking")
+        self.rehearsal.scenes.set(self.production.scenes.filter(number__in=[1, 2]))
+        self.records = {
+            user.username: Attendance.objects.create(rehearsal=self.rehearsal, actor=user)
+            for user in [self.users["actor"], self.ben]
+        }
+        self.url = self.report_url(self.pk, self.rehearsal.pk)
+        self.edit_url = self.report_url(self.pk, self.rehearsal.pk, edit=True)
+
+    def make_rehearsal(self, production, title):
+        return Rehearsal.objects.create(
+            production=production, title=title, starts_at=datetime(2026, 12, 3, 18, 30, tzinfo=dt_timezone.utc),
+            created_by=self.users["director"])
+
+    def report_url(self, pk, rehearsal_pk, edit=False):
+        return reverse("rehearsal-report-edit" if edit else "rehearsal-report", args=[pk, rehearsal_pk])
+
+    def as_role(self, role):
+        self.client.force_login(self.users[role])
+
+    def save(self, role="stage_manager", **parts):
+        self.as_role(role)
+        return self.client.post(self.edit_url, {**EMPTY, **parts})
+
+    def main(self, response):
+        return response.content.decode().split('class="workspace-main"', 1)[1]
+
+
+class AttendanceLinkTests(ReportTestCase):
+    def test_directors_and_stage_managers_open_the_report_from_attendance(self):
+        for role in WRITERS:
+            with self.subTest(role=role):
+                response = self.get(role, "rehearsal-attendance", self.rehearsal.pk)
+                self.assertContains(response, f'<a class="action" href="{self.url}">', html=False)
+                self.assertContains(response, "Rehearsal report")
+
+
+class WriteTests(ReportTestCase):
+    def test_writers_write_then_edit_the_one_report_for_a_rehearsal(self):
+        for role in WRITERS:
+            with self.subTest(role=role):
+                response = self.save(role, worked=f"Blocked scene 1 ({role}).")
+                self.assertRedirects(response, self.url)
+                self.assertEqual(RehearsalReport.objects.get().worked, f"Blocked scene 1 ({role}).")
+                self.assertEqual(RehearsalReport.objects.get().updated_by, self.users[role])
+        self.assertEqual(RehearsalReport.objects.count(), 1)
+
+    def test_a_rehearsal_cannot_have_two_reports(self):
+        RehearsalReport.objects.create(rehearsal=self.rehearsal)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            RehearsalReport.objects.create(rehearsal=self.rehearsal)
+
+    def test_the_form_says_write_then_edit(self):
+        self.as_role("stage_manager")
+        self.assertContains(self.client.get(self.edit_url), "Write report")
+        self.save(general_notes="Fine.")
+        response = self.client.get(self.edit_url)
+        self.assertContains(response, "Edit report")
+        self.assertContains(response, "Fine.")
+
+    def test_every_part_is_optional(self):
+        response = self.save()
+        self.assertRedirects(response, self.url)
+        report = RehearsalReport.objects.get()
+        self.assertEqual([getattr(report, name) for name in RehearsalReport.PARTS], [""] * 6)
+        self.assertContains(self.client.get(self.url), "Nothing was written in this report.")
+
+    def test_paragraphs_are_kept_and_cleaned(self):
+        self.save(worked="  Scene 1 \t blocked.\r\n\r\n\r\n\r\nScene 2   run twice.  \n", props_notes="\n\nLantern\nRope\n")
+        report = RehearsalReport.objects.get()
+        self.assertEqual(report.worked, "Scene 1 blocked.\n\nScene 2 run twice.")
+        self.assertEqual(report.props_notes, "Lantern\nRope")
+        main = self.main(self.client.get(self.url))
+        self.assertIn("<p>Scene 1 blocked.</p>\n\n<p>Scene 2 run twice.</p>", main)
+        self.assertIn("<p>Lantern<br>Rope</p>", main)
+
+    def test_limits_apply_to_the_cleaned_text(self):
+        limits = {"worked": 2000, **{name: 1000 for name in RehearsalReport.PARTS[1:]}}
+        for name, limit in limits.items():
+            with self.subTest(part=name):
+                padded = "  " + "x" * limit + "  \n\n\n"
+                self.assertRedirects(self.save(**{name: padded}), self.url)
+                self.assertEqual(len(getattr(RehearsalReport.objects.get(), name)), limit)
+                response = self.save(**{name: "x" * (limit + 1)})
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, f"Keep this part to {limit} characters or fewer.")
+                self.assertEqual(len(getattr(RehearsalReport.objects.get(), name)), limit)
+
+    def test_markup_is_shown_as_text(self):
+        self.save(general_notes='<script>alert("x")</script> & <b>bold</b>')
+        main = self.main(self.client.get(self.url))
+        self.assertNotIn("<script>alert", main)
+        self.assertIn("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;b&gt;bold&lt;/b&gt;", main)
+
+
+class ReadTests(ReportTestCase):
+    def test_the_page_shows_the_rehearsal_and_its_scenes(self):
+        main = self.main(self.get("director", "rehearsal-report", self.rehearsal.pk))
+        self.assertIn("Rehearsal report · Act 1 blocking", main)
+        self.assertIn("Dec 3, 2026 18:30 UTC", main)
+        self.assertIn("SCENE 1. The dock.", main)
+        self.assertIn("SCENE 2. The road.", main)
+        self.assertNotIn("SCENE 3. The house.", main)
+
+    def groups(self, response):
+        """Usernames listed under each attendance heading."""
+        main = self.main(response).split("<h2>Attendance</h2>", 1)[1].split("<h2", 1)[0]
+        groups = {}
+        for heading, body in re.findall(r"<h3>(.+?) \(\d+\)</h3>(.*?)(?=<h3>|$)", main, re.S):
+            groups[heading] = re.findall(r"<strong>(.+?)</strong>", body)
+        return groups
+
+    def test_attendance_is_read_live_from_the_records(self):
+        self.save(worked="Blocked.")
+        response = self.client.get(self.url)
+        self.assertEqual(self.groups(response), {"Present": [], "Absent": [], "Not recorded": ["actor@example.com", "ben@example.com"]})
+        self.assertContains(response, "ANNA")
+        self.assertContains(response, "Also called")
+        Attendance.objects.filter(pk=self.records["actor@example.com"].pk).update(status="present")
+        Attendance.objects.filter(pk=self.records["ben@example.com"].pk).update(status="absent")
+        self.assertEqual(self.groups(self.client.get(self.url)), {"Present": ["actor@example.com"], "Absent": ["ben@example.com"], "Not recorded": []})
+
+    def test_a_rehearsal_with_nobody_called_says_so(self):
+        Attendance.objects.all().delete()
+        self.assertContains(self.get("director", "rehearsal-report", self.rehearsal.pk), "No actors were called to this rehearsal.")
+
+    def test_only_written_parts_are_shown_under_their_headings(self):
+        self.save(worked="Blocked.", lights_sound_notes="Cue 4 late.")
+        main = self.main(self.client.get(self.url))
+        self.assertIn("<h2>What was worked</h2>", main)
+        self.assertIn("<h2>Lights and sound</h2>", main)
+        for heading in ["Props", "Costumes", "Set", "General notes"]:
+            self.assertNotIn(f"<h2>{heading}</h2>", main)
+
+    def test_the_page_shows_who_last_saved_it_and_when(self):
+        self.save("director", worked="First.")
+        self.save("stage_manager", worked="Second.")
+        RehearsalReport.objects.update(updated_at=datetime(2026, 12, 3, 22, 5, tzinfo=dt_timezone.utc))
+        self.assertContains(self.client.get(self.url), "Last saved by stage_manager@example.com on Dec 3, 2026 22:05 UTC")
+
+    def test_a_deleted_author_shows_as_a_former_member(self):
+        self.save(worked="Blocked.")
+        RehearsalReport.objects.update(updated_by=None)
+        self.assertContains(self.client.get(self.url), "Last saved by a former member")
+
+    def test_before_a_report_the_page_says_so_and_offers_write(self):
+        for role in WRITERS:
+            with self.subTest(role=role):
+                response = self.get(role, "rehearsal-report", self.rehearsal.pk)
+                self.assertContains(response, "No report yet.")
+                self.assertContains(response, "Write report")
+                self.assertNotContains(response, "Edit report")
+                self.assertNotContains(response, "Print report")
+        self.save(worked="Blocked.")
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "No report yet.")
+        self.assertContains(response, "Edit report")
+        self.assertNotContains(response, "Write report")
+
+
+class PermissionTests(ReportTestCase):
+    def test_readers_can_read(self):
+        self.save(worked="Blocked.")
+        for role in READERS:
+            with self.subTest(role=role):
+                response = self.get(role, "rehearsal-report", self.rehearsal.pk)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Blocked.")
+
+    def test_an_executive_producer_reads_but_cannot_write(self):
+        self.save(worked="Blocked.")
+        response = self.get("executive_producer", "rehearsal-report", self.rehearsal.pk)
+        self.assertNotContains(response, self.edit_url)
+        self.assertNotContains(response, "Edit report")
+        self.assertEqual(self.client.get(self.edit_url).status_code, 404)
+        self.assertEqual(self.client.post(self.edit_url, {**EMPTY, "worked": "Changed."}).status_code, 404)
+        self.assertEqual(RehearsalReport.objects.get().worked, "Blocked.")
+
+    def test_actors_crew_and_outsiders_get_404_on_both_routes(self):
+        self.save(worked="Blocked.")
+        outsider = get_user_model().objects.create_user("outsider@example.com")
+        for user in [self.users["actor"], self.users["crew"], outsider]:
+            self.client.force_login(user)
+            with self.subTest(user=user.username):
+                self.assertEqual(self.client.get(self.url).status_code, 404)
+                self.assertEqual(self.client.get(self.edit_url).status_code, 404)
+                self.assertEqual(self.client.post(self.edit_url, {**EMPTY, "worked": "Changed."}).status_code, 404)
+        self.assertEqual(RehearsalReport.objects.get().worked, "Blocked.")
+
+    def test_signed_out_visitors_are_sent_to_sign_in(self):
+        for url in [self.url, self.edit_url]:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertRedirects(response, f"{reverse('login')}?next={url}", fetch_redirect_response=False)
+        response = self.client.post(self.edit_url, {**EMPTY, "worked": "x"})
+        self.assertRedirects(response, f"{reverse('login')}?next={self.edit_url}", fetch_redirect_response=False)
+        self.assertFalse(RehearsalReport.objects.exists())
+
+    def test_saving_needs_a_post_with_the_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.users["stage_manager"])
+        self.assertEqual(client.post(self.edit_url, {**EMPTY, "worked": "x"}).status_code, 403)
+        self.assertFalse(RehearsalReport.objects.exists())
+        token = client.get(self.edit_url).context["csrf_token"]
+        response = client.post(self.edit_url, {**EMPTY, "worked": "x", "csrfmiddlewaretoken": str(token)})
+        self.assertRedirects(response, self.url)
+        self.as_role("stage_manager")
+        self.assertEqual(self.client.post(self.url, {**EMPTY, "worked": "y"}).status_code, 405)
+        self.assertEqual(self.client.put(self.edit_url).status_code, 405)
+        self.assertEqual(RehearsalReport.objects.get().worked, "x")
+
+    def test_a_report_cannot_be_reached_through_another_productions_address(self):
+        self.save(worked="Secret.")
+        other = Production.objects.create(title="Other show", created_by=self.users["director"])
+        Membership.objects.create(production=other, user=self.users["stage_manager"], role="stage_manager")
+        their_rehearsal = self.make_rehearsal(other, "Their call")
+        self.as_role("stage_manager")
+        for url, edit in [(self.report_url(other.pk, self.rehearsal.pk), False), (self.report_url(other.pk, self.rehearsal.pk, True), True),
+                          (self.report_url(self.pk, their_rehearsal.pk), False), (self.report_url(self.pk, their_rehearsal.pk, True), True)]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+                if edit:
+                    self.assertEqual(self.client.post(url, {**EMPTY, "worked": "Changed."}).status_code, 404)
+        self.assertEqual(RehearsalReport.objects.get().worked, "Secret.")
+        self.assertFalse(RehearsalReport.objects.filter(rehearsal=their_rehearsal).exists())
+
+
+class PrintTests(ReportTestCase):
+    def test_navigation_buttons_and_messages_are_screen_only(self):
+        self.save(worked="Blocked.")
+        main = self.main(self.client.get(self.url))
+        self.assertIn("Report saved.", main)
+        self.assertIn('id="print-report"', main)
+        self.assertIn("reports/report_print.js", main)
+        printed = re.sub(r'<div class="screen-only">.*?</div>', "", main, flags=re.S)
+        for marker in ["<button", 'class="action"', 'class="back"', 'role="status"', "<form"]:
+            self.assertNotIn(marker, printed)
+        self.assertIn("Blocked.", printed)
+
+    def test_the_site_print_styles_hide_screen_only_parts_and_the_nav(self):
+        css = (Path(settings.BASE_DIR) / "static/stagecraft/site.css").read_text()
+        _, printed = split_print_blocks(css)
+        self.assertRegex(printed, r"\.screen-only\s*{\s*display:\s*none")
+        self.assertRegex(printed, r"\.site-header, \.workspace-nav\s*{\s*display:\s*none")
+        self.assertRegex(printed, r"h1, h3, strong[^{]*{\s*color: #000")
+
+
+class QueryCountTests(ReportTestCase):
+    def count(self):
+        self.as_role("director")
+        self.client.get(self.url)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        return len(queries), response
+
+    def test_the_page_costs_the_same_queries_for_few_and_many_called(self):
+        self.save(worked="Blocked.")
+        few, _ = self.count()
+        for n in range(12):
+            user = get_user_model().objects.create_user(f"extra{n}@example.com")
+            Membership.objects.create(production=self.production, user=user, role="actor")
+            Attendance.objects.create(rehearsal=self.rehearsal, actor=user, status=["present", "absent", ""][n % 3])
+        many, response = self.count()
+        self.assertEqual(sum(len(records) for _, records in response.context["groups"]), 14)
+        self.assertEqual(few, many)
+        self.assertEqual(many, 8)
