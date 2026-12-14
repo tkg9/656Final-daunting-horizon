@@ -1,8 +1,11 @@
+import re
 import secrets
 
 from django.db import models
 
 from productions.models import Membership
+
+TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
 def new_token():

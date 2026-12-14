@@ -136,7 +136,7 @@ class FeedFileTests(FeedTestCase):
 
     def test_each_event_has_uid_stamp_utc_start_summary_and_description(self):
         [event] = events(self.fetch(self.users["actor"]).content.decode())
-        self.assertEqual(event["UID"], f"rehearsal-{self.table_read.pk}@testserver")
+        self.assertEqual(event["UID"], f"rehearsal-{self.table_read.pk}@stagecraft")
         self.assertRegex(event["DTSTAMP"], r"^\d{8}T\d{6}Z$")
         self.assertEqual(event["DTSTART"], "20300304T183000Z")
         self.assertEqual(event["SUMMARY"], "Our Town: Table read")
@@ -152,6 +152,16 @@ class FeedFileTests(FeedTestCase):
         second = [event["UID"] for event in events(self.fetch(self.users["actor"]).content.decode())]
         self.assertEqual(first, second)
         self.assertEqual(len(set(first)), 2)
+
+    def test_uids_are_the_same_on_every_host_name(self):
+        url = self.feed_url(self.users["actor"])
+        uids = [[e["UID"] for e in events(self.client.get(url, HTTP_HOST=host).content.decode())] for host in ("testserver", "localhost")]
+        self.assertEqual(uids[0], uids[1])
+
+    def test_the_calendar_name_is_escaped(self):
+        Production.objects.filter(pk=self.pk).update(title="Town, act 1; \\ the end")
+        lines = self.fetch(self.users["actor"]).content.decode().replace("\r\n ", "").split("\r\n")
+        self.assertIn("X-WR-CALNAME:Town\\, act 1\\; \\\\ the end rehearsals", lines)
 
     def test_scenes_without_your_characters_and_members_who_do_not_act_list_scenes_only(self):
         self.rehearsal("Road", 3, called=[self.users["actor"]], scenes=[3])
@@ -213,14 +223,43 @@ class WhoGetsWhatTests(FeedTestCase):
 
 
 class NotFoundTests(FeedTestCase):
+    def real_token(self):
+        return urlsplit(self.feed_url(self.users["actor"])).query.removeprefix("key=")
+
     def test_a_wrong_token_is_404(self):
-        self.fetch(self.users["actor"])
-        for token in ("nope", "A" * 43, CalendarFeed.objects.get().token[:-1] + "x"):
-            with self.subTest(token=token):
-                self.assertEqual(self.client.get(feed_address(token)).status_code, 404)
+        token = self.real_token()
+        for wrong in ("A" * 43, token[:-1] + ("x" if token[-1] != "x" else "y")):
+            with self.subTest(token=wrong):
+                self.assertEqual(self.client.get(feed_address(wrong)).status_code, 404)
         for address in (reverse("calendar-feed"), reverse("calendar-feed") + "?key=", reverse("calendar-feed") + "?other=x"):
             with self.subTest(address=address):
                 self.assertEqual(self.client.get(address).status_code, 404)
+
+    def test_a_key_not_shaped_like_a_token_is_404_before_any_query(self):
+        token = self.real_token()
+        keys = ["%00", "%00" + "A" * 42, "A" * 42 + "%00", token[:42], token + "A",
+                "A" * 42 + ".", "A" * 42 + "%C3%A9", "A" * 42 + "+", "A" * 42 + "%2F"]
+        for key in keys:
+            with self.subTest(key=key), self.assertNumQueries(0):
+                self.assertEqual(self.client.get(reverse("calendar-feed") + "?key=" + key).status_code, 404)
+
+    def test_a_prefix_of_a_real_key_is_404(self):
+        token = self.real_token()
+        self.assertEqual(self.client.get(feed_address(token[:20])).status_code, 404)
+        # A stored key longer than 43 characters makes the lookup itself, not the shape check, refuse its prefix.
+        CalendarFeed.objects.filter(token=token).update(token=token + "XYZ")
+        self.assertEqual(self.client.get(feed_address(token)).status_code, 404)
+
+    def test_a_real_key_with_its_letter_case_swapped_is_404(self):
+        token = self.real_token()
+        self.assertNotEqual(token.swapcase(), token)
+        self.assertEqual(self.client.get(feed_address(token.swapcase())).status_code, 404)
+        self.assertEqual(self.client.get(feed_address(token)).status_code, 200)
+
+    def test_a_member_whose_account_is_not_active_gets_404(self):
+        url = self.feed_url(self.users["actor"])
+        get_user_model().objects.filter(pk=self.users["actor"].pk).update(is_active=False)
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_the_old_address_with_the_token_in_the_path_is_404(self):
         token = urlsplit(self.feed_url(self.users["actor"])).query.removeprefix("key=")

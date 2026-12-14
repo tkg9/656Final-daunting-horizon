@@ -13,7 +13,9 @@ from productions.models import Scene
 from productions.views import _membership
 
 from . import ics
-from .models import CalendarFeed, new_token
+from .models import TOKEN_FORMAT, CalendarFeed, new_token
+
+UID_DOMAIN = "stagecraft"
 
 
 def _own_characters_by_scene(membership):
@@ -40,19 +42,19 @@ def _description(scenes, characters_by_scene):
 @require_safe
 def feed(request):
     token = request.GET.get("key", "")
-    if not token:
+    if not TOKEN_FORMAT.fullmatch(token):
         raise Http404
     calendar_feed = get_object_or_404(
-        CalendarFeed.objects.select_related("membership__production").defer("membership__production__poster"), token=token)
+        CalendarFeed.objects.select_related("membership__production").defer("membership__production__poster"),
+        token=token, membership__user__is_active=True)
     membership = calendar_feed.membership
     production = membership.production
     rehearsals = production.rehearsals.with_scenes().order_by("starts_at", "pk")
     if not membership.sees_program:
         rehearsals = rehearsals.filter(attendance__actor_id=membership.user_id)
     characters_by_scene = _own_characters_by_scene(membership)
-    host = request.get_host()
     events = [{
-        "uid": f"rehearsal-{rehearsal.pk}@{host}",
+        "uid": f"rehearsal-{rehearsal.pk}@{UID_DOMAIN}",
         "start": rehearsal.starts_at,
         "summary": f"{production.title}: {rehearsal.title}",
         "description": _description(rehearsal.scenes.all(), characters_by_scene),
