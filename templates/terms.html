@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Terms · StageCraft{% endblock %}
+{% block content %}
+  {% page_header "Terms" lead="The short rules for using StageCraft." %}
+
+  <h2>What StageCraft is</h2>
+  <p>StageCraft is a student project. It is free and offered as it is, with no guarantee. It may change, be unavailable for a time or be taken down. Keep your own copy of anything you cannot afford to lose.</p>
+
+  <h2>Your account</h2>
+  <p>Use an email address that is yours. Keep your password to yourself. You answer for what is done with your account.</p>
+
+  <h2>What you add</h2>
+  <p>Your scripts, photos and other material stay yours. Add only what you have the right to use: many scripts are under copyright, so have the licence or the writer's permission before you share one with your company.</p>
+  <p>By adding material you let StageCraft store it, show it to the members of your production and handle it as the <a href="{% url 'privacy' %}">Privacy</a> page says.</p>
+
+  <h2>What is not allowed</h2>
+  <ul>
+    <li>Breaking the law, or harassing anyone.</li>
+    <li>Adding other people's private details without their permission.</li>
+    <li>Trying to get into accounts or productions that are not yours.</li>
+    <li>Overloading the site or getting in the way of other people's use of it.</li>
+  </ul>
+
+  <h2>Removal</h2>
+  <p>Material that breaks these terms may be removed, and the account that added it may be closed. You can ask for your own account and material to be removed, as the <a href="{% url 'privacy' %}">Privacy</a> page explains.</p>
+
+  <p><small>Last changed December 14, 2026.</small></p>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Privacy · StageCraft{% endblock %}
+{% block content %}
+  {% page_header "Privacy" lead="What StageCraft keeps, what it does with Google, and what leaves the site." %}
+
+  <p>StageCraft is a student project. It is free, shows no advertising and sells nothing.</p>
+
+  <h2>What StageCraft keeps</h2>
+  <ul>
+    <li>Your account: your email address, your name when you signed in with Google, and your password as a one-way hash. An account made by Google sign-in has no password here.</li>
+    <li>What you and your company add: productions, script text, cast lists, rehearsal calls and attendance, cues, notes, props and other items, program bios, photos and posters.</li>
+  </ul>
+  <p>A production's material is for the members of that production. A director or stage manager can remove a member.</p>
+
+  <h2>Google sign-in</h2>
+  <p>When you sign in with Google, Google tells StageCraft your email address, your name and whether the address is verified. StageCraft keeps the email address and name to make your account. It keeps no Google password and no Google access.</p>
+
+  <h2>Google Drive</h2>
+  <p>When you choose a script from Google Drive, StageCraft asks Google for the one file you pick and nothing else in your Drive. It cannot list, read or change your other files.</p>
+  <p>Your browser fetches that file from Google and sends it to StageCraft, which reads the text out of it and does not keep the file. The text is saved only when you press Save script. StageCraft's server never receives your Google access.</p>
+  <p>StageCraft uses what it gets from Google only to sign you in and to import the file you chose. It does not use it for advertising and does not sell it.</p>
+
+  <h2>Drafting a script breakdown</h2>
+  <p>When a director or stage manager presses Draft breakdown, StageCraft sends the text of the scenes being drafted to an AI model through OpenRouter, and gets back a draft list of characters, props, costumes, set pieces and cues. It sends the script text only, with no account details.</p>
+
+  <h2>Cookies and counts</h2>
+  <ul>
+    <li>One cookie keeps you signed in and one protects the forms you send. There are no advertising or tracking cookies and no analytics service.</li>
+    <li>One test page counts which of two button labels it showed and whether the button was pressed, with the time. It records nothing about who pressed it.</li>
+    <li>The site and its database run on Render, which keeps ordinary request logs as any web host does.</li>
+  </ul>
+
+  <h2>Removing your data</h2>
+  <p>To have your account and what you added removed, ask on the <a href="https://github.com/tkg9/656Final-daunting-horizon/issues">project's page on GitHub</a>. Please do not post private details there.</p>
+
+  <p><small>Last changed December 14, 2026. See also the <a href="{% url 'terms' %}">Terms</a>.</small></p>
+{% endblock %}
