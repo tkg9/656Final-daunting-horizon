@@ -1,6 +1,7 @@
 import base64
 import re
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -17,7 +18,11 @@ from productions.tests.test_my_part import MyPartTestCase
 from productions.tests.test_workspace import add_scenes
 
 SUBSCRIBE = "In your calendar app, choose to subscribe to a calendar by URL and paste this link."
-LINK = re.compile(r'id="calendar-link" value="(http://testserver/calendar/([A-Za-z0-9_-]+)\.ics)"')
+LINK = re.compile(r'id="calendar-link" value="(http://testserver/calendar/rehearsals\.ics\?key=([A-Za-z0-9_-]+))"')
+
+
+def feed_address(token):
+    return reverse("calendar-feed") + "?key=" + token
 
 
 def events(body):
@@ -47,7 +52,7 @@ class FeedTestCase(MyPartTestCase):
     def feed_url(self, user, production=None):
         membership = user.memberships.get(production=production or self.production)
         feed, _ = CalendarFeed.objects.get_or_create(membership=membership)
-        return reverse("calendar-feed", args=[feed.token])
+        return feed_address(feed.token)
 
     def fetch(self, user, production=None):
         self.client.logout()
@@ -76,7 +81,7 @@ class SectionTests(FeedTestCase):
                 self.assertIn(SUBSCRIBE, html)
                 self.assertInHTML('<button type="submit" class="ghost">Reset link</button>', html)
                 url, token = self.shown_link(response).groups()
-                self.assertTrue(url.endswith(".ics"))
+                self.assertTrue(urlsplit(url).path.endswith(".ics"))
                 self.assertEqual(token, self.users[role].memberships.get().calendar_feed.token)
 
     def test_actors_also_see_it_on_my_part(self):
@@ -212,8 +217,14 @@ class NotFoundTests(FeedTestCase):
         self.fetch(self.users["actor"])
         for token in ("nope", "A" * 43, CalendarFeed.objects.get().token[:-1] + "x"):
             with self.subTest(token=token):
-                self.assertEqual(self.client.get(reverse("calendar-feed", args=[token])).status_code, 404)
-        self.assertEqual(self.client.get("/calendar/.ics").status_code, 404)
+                self.assertEqual(self.client.get(feed_address(token)).status_code, 404)
+        for address in (reverse("calendar-feed"), reverse("calendar-feed") + "?key=", reverse("calendar-feed") + "?other=x"):
+            with self.subTest(address=address):
+                self.assertEqual(self.client.get(address).status_code, 404)
+
+    def test_the_old_address_with_the_token_in_the_path_is_404(self):
+        token = urlsplit(self.feed_url(self.users["actor"])).query.removeprefix("key=")
+        self.assertEqual(self.client.get(f"/calendar/{token}.ics").status_code, 404)
 
     def test_a_member_removed_from_the_company_gets_404_on_their_old_link(self):
         url = self.feed_url(self.users["actor"])
@@ -229,6 +240,25 @@ class NotFoundTests(FeedTestCase):
         url = self.feed_url(self.users["actor"])
         self.assertEqual(self.client.head(url).status_code, 200)
         self.assertEqual(self.client.post(url).status_code, 405)
+
+
+class AddressTests(FeedTestCase):
+    def test_the_feed_path_carries_no_token(self):
+        # The access log records the path without its query string, so the key must stay out of the path.
+        url, token = self.shown_link(self.overview(self.users["actor"])).groups()
+        self.assertEqual(urlsplit(url).path, "/calendar/rehearsals.ics")
+        self.assertNotIn(token, urlsplit(url).path)
+        self.client.logout()
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.wsgi_request.path, "/calendar/rehearsals.ics")
+
+    def test_log_lines_about_the_feed_carry_no_key(self):
+        with self.assertLogs("django", "INFO") as logs:
+            self.assertEqual(self.client.get(feed_address("A" * 43)).status_code, 404)
+        self.assertNotIn("A" * 43, "\n".join(logs.output))
+        with self.assertNoLogs("django", "INFO"):
+            self.assertEqual(self.client.get(self.feed_url(self.users["actor"])).status_code, 200)
 
 
 class ResetTests(FeedTestCase):

@@ -1,7 +1,7 @@
 from urllib.parse import urlsplit
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse, HttpResponseNotAllowed
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -38,7 +38,10 @@ def _description(scenes, characters_by_scene):
 
 
 @require_safe
-def feed(request, token):
+def feed(request):
+    token = request.GET.get("key", "")
+    if not token:
+        raise Http404
     calendar_feed = get_object_or_404(
         CalendarFeed.objects.select_related("membership__production").defer("membership__production__poster"), token=token)
     membership = calendar_feed.membership
