@@ -37,7 +37,7 @@
 {% if report %}
 {% for heading, text in parts %}
 <h2>{{ heading }}</h2>
-{{ text|linebreaks }}
+<div class="report-text">{{ text|linebreaks }}</div>
 {% empty %}
 <h2>Report</h2>
 <p class="empty">Nothing was written in this report.</p>
