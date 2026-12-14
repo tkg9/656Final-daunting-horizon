@@ -40,6 +40,15 @@ class WordingTests(MailTestCase):
         self.assertEqual(wording.plain("ftp://files"), "files")
         self.assertEqual(wording.plain("Mr. Smith Goes"), "Mr. Smith Goes")
 
+    def test_a_dot_between_letters_in_any_script_is_spelled_out(self):
+        self.assertEqual(wording.plain("www.bücher.de"), "www dot bücher dot de")
+        self.assertEqual(wording.plain("\u0440\u0430\u0443\u0440\u0430l.com/login"), "\u0440\u0430\u0443\u0440\u0430l dot com/login")
+        self.assertEqual(wording.plain("\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444"), "\u043f\u0440\u0438\u043c\u0435\u0440 dot \u0440\u0444")
+        self.assertEqual(wording.plain("x1.io"), "x1 dot io")
+
+    def test_a_dot_between_digits_stays(self):
+        self.assertEqual(wording.plain("Act 2.1 at 7.30"), "Act 2.1 at 7.30")
+
     def test_subjects_are_one_line_with_the_title_and_nothing_personal(self):
         for subject, _ in self.all_messages("Our\nTown"):
             with self.subTest(subject=subject):

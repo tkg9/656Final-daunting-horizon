@@ -8,14 +8,21 @@ from django.utils.dateformat import format as format_date
 from productions.models import clean_text
 
 SITE = "StageCraft, at stagecraft dot stream"
-ADDRESS_LIKE = re.compile(r"(?i)\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b")
+INNER_DOT = re.compile(r"(?<=(\w))\.(?=(\w))")
 SCHEME = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://")
 
 
+def _spell_dot(match):
+    before, after = match.groups()
+    return "." if before.isdigit() and after.isdigit() else " dot "
+
+
 def plain(text):
-    """Typed text made safe for a message: one line, and nothing a mail program would turn into a link."""
-    text = SCHEME.sub("", clean_text(str(text)))
-    return ADDRESS_LIKE.sub(lambda match: match.group(0).replace(".", " dot "), text)
+    """Typed text made safe for a message: one line, and nothing a mail program would turn into a link.
+
+    A dot between two letters (in any script) is spelled out; one between two digits, as in 7.30, stays.
+    """
+    return INNER_DOT.sub(_spell_dot, SCHEME.sub("", clean_text(str(text))))
 
 
 def _subject(production, what):
