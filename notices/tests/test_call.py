@@ -221,6 +221,34 @@ class EmailTheCallAccessTests(CallTestCase):
         self.assertEqual(django_mail.outbox, [])
 
 
+class EmailOffRehearsalsPageTests(CallTestCase):
+    def test_with_email_off_the_rows_have_no_button_or_email_line_and_one_query_less(self):
+        MailLog.objects.create(production=self.production, rehearsal=self.rehearsal, kind="call", recipient_count=2)
+        self.client.force_login(self.users["director"])
+        self.client.get(self.list_url)
+        with CaptureQueriesContext(connection) as on_queries:
+            on = self.client.get(self.list_url)
+        # The query log is cleared at the start of each request, so count before the next one.
+        on_count = len(on_queries)
+        self.assertContains(on, "Email the call")
+        self.assertContains(on, "Call emailed")
+        with OFF:
+            self.client.get(self.list_url)
+            with CaptureQueriesContext(connection) as off_queries:
+                off = self.client.get(self.list_url)
+            off_count = len(off_queries)
+        for text in ("Email the call", "Call emailed", "email-call"):
+            self.assertNotContains(off, text)
+        self.assertEqual(off_count, on_count - 1)
+
+    @OFF
+    def test_with_email_off_a_press_still_answers_that_email_is_off(self):
+        response = self.press()
+        self.assertContains(response, "Email is off, so no email was sent.")
+        self.assertNotContains(response, ">Email the call<")
+        self.assertFalse(MailLog.objects.exists())
+
+
 class RehearsalsPageQueryTests(CallTestCase):
     def count(self, name):
         self.client.force_login(self.users[name])

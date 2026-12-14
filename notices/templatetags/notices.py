@@ -1,11 +1,8 @@
 """Email the call on the Rehearsals page: {% load notices %}{% call_email rehearsal %} inside each rehearsal's row."""
 from django import template
-from django.middleware.csrf import get_token
-from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateformat import format as format_date
-from django.utils.html import format_html, format_html_join
 
+from .. import mail
 from ..models import MailLog
 from ..views import CALL_RESULT
 
@@ -24,23 +21,19 @@ def _last_calls(context, production_id):
     return context.render_context[key]
 
 
-@register.simple_tag(takes_context=True)
+@register.inclusion_tag("notices/_call_email.html", takes_context=True)
 def call_email(context, rehearsal):
-    request = context["request"]
-    parts = []
-    if (request.session.get(CALL_RESULT) or {}).get("rehearsal") == rehearsal.pk:
-        parts.append(format_html('<p role="status">{}</p>', request.session.pop(CALL_RESULT)["text"]))
-    last = _last_calls(context, rehearsal.production_id).get(rehearsal.pk)
-    if last:
-        count = last["recipient_count"]
-        parts.append(format_html(
-            '<div class="meta">Call emailed {} UTC to {} {}</div>',
-            format_date(last["created_at"], "M j, Y H:i"), count, "person" if count == 1 else "people",
-        ))
-    if rehearsal.starts_at >= timezone.now():
-        parts.append(format_html(
-            '<form method="post" action="{}"><input type="hidden" name="csrfmiddlewaretoken" value="{}">'
-            '<button type="submit" class="ghost">Email the call</button></form>',
-            reverse("rehearsal-email-call", args=[rehearsal.production_id, rehearsal.pk]), get_token(request),
-        ))
-    return format_html('<div id="email-call-{}">{}</div>', rehearsal.pk, format_html_join("", "{}", ((part,) for part in parts)))
+    """The row's button and last-emailed line while email is on, and the result of a press just made."""
+    session = context["request"].session
+    result = ""
+    if (session.get(CALL_RESULT) or {}).get("rehearsal") == rehearsal.pk:
+        result = session.pop(CALL_RESULT)["text"]
+    email_on = mail.is_on()
+    return {
+        "rehearsal": rehearsal,
+        "result": result,
+        "email_on": email_on,
+        "last": _last_calls(context, rehearsal.production_id).get(rehearsal.pk) if email_on else None,
+        "upcoming": email_on and rehearsal.starts_at >= timezone.now(),
+        "csrf_token": context.get("csrf_token"),
+    }
