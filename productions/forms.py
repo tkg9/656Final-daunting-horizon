@@ -108,16 +108,19 @@ class CueForm(forms.ModelForm):
 
 
 class CompanyInviteForm(forms.Form):
-    email = forms.EmailField(label="Account email")
+    email = forms.EmailField(label="Email")
     role = forms.ChoiceField(choices=Membership.ROLES, initial="actor")
 
     def clean_email(self):
-        email = self.cleaned_data["email"]
+        email = self.cleaned_data["email"].lower()
         # Email is not unique on Django's default User model. Never guess an account.
         users = list(get_user_model().objects.filter(email__iexact=email)[:2])
-        if len(users) != 1 or not users[0].is_active:
+        if len(users) > 1:
             raise forms.ValidationError("Enter the email of one existing active account. Contact the account owner if it cannot be found uniquely.")
-        self.invited_user = users[0]
+        # No active account: the invitation is held until one signs in with this email.
+        self.invited_user = users[0] if users and users[0].is_active else None
+        if self.invited_user is None and email.rsplit(".", 1)[-1] in ("invalid", "test", "example", "localhost"):
+            raise forms.ValidationError("Enter an address that can receive email.")
         return email
 
 

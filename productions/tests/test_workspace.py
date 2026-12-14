@@ -245,7 +245,7 @@ class EmptyStateTests(WorkspaceTestCase):
 
     def test_invalid_invite_shows_error_summary(self):
         self.client.force_login(self.users["director"])
-        response = self.client.post(reverse("company-invite", args=[self.pk]), {"email": "nobody@example.com", "role": "actor"})
+        response = self.client.post(reverse("company-invite", args=[self.pk]), {"email": "not-an-email", "role": "actor"})
         self.assertContains(response, 'role="alert"')
         self.assertContains(response, 'href="#id_email"')
 
