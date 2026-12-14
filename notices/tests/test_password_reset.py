@@ -23,9 +23,9 @@ class PasswordResetTests(MailTestCase):
         self.assertNotContains(response, "<form method")
 
     def test_posting_an_address_sends_nothing(self):
-        get_user_model().objects.create_user("member@example.com", email="member@example.com", password="pw-123-abc")
+        get_user_model().objects.create_user("member@stagecraft.stream", email="member@stagecraft.stream", password="pw-123-abc")
         with patch_urlopen() as urlopen:
-            response = self.client.post("/password_reset/", {"email": "member@example.com"})
+            response = self.client.post("/password_reset/", {"email": "member@stagecraft.stream"})
         self.assertEqual(response.status_code, 200)
         urlopen.assert_not_called()
         self.assertEqual(django_mail.outbox, [])

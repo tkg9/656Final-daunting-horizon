@@ -40,6 +40,8 @@ def _email_call(user, production, rehearsal):
     if not bodies:
         return "Nobody on this call has an email address, so no email was sent."
     result = mail.send("call", production, wording.call_subject(production), bodies.items(), sender=user, rehearsal=rehearsal)
+    if result.status == mail.UNREACHABLE:
+        return "Nobody on this call can receive email, so no email was sent."
     if result.sent:
         return f"Call emailed to {result.count} {'person' if result.count == 1 else 'people'}, each separately."
     return result.problem

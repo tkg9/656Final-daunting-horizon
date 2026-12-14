@@ -55,20 +55,20 @@ class EmailTheCallTests(CallTestCase):
         response = self.press()
         self.assertContains(response, "Call emailed to 2 people, each separately.")
         messages = self.by_address()
-        self.assertEqual(set(messages), {"anna@example.com", "ben@example.com"})
+        self.assertEqual(set(messages), {"anna@stagecraft.stream", "ben@stagecraft.stream"})
         for address, message in messages.items():
             with self.subTest(address=address):
                 self.assertEqual(message.to, [address])
                 self.assertEqual(message.cc + message.bcc, [])
                 self.assertEqual(message.subject, "Our Town: rehearsal call")
-                self.assertIn("director@example dot com has called you to a rehearsal of Our Town", message.body)
+                self.assertIn("director@stagecraft dot stream has called you to a rehearsal of Our Town", message.body)
                 self.assertIn("Rehearsal: Act one run", message.body)
                 self.assertIn("When: Mar 4, 2027 18:30 UTC", message.body)
                 self.assertIn("  1 ", message.body)
                 self.assertIn("  2 ", message.body)
                 self.assertIn("StageCraft, at stagecraft dot stream", message.body)
-        self.assertIn("Your characters in these scenes: ANNA\n", messages["anna@example.com"].body)
-        self.assertIn("Your characters in these scenes: BEN\n", messages["ben@example.com"].body)
+        self.assertIn("Your characters in these scenes: ANNA\n", messages["anna@stagecraft.stream"].body)
+        self.assertIn("Your characters in these scenes: BEN\n", messages["ben@stagecraft.stream"].body)
         log = MailLog.objects.get()
         self.assertEqual((log.kind, log.rehearsal, log.recipient_count, log.sender), ("call", self.rehearsal, 2, self.users["director"]))
 
@@ -87,24 +87,24 @@ class EmailTheCallTests(CallTestCase):
         self.assertNotContains(self.client.get(self.list_url), "each separately")
 
     def test_an_also_called_actor_without_a_character_is_told_so(self):
-        spare = get_user_model().objects.create_user("spare@example.com", email="spare@example.com")
+        spare = get_user_model().objects.create_user("spare@stagecraft.stream", email="spare@stagecraft.stream")
         Membership.objects.create(production=self.production, user=spare, role="actor")
         rehearsal = self.make_rehearsal(STARTS, also=[spare])
         self.press(url=reverse("rehearsal-email-call", args=[self.pk, rehearsal.pk]))
-        self.assertIn("You are called without a character in these scenes.", self.by_address()["spare@example.com"].body)
+        self.assertIn("You are called without a character in these scenes.", self.by_address()["spare@stagecraft.stream"].body)
 
     def test_members_without_an_email_inactive_accounts_and_former_members_are_skipped(self):
         User = get_user_model()
         no_email = User.objects.create_user("noemail")
-        inactive = User.objects.create_user("inactive@example.com", email="inactive@example.com", is_active=False)
-        former = User.objects.create_user("former@example.com", email="former@example.com")
+        inactive = User.objects.create_user("inactive@stagecraft.stream", email="inactive@stagecraft.stream", is_active=False)
+        former = User.objects.create_user("former@stagecraft.stream", email="former@stagecraft.stream")
         for user in (no_email, inactive, former):
             Membership.objects.create(production=self.production, user=user, role="actor")
         rehearsal = self.make_rehearsal(STARTS, also=[no_email, inactive, former])
         former.memberships.all().delete()
         response = self.press(url=reverse("rehearsal-email-call", args=[self.pk, rehearsal.pk]))
         self.assertContains(response, "Call emailed to 2 people")
-        self.assertEqual(set(self.by_address()), {"anna@example.com", "ben@example.com"})
+        self.assertEqual(set(self.by_address()), {"anna@stagecraft.stream", "ben@stagecraft.stream"})
 
     def test_a_call_with_nobody_to_email_sends_nothing(self):
         self.rehearsal.attendance.all().delete()
@@ -144,7 +144,7 @@ class EmailTheCallTests(CallTestCase):
     @override_settings(MAIL_DAILY_PRODUCTION_LIMIT=500, MAIL_DAILY_SITE_LIMIT=500)
     def test_a_call_to_more_than_100_people_is_refused(self):
         User = get_user_model()
-        extra = [User.objects.create_user(f"extra{n}@example.com", email=f"extra{n}@example.com") for n in range(100)]
+        extra = [User.objects.create_user(f"extra{n}@stagecraft.stream", email=f"extra{n}@stagecraft.stream") for n in range(100)]
         Membership.objects.bulk_create([Membership(production=self.production, user=user, role="actor") for user in extra])
         rehearsal = self.make_rehearsal(STARTS, also=extra)
         response = self.press(url=reverse("rehearsal-email-call", args=[self.pk, rehearsal.pk]))
@@ -166,7 +166,7 @@ class EmailTheCallOverHttpsTests(CallTestCase):
         self.assertContains(response, "Call emailed to 2 people")
         urlopen.assert_called_once()
         _, payload = sent_payload(urlopen)
-        self.assertEqual(sorted(item["to"] for item in payload), [["anna@example.com"], ["ben@example.com"]])
+        self.assertEqual(sorted(item["to"] for item in payload), [["anna@stagecraft.stream"], ["ben@stagecraft.stream"]])
         for item in payload:
             self.assertNotIn("html", item)
             self.assertIsNone(re.search(r"https?:|www\.|stagecraft\.stream", item["text"]))
@@ -195,7 +195,7 @@ class EmailTheCallAccessTests(CallTestCase):
                 self.client.force_login(self.users[name])
                 self.assertEqual(self.client.get(self.url).status_code, 404)
                 self.assertEqual(self.client.post(self.url).status_code, 404)
-        outsider = get_user_model().objects.create_user("outsider@example.com", email="outsider@example.com")
+        outsider = get_user_model().objects.create_user("outsider@stagecraft.stream", email="outsider@stagecraft.stream")
         self.client.force_login(outsider)
         self.assertEqual(self.client.post(self.url).status_code, 404)
         self.assertEqual(django_mail.outbox, [])
@@ -219,6 +219,26 @@ class EmailTheCallAccessTests(CallTestCase):
         client.force_login(self.users["director"])
         self.assertEqual(client.post(self.url).status_code, 403)
         self.assertEqual(django_mail.outbox, [])
+
+
+class ReservedAddressCallTests(CallTestCase):
+    def use_reserved(self, *names):
+        for name in names:
+            get_user_model().objects.filter(pk=self.users[name].pk).update(email=f"{name}@example.com")
+
+    def test_the_call_reports_only_the_people_actually_emailed(self):
+        self.use_reserved("ben")
+        response = self.press()
+        self.assertContains(response, "Call emailed to 1 person, each separately.")
+        self.assertEqual(set(self.by_address()), {"anna@stagecraft.stream"})
+        self.assertEqual(MailLog.objects.get().recipient_count, 1)
+
+    def test_a_call_where_nobody_can_receive_email_says_so_and_counts_nothing(self):
+        self.use_reserved("anna", "ben")
+        response = self.press()
+        self.assertContains(response, "Nobody on this call can receive email, so no email was sent.")
+        self.assertEqual(django_mail.outbox, [])
+        self.assertFalse(MailLog.objects.exists())
 
 
 class EmailOffRehearsalsPageTests(CallTestCase):

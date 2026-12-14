@@ -17,7 +17,7 @@ from productions.models import Membership, Production
 
 from .base import KEY, OFF, RESEND, MailTestCase, accepted, patch_urlopen, provider_error, sent_payload
 
-NEWCOMER = "newcomer@example.com"
+NEWCOMER = "newcomer@stagecraft.stream"
 ADMINS = ["director", "producer"]
 NON_ADMINS = ["sm", "anna", "crew"]
 
@@ -52,10 +52,19 @@ class CompanyNoticeTests(InviteTestCase):
                 self.assertEqual(message.subject, "Our Town: you were added to the company")
                 self.assertIn("Our Town", message.body)
                 self.assertIn("Your role: Stage manager", message.body)
-                self.assertIn(f"{admin}@example dot com has added you", message.body)
+                self.assertIn(f"{admin}@stagecraft dot stream has added you", message.body)
                 self.assertIn("StageCraft, at stagecraft dot stream", message.body)
                 Membership.objects.filter(user=newcomer).delete()
         self.assertEqual(MailLog.objects.filter(kind="added").count(), 2)
+
+    def test_an_account_at_a_reserved_address_is_added_but_not_emailed(self):
+        demo = self.add_account("demo.member@example.com")
+        response = self.invite("demo.member@example.com", role="crew")
+        self.assertContains(response, "Company member added.")
+        self.assertContains(response, "No email was sent because the address cannot receive email.")
+        self.assertEqual(Membership.objects.get(user=demo).role, "crew")
+        self.assertEqual(django_mail.outbox, [])
+        self.assertFalse(MailLog.objects.exists())
 
     def test_an_account_already_in_the_company_is_not_emailed(self):
         self.invite(self.users["anna"].email, role="director")
@@ -80,7 +89,7 @@ class CompanyNoticeTests(InviteTestCase):
         }
         for name, error in failures.items():
             with self.subTest(failure=name):
-                newcomer = self.add_account(f"{name.replace(' ', '-')}@example.com")
+                newcomer = self.add_account(f"{name.replace(' ', '-')}@stagecraft.stream")
                 with patch_urlopen(side_effect=error), self.assertLogs("notices.mail", "WARNING") as logs:
                     response = self.invite(newcomer.email)
                 self.assertEqual(response.status_code, 200)
@@ -112,7 +121,7 @@ class CompanyNoticeTests(InviteTestCase):
 
 class PendingInvitationTests(InviteTestCase):
     def test_an_address_with_no_account_is_held_listed_and_emailed_once(self):
-        response = self.invite("NewComer@Example.com", role="crew")
+        response = self.invite("NewComer@StageCraft.Stream", role="crew")
         self.assertContains(response, f"Invitation held for {NEWCOMER} as crew.")
         self.assertContains(response, "They have been emailed to sign in with Google using that address.")
         invitation = PendingInvitation.objects.get()
@@ -122,7 +131,7 @@ class PendingInvitationTests(InviteTestCase):
         [message] = django_mail.outbox
         self.assertEqual(message.to, [NEWCOMER])
         self.assertEqual(message.subject, "Our Town: invitation to join the company")
-        self.assertIn("director@example dot com has invited you to join the company of Our Town", message.body)
+        self.assertIn("director@stagecraft dot stream has invited you to join the company of Our Town", message.body)
         self.assertIn("Role offered: Crew", message.body)
         self.assertIn("sign in to StageCraft with Google using this email address", message.body)
         self.assertIn("signing in with Google creates one", message.body)
@@ -139,7 +148,7 @@ class PendingInvitationTests(InviteTestCase):
         self.assertTrue(PendingInvitation.objects.filter(email=NEWCOMER).exists())
 
     def test_an_address_that_can_never_receive_email_is_refused(self):
-        for email in ["nobody@example.invalid", "a@b.test", "a@host.localhost", "a@x.example"]:
+        for email in ["someone@example.com", "a@mail.example.org", "nobody@example.invalid", "a@b.test", "a@host.localhost", "a@x.example"]:
             with self.subTest(email=email):
                 self.assertContains(self.invite(email), "Enter an address that can receive email.")
         self.assertFalse(PendingInvitation.objects.exists())
@@ -206,6 +215,12 @@ class PendingInvitationTests(InviteTestCase):
         self.assertNotContains(self.client.get(self.company_url), NEWCOMER)
 
     @OFF
+    def test_with_email_off_the_company_page_keeps_its_note(self):
+        page = self.client.get(self.company_url)
+        self.assertContains(page, "Email is off, so nobody is told by email.")
+        self.assertNotContains(page, "they get one email saying so")
+
+    @OFF
     def test_with_email_off_the_invitation_is_held_and_the_page_says_email_is_off(self):
         response = self.invite(NEWCOMER)
         self.assertContains(response, "Invitation held for")
@@ -223,10 +238,10 @@ class PendingInvitationTests(InviteTestCase):
         for name, error in failures.items():
             with self.subTest(failure=name):
                 with patch_urlopen(side_effect=error), self.assertLogs("notices.mail", "WARNING"):
-                    response = self.invite(f"{name}@example.com")
+                    response = self.invite(f"{name}@stagecraft.stream")
                 self.assertContains(response, "Invitation held for")
                 self.assertContains(response, "The email could not be sent.")
-                self.assertTrue(PendingInvitation.objects.filter(email=f"{name}@example.com").exists())
+                self.assertTrue(PendingInvitation.objects.filter(email=f"{name}@stagecraft.stream").exists())
 
     @override_settings(MAIL_DAILY_SITE_LIMIT=1)
     def test_at_the_site_limit_the_invitation_is_held_but_not_emailed(self):
@@ -238,7 +253,7 @@ class PendingInvitationTests(InviteTestCase):
     @override_settings(MAIL_DAILY_PRODUCTION_LIMIT=3)
     def test_invitations_to_many_addresses_stop_at_the_production_limit(self):
         for n in range(5):
-            self.invite(f"stranger{n}@example.com")
+            self.invite(f"stranger{n}@stagecraft.stream")
         self.assertEqual(len(django_mail.outbox), 3)
         self.assertEqual(sum(MailLog.objects.values_list("recipient_count", flat=True)), 3)
 
@@ -265,7 +280,7 @@ class CancelTests(InviteTestCase):
         self.assertIsNotNone(self.invitation.cancelled_at)
 
     def test_other_roles_and_outsiders_get_404_on_get_and_post(self):
-        outsider = self.add_account("outsider@example.com")
+        outsider = self.add_account("outsider@stagecraft.stream")
         for user in [*(self.users[name] for name in NON_ADMINS), outsider]:
             with self.subTest(user=user.username):
                 self.client.force_login(user)
@@ -281,7 +296,7 @@ class CancelTests(InviteTestCase):
 
     def test_another_productions_invitation_cannot_be_cancelled_from_here(self):
         other = Production.objects.create(title="Other", created_by=self.users["director"])
-        foreign = PendingInvitation.objects.create(production=other, email="x@example.com", role="actor")
+        foreign = PendingInvitation.objects.create(production=other, email="x@stagecraft.stream", role="actor")
         self.assertEqual(self.client.post(reverse("invitation-cancel", args=[self.pk, foreign.pk])).status_code, 404)
         foreign.refresh_from_db()
         self.assertIsNone(foreign.cancelled_at)
@@ -303,7 +318,7 @@ class ClaimTests(InviteTestCase):
 
     def test_signing_in_joins_the_company_with_the_invited_role_and_removes_the_row(self):
         self.invite(NEWCOMER, role="stage_manager")
-        newcomer = self.add_account("NewComer@example.com")
+        newcomer = self.add_account("NewComer@stagecraft.stream")
         self.sign_in(newcomer)
         self.assertEqual(Membership.objects.get(user=newcomer, production=self.production).role, "stage_manager")
         self.assertFalse(PendingInvitation.objects.exists())
@@ -321,7 +336,7 @@ class ClaimTests(InviteTestCase):
         self.invite(NEWCOMER, role="crew")
         self.client.logout()
         state = parse_qs(urlparse(self.client.get("/auth/google/")["Location"]).query)["state"][0]
-        info = {"email": "NewComer@Example.com", "email_verified": True, "given_name": "New", "family_name": "Comer"}
+        info = {"email": "NewComer@StageCraft.Stream", "email_verified": True, "given_name": "New", "family_name": "Comer"}
         with mock.patch("accounts.views._fetch_userinfo", return_value=info):
             self.client.get("/auth/google/callback/", {"state": state, "code": "abc"})
         newcomer = get_user_model().objects.get(username=NEWCOMER)
@@ -359,7 +374,7 @@ class ClaimTests(InviteTestCase):
 
     def test_another_address_does_not_claim(self):
         self.invite(NEWCOMER)
-        stranger = self.add_account("stranger@example.com")
+        stranger = self.add_account("stranger@stagecraft.stream")
         self.sign_in(stranger)
         self.assertFalse(Membership.objects.filter(user=stranger).exists())
         self.assertTrue(PendingInvitation.objects.exists())
@@ -379,9 +394,9 @@ class CompanyPageQueryTests(InviteTestCase):
         return len(queries)
 
     def test_the_company_page_runs_the_same_queries_for_more_pending_invitations(self):
-        self.invite("first@example.com")
+        self.invite("first@stagecraft.stream")
         small = {name: self.count(name) for name in ("director", "anna")}
         for n in range(8):
-            PendingInvitation.objects.create(production=self.production, email=f"more{n}@example.com", role="crew")
+            PendingInvitation.objects.create(production=self.production, email=f"more{n}@stagecraft.stream", role="crew")
         self.assertEqual({name: self.count(name) for name in ("director", "anna")}, small)
         self.assertEqual(small, {"director": 6, "anna": 5})

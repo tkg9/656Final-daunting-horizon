@@ -71,9 +71,10 @@ class CompanyInviteTests(TestCase):
         self.assertEqual(Membership.objects.count(), 1)
 
     def test_unknown_or_inactive_email_is_held_without_creating_account_or_membership(self):
+        self.invitee.email = "invitee@stagecraft.stream"
         self.invitee.is_active = False
         self.invitee.save()
-        for email in ["missing@example.com", self.invitee.email]:
+        for email in ["missing@stagecraft.stream", self.invitee.email]:
             response = self.client.post(self.url, {**self.data, "email": email}, follow=True)
             self.assertContains(response, "Invitation held for")
         self.assertEqual(get_user_model().objects.count(), 2)

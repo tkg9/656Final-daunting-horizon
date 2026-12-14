@@ -44,7 +44,7 @@ class MailTestCase(TestCase):
 
     def setUp(self):
         User = get_user_model()
-        self.users = {name: User.objects.create_user(f"{name}@example.com", email=f"{name}@example.com") for name in self.ROLES}
+        self.users = {name: User.objects.create_user(f"{name}@stagecraft.stream", email=f"{name}@stagecraft.stream") for name in self.ROLES}
         self.production = Production.objects.create(title="Our Town", created_by=self.users["director"])
         for name, role in self.ROLES.items():
             Membership.objects.create(production=self.production, user=self.users[name], role=role)

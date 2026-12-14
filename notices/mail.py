@@ -1,7 +1,8 @@
 """The only place StageCraft sends email.
 
 Purpose: send plain-text messages over Resend's HTTPS API within daily limits, and count
-each send in MailLog (no message text, no addresses).
+each send in MailLog (no message text, no addresses). Addresses at reserved names, such as
+the seeded demo accounts, are dropped before anything is counted.
 Inputs: settings RESEND_API_KEY and MAIL_FROM (both set turns sending on),
 MAIL_DAILY_PRODUCTION_LIMIT, MAIL_DAILY_SITE_LIMIT, and MAIL_LOCAL_OUTBOX: with no key,
 messages go to Django's EMAIL_BACKEND instead (files in development, the in-memory
@@ -34,8 +35,11 @@ TIMEOUT_SECONDS = 10
 MAX_RECIPIENTS = 100
 CALL_REPEAT_WINDOW = timedelta(minutes=10)
 LOCAL_FROM = "StageCraft <notices@localhost>"
+# Reserved names that never take mail (RFC 2606 and 6761); the seeded demo accounts use example.com.
+RESERVED_DOMAINS = ("example.com", "example.net", "example.org")
+RESERVED_TOP_LEVEL = ("test", "example", "invalid", "localhost")
 
-SENT, OFF, LIMIT, FAILED = "sent", "off", "limit", "failed"
+SENT, OFF, LIMIT, FAILED, UNREACHABLE = "sent", "off", "limit", "failed", "unreachable"
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +49,7 @@ class Result:
     status: str
     count: int = 0
     limit: str = ""
+    skipped: int = 0
 
     @property
     def sent(self):
@@ -55,6 +60,8 @@ class Result:
         """What to tell the member when nothing was sent."""
         if self.status == OFF:
             return "Email is off, so no email was sent."
+        if self.status == UNREACHABLE:
+            return f"No email was sent because the {'address' if self.skipped == 1 else 'addresses'} cannot receive email."
         if self.status == FAILED:
             return "The email could not be sent. Try again later."
         if self.status == LIMIT:
@@ -81,13 +88,25 @@ def is_on():
     return mode() != "off"
 
 
+def can_receive(address):
+    """False for an address at a reserved name, which would only bounce."""
+    domain = address.rsplit("@", 1)[-1].strip().lower().rstrip(".")
+    reserved = any(domain == name or domain.endswith("." + name) for name in RESERVED_DOMAINS)
+    return not reserved and domain.rsplit(".", 1)[-1] not in RESERVED_TOP_LEVEL
+
+
 def send(kind, production, subject, messages, *, sender, rehearsal=None):
     """Send each (address, body) pair as its own message with this subject. Call it outside a transaction."""
     messages = list(messages)
     if mode() == "off":
         return Result(OFF)
+    receivable = [(address, body) for address, body in messages if can_receive(address)]
+    skipped = len(messages) - len(receivable)
+    messages = receivable
+    if not messages:
+        return Result(UNREACHABLE, skipped=skipped)
     if len(messages) > MAX_RECIPIENTS:
-        return Result(LIMIT, limit="size")
+        return Result(LIMIT, limit="size", skipped=skipped)
     try:
         log, refusal = _reserve(kind, production, rehearsal, sender, len(messages))
         if refusal:
@@ -102,7 +121,7 @@ def send(kind, production, subject, messages, *, sender, rehearsal=None):
     except Exception as exc:
         logger.warning("Email send failed: %s", type(exc).__name__)
         return Result(FAILED)
-    return Result(SENT, len(messages))
+    return Result(SENT, len(messages), skipped=skipped)
 
 
 def _reserve(kind, production, rehearsal, sender, count):

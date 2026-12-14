@@ -112,6 +112,7 @@ class CompanyInviteForm(forms.Form):
     role = forms.ChoiceField(choices=Membership.ROLES, initial="actor")
 
     def clean_email(self):
+        from notices.mail import can_receive
         email = self.cleaned_data["email"].lower()
         # Email is not unique on Django's default User model. Never guess an account.
         users = list(get_user_model().objects.filter(email__iexact=email)[:2])
@@ -119,7 +120,7 @@ class CompanyInviteForm(forms.Form):
             raise forms.ValidationError("Enter the email of one existing active account. Contact the account owner if it cannot be found uniquely.")
         # No active account: the invitation is held until one signs in with this email.
         self.invited_user = users[0] if users and users[0].is_active else None
-        if self.invited_user is None and email.rsplit(".", 1)[-1] in ("invalid", "test", "example", "localhost"):
+        if self.invited_user is None and not can_receive(email):
             raise forms.ValidationError("Enter an address that can receive email.")
         return email
 

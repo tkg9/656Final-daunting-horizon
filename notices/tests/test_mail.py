@@ -15,7 +15,7 @@ from .base import ERROR_BODY, FROM, KEY, OFF, RESEND, MailTestCase, accepted, pa
 
 class SendTestCase(MailTestCase):
     def send(self, count=1, kind="added", production=None, rehearsal=None, body="Hello,\n\nA plain message.\n"):
-        messages = [(f"person{n}@example.com", body) for n in range(count)]
+        messages = [(f"person{n}@stagecraft.stream", body) for n in range(count)]
         return mail.send(kind, production or self.production, "Our Town: rehearsal call", messages, sender=self.users["director"], rehearsal=rehearsal)
 
 
@@ -40,7 +40,7 @@ class ModeTests(SendTestCase):
             result = self.send(count=2)
         urlopen.assert_not_called()
         self.assertTrue(result.sent)
-        self.assertEqual([m.to for m in django_mail.outbox], [["person0@example.com"], ["person1@example.com"]])
+        self.assertEqual([m.to for m in django_mail.outbox], [["person0@stagecraft.stream"], ["person1@stagecraft.stream"]])
         for message in django_mail.outbox:
             self.assertEqual(message.message().get_content_type(), "text/plain")
             self.assertEqual(message.attachments, [])
@@ -64,7 +64,7 @@ class ResendRequestTests(SendTestCase):
         self.assertEqual(request.get_header("Content-type"), "application/json")
         self.assertTrue(request.get_header("User-agent"))
         self.assertLessEqual(urlopen.call_args.kwargs["timeout"], 10)
-        self.assertEqual([p["to"] for p in payload], [["person0@example.com"], ["person1@example.com"], ["person2@example.com"]])
+        self.assertEqual([p["to"] for p in payload], [["person0@stagecraft.stream"], ["person1@stagecraft.stream"], ["person2@stagecraft.stream"]])
         for item in payload:
             self.assertEqual(set(item), {"from", "to", "subject", "text"})
             self.assertEqual(item["from"], FROM)
@@ -85,7 +85,7 @@ class ResendRequestTests(SendTestCase):
             self.assertEqual(result.status, mail.FAILED)
             self.assertEqual(result.problem, "The email could not be sent. Try again later.")
             output = "\n".join(logs.output)
-            for secret in (KEY, "Bearer", "Authorization", "SECRET-BODY-TEXT", "person0@example.com"):
+            for secret in (KEY, "Bearer", "Authorization", "SECRET-BODY-TEXT", "person0@stagecraft.stream"):
                 self.assertNotIn(secret, output)
         self.assertFalse(MailLog.objects.exists())
 
@@ -170,3 +170,46 @@ class LimitTests(SendTestCase):
     def test_the_default_limits_are_below_the_providers_free_allowance_of_100_a_day(self):
         from config import settings as defaults
         self.assertEqual((defaults.MAIL_DAILY_PRODUCTION_LIMIT, defaults.MAIL_DAILY_SITE_LIMIT), (40, 80))
+
+
+class ReservedAddressTests(SendTestCase):
+    RESERVED = [
+        "demo@example.com", "Demo@EXAMPLE.COM", "a@mail.example.org", "a@example.net", "a@example.com.",
+        "a@host.test", "a@host.example", "nobody@example.invalid", "a@localhost", "a@host.localhost",
+    ]
+
+    def send_to(self, addresses):
+        return mail.send("added", self.production, "Our Town: you were added to the company", [(a, "Hello,\n") for a in addresses], sender=self.users["director"])
+
+    def test_reserved_names_cannot_receive_and_real_looking_ones_can(self):
+        for address in self.RESERVED:
+            with self.subTest(address=address):
+                self.assertFalse(mail.can_receive(address))
+        for address in ["actor.one@stagecraft.stream", "a@notexample.com", "a@example.co", "a@example.com.au", "a@test.org"]:
+            with self.subTest(address=address):
+                self.assertTrue(mail.can_receive(address))
+
+    def test_only_reserved_addresses_sends_and_counts_nothing(self):
+        result = self.send_to(["demo@example.com"])
+        self.assertEqual(result.status, mail.UNREACHABLE)
+        self.assertEqual(result.problem, "No email was sent because the address cannot receive email.")
+        self.assertEqual(self.send_to(self.RESERVED).problem, "No email was sent because the addresses cannot receive email.")
+        self.assertEqual(django_mail.outbox, [])
+        self.assertFalse(MailLog.objects.exists())
+
+    @RESEND
+    def test_reserved_addresses_never_reach_the_provider(self):
+        with patch_urlopen(return_value=accepted()) as urlopen:
+            self.assertEqual(self.send_to(["demo@example.com", "member@example.com"]).status, mail.UNREACHABLE)
+            urlopen.assert_not_called()
+            self.assertTrue(self.send_to(["demo@example.com", "actor.one@stagecraft.stream"]).sent)
+        _, payload = sent_payload(urlopen)
+        self.assertEqual([item["to"] for item in payload], [["actor.one@stagecraft.stream"]])
+
+    @override_settings(MAIL_DAILY_PRODUCTION_LIMIT=1)
+    def test_reserved_addresses_are_dropped_before_the_limits_and_not_counted(self):
+        result = self.send_to(["demo@example.com", "a@host.test", "actor.one@stagecraft.stream"])
+        self.assertTrue(result.sent)
+        self.assertEqual((result.count, result.skipped), (1, 2))
+        self.assertEqual([m.to for m in django_mail.outbox], [["actor.one@stagecraft.stream"]])
+        self.assertEqual(MailLog.objects.get().recipient_count, 1)
