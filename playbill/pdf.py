@@ -182,8 +182,10 @@ class Text(Paragraph):
         for narrower in sorted((self.used_width(line, full) - 0.01 for line in lines[keep:-1]), reverse=True):
             relaid = self.breakLines([full] * keep + [narrower])
             if len(relaid.lines) == len(lines) and self.word_count(relaid.lines[-1]) > 1:
-                self.blPara, self.height = relaid, height
+                self.blPara = relaid
                 break
+        # breakLines zeroes the height that drawOn places the lines by.
+        self.height = height
         return width, height
 
     @staticmethod

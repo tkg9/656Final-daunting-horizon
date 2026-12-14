@@ -5,7 +5,7 @@ from PIL import Image
 
 from playbill.pdf import COLOR, Person, Playbill, build, initials, wrap_words
 
-from .helpers import jpeg, page_texts, pages_with, reader
+from .helpers import jpeg, page_texts, pages_with, reader, text_runs
 
 
 class BuildTests(SimpleTestCase):
@@ -73,3 +73,53 @@ class HelperTests(SimpleTestCase):
     def test_colours_come_from_the_brand_tokens(self):
         for token in ["deck", "ink", "tape", "line", "soft"]:
             self.assertIn(token, COLOR)
+
+
+TITLES = ["Lorem", "Lorem Ipsum Dolor", "Lorem ipsum dolor sit amet consectetur",
+          "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor"]
+TAGLINES = ["Sit amet consectetur", "Sit amet consectetur, a play in two acts",
+            "Sit amet consectetur adipiscing elit, a play in two acts with music and an interval"]
+DIRECTORS = [(Person("Firstname Lastname", "Director"),),
+             tuple(Person(name, "Director") for name in ("Firstname Lastname", "Given Familyname", "Sample Surname"))]
+# Ascent and descent of each face, as fractions of the font size (hhea).
+EXTENT = {"Bricolage": (0.93, 0.27), "DMMono": (0.992, 0.31)}
+
+
+class CoverWithoutPosterTests(SimpleTestCase):
+    def blocks(self, playbill):
+        """Top and bottom of the title, tagline, Directed by and dates blocks, from the glyph extents of their lines."""
+        blocks = {}
+        for text, font, size, baseline in text_runs(build(playbill), 0):
+            kind = ("title" if font.endswith("-Display") and text != "STAGECRAFT" else "tagline" if font.endswith("-Lead")
+                    else "directed" if font == "DMMono-Regular" else "dates" if text == playbill.dates.upper() else None)
+            if kind:
+                ascent, descent = EXTENT[font.split("-")[0].removesuffix("GrotesquePlaybill")]
+                top, bottom = blocks.get(kind, (-1e9, 1e9))
+                blocks[kind] = (max(top, baseline + ascent * size), min(bottom, baseline - descent * size))
+        return blocks
+
+    def assert_stacked(self, playbill):
+        blocks = self.blocks(playbill)
+        order = [kind for kind in ("title", "tagline", "directed", "dates") if kind in blocks]
+        for upper, lower in zip(order, order[1:]):
+            self.assertLessEqual(blocks[lower][0], blocks[upper][1], f"{lower} overlaps the last line of {upper}")
+
+    def test_each_block_sits_below_the_whole_block_above_it(self):
+        for title in TITLES:
+            for tagline in TAGLINES:
+                for directors in DIRECTORS:
+                    with self.subTest(title=title, tagline=tagline, directors=len(directors)):
+                        self.assert_stacked(Playbill(title=title, tagline=tagline, directors=directors,
+                                                     dates="December 12 to 20, 2026"))
+
+    def test_the_cases_wrap_as_intended(self):
+        playbill = Playbill(title=TITLES[2], tagline=TAGLINES[2], directors=DIRECTORS[1])
+        runs = text_runs(build(playbill), 0)
+        self.assertEqual(sum(font.endswith("-Display") and text != "STAGECRAFT" for text, font, _, _ in runs), 4)
+        self.assertEqual(sum(font.endswith("-Lead") for _, font, _, _ in runs), 3)
+        self.assertEqual(sum(font == "DMMono-Regular" for _, font, _, _ in runs), 2)
+
+    def test_long_title_long_tagline_and_three_directors(self):
+        playbill = Playbill(title=TITLES[3], tagline=TAGLINES[2], directors=DIRECTORS[1], dates="December 12 to 20, 2026")
+        self.assert_stacked(playbill)
+        self.assertEqual(list(self.blocks(playbill)), ["title", "tagline", "directed", "dates"])

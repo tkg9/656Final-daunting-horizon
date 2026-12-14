@@ -80,3 +80,17 @@ class PlaybillTestCase(TestCase):
 
     def texts(self, role="director"):
         return page_texts(self.download(role))
+
+
+def text_runs(pdf, page_number):
+    """(text, base font name, size, baseline y) for each run of text on a page, top of the page first."""
+    runs = []
+
+    def visit(text, cm, tm, font, size):
+        if text.strip():
+            name = font["/BaseFont"].split("+")[-1] if font else ""
+            for line in text.strip().split("\n"):
+                runs.append((line, name, size, tm[4] * cm[1] + tm[5] * cm[3] + cm[5]))
+
+    reader(pdf).pages[page_number].extract_text(visitor_text=visit)
+    return sorted(runs, key=lambda run: -run[3])
