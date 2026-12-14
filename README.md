@@ -462,6 +462,57 @@ production roles do not grant Django admin privileges.
 
 Run `python manage.py migrate` to add the executive producer role.
 
+## Email (US-21)
+
+The `notices` app sends three kinds of plain-text email: no HTML, no links, no
+images. Each names the site in words, the production, and the member who added or
+called the person.
+
+- **Company notice.** When a director or executive producer adds an existing
+  account on **Company**, that account gets one email with the production and its
+  role. The add happens whether or not the email goes out.
+- **Pending invitation.** When no active account has the email, the invitation is
+  held and the address gets one email asking them to sign in with Google using it
+  (there is no password sign-up). Admins see pending invitations on **Company** with
+  their role and date, and can **Cancel** them. When an active account with that
+  email signs in, it joins with that role (an existing member keeps their role) and
+  the invitation goes away. Invitations stop working after 30 days. The same address
+  can be invited to the same production once every 24 hours, cancelled or not.
+  Addresses on `.invalid`, `.test`, `.example` and `.localhost` are refused.
+  This replaces "unknown accounts are rejected; no email is sent" above.
+- **Email the call.** On **Rehearsals**, a director or stage manager presses
+  **Email the call** on an upcoming rehearsal. Each called member with an email gets
+  their own message with the rehearsal's title, its time in UTC, its scenes and
+  their characters in them. All of a call goes in one request; a call goes to at most
+  100 people and cannot be emailed again within 10 minutes. The row then shows when
+  the call was last emailed and to how many people.
+
+Mail goes over Resend's HTTPS API (the host blocks outbound SMTP), with the standard
+library and a 10 second timeout. Sending stays **off** until both of these are set in
+the environment; until then nothing is sent and the pages say "Email is off":
+
+| Variable | Meaning |
+|---|---|
+| `RESEND_API_KEY` | Resend API key. Never commit it. |
+| `MAIL_FROM` | From address on a verified sending subdomain, for example `StageCraft <notices@mail.example.com>`. |
+| `MAIL_DAILY_PRODUCTION_LIMIT` | Messages one production may send per UTC day (default 40). |
+| `MAIL_DAILY_SITE_LIMIT` | Messages the whole site may send per UTC day (default 80, below Resend's free 100). |
+
+When a send would pass either limit, nothing is sent and the page names the limit.
+Each send is counted in `MailLog` (kind, production, rehearsal, sender, how many
+people, when) with no message text and no addresses. A failed send is not counted;
+the member's change stays done, the page says the email could not be sent, and the
+log line has Resend's status and reason, never the key, the headers or the message.
+
+With `DEBUG` on and no key, messages are written to files in `dev-mail/` (git-ignored)
+instead of being sent; tests use Django's in-memory outbox and a stand-in for the API.
+The site sends no password reset email: `/password_reset/` says so and points to
+Google sign-in and the member's director.
+
+Run `python manage.py migrate` to add the invitation and mail log tables. Before
+switching sending on, set up the Resend account, the sending subdomain's DNS records
+and the two variables on the hosted services.
+
 ## Sample script
 
 [`samples/somulation-2026.txt`](samples/somulation-2026.txt) is a real script,
