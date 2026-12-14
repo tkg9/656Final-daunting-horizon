@@ -1,0 +1,31 @@
+from django.contrib.auth import get_user_model
+from django.core import mail as django_mail
+from django.urls import resolve, reverse
+
+from notices import views
+
+from .base import RESEND, MailTestCase, patch_urlopen
+
+
+@RESEND
+class PasswordResetTests(MailTestCase):
+    def test_the_reset_address_is_ours_and_answers_with_the_explanation(self):
+        self.assertEqual(reverse("password_reset"), "/password_reset/")
+        self.assertEqual(resolve("/password_reset/").func, views.password_reset)
+        response = self.client.get("/password_reset/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "base.html")
+        self.assertContains(response, "StageCraft does not send password reset email.")
+        self.assertContains(response, "Sign in with Google")
+        self.assertContains(response, "ask the director of your production")
+        self.assertContains(response, f'href="{reverse("login")}"')
+        self.assertNotContains(response, "<input")
+        self.assertNotContains(response, "<form method")
+
+    def test_posting_an_address_sends_nothing(self):
+        get_user_model().objects.create_user("member@example.com", email="member@example.com", password="pw-123-abc")
+        with patch_urlopen() as urlopen:
+            response = self.client.post("/password_reset/", {"email": "member@example.com"})
+        self.assertEqual(response.status_code, 200)
+        urlopen.assert_not_called()
+        self.assertEqual(django_mail.outbox, [])

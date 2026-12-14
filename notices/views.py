@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponseNotAllowed
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
@@ -56,3 +56,6 @@ def invitation_cancel(request, pk, invitation_pk):
     messages.success(request, f"The invitation for {invitation.email} is cancelled.")
     return redirect("company", pk=pk)
 
+
+def password_reset(request):
+    return render(request, "notices/password_reset.html")
