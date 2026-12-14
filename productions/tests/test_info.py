@@ -349,14 +349,22 @@ class DirectorNoteInfoPageTests(DirectorNoteTestCase):
         self.assertNotContains(response, "No production info yet.")
         self.assertNotContains(self.get("actor", "production-detail"), "No production info yet.")
 
-    def test_query_count_is_bounded(self):
+    def test_the_note_adds_no_query_to_the_info_page(self):
         self.save_info()
         self.post_poster()
+
+        def counts():
+            found = {}
+            for role in ("actor", "director"):
+                self.get(role, "production-info")
+                with CaptureQueriesContext(connection) as queries:
+                    self.client.get(self.info_url)
+                found[role] = len(queries)
+            return found
+
+        without_note = counts()
         self.save_note()
-        for role in ("actor", "director"):
-            self.get(role, "production-info")
-            with self.assertNumQueries(5):
-                self.client.get(self.info_url)
+        self.assertEqual(counts(), without_note)
 
 
 class PosterEndpointTests(InfoTestCase):
