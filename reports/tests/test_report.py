@@ -85,6 +85,35 @@ class WriteTests(ReportTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             RehearsalReport.objects.create(rehearsal=self.rehearsal)
 
+    def report_form(self, response):
+        return re.search(r'<form method="post" class="info-form">.*?</form>', response.content.decode(), re.S).group()
+
+    def test_the_csrf_token_is_inside_the_report_form(self):
+        self.as_role("stage_manager")
+        self.assertIn('name="csrfmiddlewaretoken"', self.report_form(self.client.get(self.edit_url)))
+
+    def test_an_invalid_save_shows_the_error_summary(self):
+        response = self.save(worked="x" * 2001)
+        self.assertContains(response, '<div role="alert" class="error-summary">')
+        self.assertContains(response, "Fix the 1 problem below.")
+        self.assertContains(response, '<a href="#id_worked">What was worked</a>: Keep this part to 2000 characters or fewer.')
+        self.assertFalse(RehearsalReport.objects.exists())
+
+    def test_only_the_report_parts_can_be_posted(self):
+        other = self.make_rehearsal(self.production, "Other call")
+        self.save("director", worked="First.")
+        first = RehearsalReport.objects.get()
+        before = first.updated_at
+        self.save("stage_manager", worked="Second.", id=first.pk + 100, rehearsal=other.pk,
+                  updated_by=self.users["director"].pk, updated_at="2000-01-01T00:00")
+        report = RehearsalReport.objects.get()
+        self.assertEqual(report.pk, first.pk)
+        self.assertEqual(report.rehearsal, self.rehearsal)
+        self.assertEqual(report.updated_by, self.users["stage_manager"])
+        self.assertGreaterEqual(report.updated_at, before)
+        self.assertEqual(report.worked, "Second.")
+        self.assertFalse(RehearsalReport.objects.filter(rehearsal=other).exists())
+
     def test_the_form_says_write_then_edit(self):
         self.as_role("stage_manager")
         self.assertContains(self.client.get(self.edit_url), "Write report")
