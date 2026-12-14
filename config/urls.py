@@ -9,4 +9,5 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("abtest.urls")),
     path("", include("productions.urls")),
+    path("", include("conflicts.urls")),
 ]
