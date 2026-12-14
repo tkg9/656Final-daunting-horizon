@@ -319,6 +319,29 @@ soonest first, with their scenes.
 `python manage.py seed` adds one Demo production rehearsal a week ahead for scenes 1 and 2
 when the production has no rehearsal. Run `python manage.py migrate` to add the rehearsal scenes table.
 
+## Calendar feed (US-18)
+
+Every member sees a **Calendar** section at the end of the production Overview, and actors
+also see it at the end of My part. It shows the member's private link,
+`/calendar/<token>.ics`, and one line on subscribing to it from a calendar app. The link works
+without signing in, because calendar apps cannot sign in, so the token is the only key: it is
+made with `secrets.token_urlsafe(32)` the first time the section is shown, stored in a
+`CalendarFeed` row tied to that one membership, and reads that member's calls in that
+production only. **Reset link** (a POST) gives the member a new token; the old link then
+answers 404. A wrong token answers 404, and removing a member from the company deletes their
+feed, so their old link answers 404 too.
+
+Directors, executive producers and stage managers get every rehearsal of the production;
+everyone else gets the rehearsals they have an attendance row for. Each rehearsal is one event
+with a stable UID, its start time in UTC, the summary "production title: rehearsal title" and a
+description that lists its scenes and, for an actor, the characters they play in them. Rehearsals
+have no end time or place yet, so events have neither. The file names no member and no email.
+
+`calendar_feed/ics.py` writes the iCalendar text with the standard library: CRLF line ends,
+lines folded at 75 octets without splitting a character, and text escaped. The answer is
+`text/calendar; charset=utf-8` with `Cache-Control: private, max-age=300`, and it runs the same
+few queries however many rehearsals there are. Run `python manage.py migrate` to add the table.
+
 ## My part and director notes (US-7)
 
 An actor sees **My part** second in the production nav, right after Overview. The page is
