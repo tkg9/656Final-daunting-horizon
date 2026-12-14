@@ -10,6 +10,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from notices import invitations, mail
+
 from . import script
 from .breakdown import add_to_tracker, draft_next_batch, saved_draft
 from .forms import (
@@ -400,7 +402,6 @@ def company(request, pk):
 
 
 def _render_company(request, production, membership, invite_form=None):
-    from notices import mail
     return render(request, "productions/company.html", {
         "production": production,
         "membership": membership,
@@ -418,7 +419,6 @@ def company_invite(request, pk):
     production, membership = _admin(request, pk)
     if request.method != "POST":
         return redirect("company", pk=pk)
-    from notices import invitations
     form = CompanyInviteForm(request.POST)
     if form.is_valid() and form.invited_user is None:
         invitation = invitations.hold(production, form.cleaned_data["email"], form.cleaned_data["role"], request.user)
