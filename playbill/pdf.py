@@ -28,6 +28,9 @@ rl_config.trustedSchemes = []
 rl_config.useA85 = 0
 
 MASTHEAD = "STAGECRAFT"
+# How the poster sits in the cover's art panel: "fit" shows all of it on the dark panel,
+# "fill" covers the panel and crops evenly at the edges it overflows.
+POSTER_FIT = "fit"
 
 BRAND = Path(settings.BASE_DIR) / "visual-brand"
 FONT_FILES = [
@@ -494,9 +497,22 @@ class Cover(Flowable):
 
     def poster(self, canvas):
         x, top, w, h = 18, 126, 360, 468
+        y = PAGE_H - top - h
+        poster = image(self.playbill.poster)
+        canvas.saveState()
         canvas.setFillColor(COLOR["deck"])
-        canvas.rect(x, PAGE_H - top - h, w, h, stroke=0, fill=1)
-        canvas.drawImage(image(self.playbill.poster), x, PAGE_H - top - h, w, h, preserveAspectRatio=True, anchor="c")
+        canvas.rect(x, y, w, h, stroke=0, fill=1)
+        if POSTER_FIT == "fill":
+            panel = canvas.beginPath()
+            panel.rect(x, y, w, h)
+            canvas.clipPath(panel, stroke=0, fill=0)
+            image_w, image_h = poster.getSize()
+            scale = max(w / image_w, h / image_h)
+            draw_w, draw_h = image_w * scale, image_h * scale
+            canvas.drawImage(poster, x + (w - draw_w) / 2, y + (h - draw_h) / 2, draw_w, draw_h)
+        else:
+            canvas.drawImage(poster, x, y, w, h, preserveAspectRatio=True, anchor="c")
+        canvas.restoreState()
 
     def framed(self, canvas):
         """The board's framed area: the title block centred between the presents line and the dates label."""

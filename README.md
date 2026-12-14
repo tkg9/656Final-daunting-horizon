@@ -436,7 +436,9 @@ ReportLab (`playbill/pdf.py`), and sends it as a private download that is not ca
 
 1. **Cover**: the standard playbill cover, the same on every production. A yellow
    masthead box with STAGECRAFT (`MASTHEAD` in `playbill/pdf.py`) and the venue, then the
-   poster in a framed panel. With no poster the panel holds the title, tagline,
+   poster in a framed panel. `POSTER_FIT` in `playbill/pdf.py` sets how the poster sits
+   there: `"fit"` (the default) shows all of it on the dark panel, `"fill"` covers the
+   panel and crops evenly. With no poster the panel holds the title, tagline,
    "Directed by" line and dates.
 2. **Director's note** (left out when there is none): the director's photo, name and
    bio, then the note, running on to a second page if it is long. With more than one
