@@ -279,6 +279,12 @@ class PrintTests(ReportTestCase):
         self.assertRegex(printed, r"\.site-header, \.workspace-nav\s*{\s*display:\s*none")
         self.assertRegex(printed, r"h1, h3, strong[^{]*{\s*color: #000")
 
+    def test_empty_state_lines_print_dark(self):
+        _, printed = split_print_blocks((Path(settings.BASE_DIR) / "static/stagecraft/site.css").read_text())
+        rules = re.findall(r"([^{}]+)\{[^}]*?(?<![\w-])color\s*:\s*([^;}]+)", printed)
+        colours = [colour.strip() for selectors, colour in rules if ".empty" in [s.strip() for s in selectors.split(",")]]
+        self.assertIn(colours[-1:], [["#000"], ["#333"]])
+
 
 class QueryCountTests(ReportTestCase):
     def count(self):
