@@ -68,7 +68,7 @@ def _register_fonts():
 
 
 _register_fonts()
-# The brand fonts hold Basic Latin, Latin-1 and a little more; these are the characters every cut has,
+# The cuts hold the Latin letters of the brand's full fonts; these are the characters every cut has,
 # leaving out the few whose capital no cut has, since most text is also printed in capitals.
 _EVERY_CUT = set.intersection(*(set(pdfmetrics.getFont(name).face.charToGlyph) for name in FONT_FILES))
 PRINTABLE = {code for code in _EVERY_CUT if chr(code).isprintable()
@@ -80,13 +80,13 @@ STROKED = str.maketrans("ŁłĐđĦħŦŧ", "LlDdHhTt")
 def printable(text):
     """Text with each character the fonts lack replaced by its base letter, or "?" when the fonts lack that too."""
     out = []
-    for char in unicodedata.normalize("NFC", text).translate(STROKED):
+    for char in unicodedata.normalize("NFC", text):
         if char.isspace():
             out.append("\n" if char == "\n" else " ")
         elif ord(char) in PRINTABLE:
             out.append(char)
         elif not unicodedata.combining(char):
-            base = "".join(c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c))
+            base = "".join(c for c in unicodedata.normalize("NFKD", char.translate(STROKED)) if not unicodedata.combining(c))
             out.append(base if base and all(ord(c) in PRINTABLE for c in base) else "?")
     return "".join(out)
 

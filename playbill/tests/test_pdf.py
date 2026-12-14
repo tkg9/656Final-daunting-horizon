@@ -145,13 +145,20 @@ class PosterTests(SimpleTestCase):
 
 
 class GlyphTests(SimpleTestCase):
-    NAMES = ["Łukasz Nguyễn-Dvořák", "Zażółć Gęślą-Jaźń", "Příliš Žluťoučký", "Trần Thị Đông"]
+    def test_accented_latin_names_print_as_typed(self):
+        names = ["Łukasz Dvořák", "Zażółć Gęślą-Jaźń", "Příliš Žluťoučký", "Şule İpek", "Ștefan Țurcanu", "Søren Ångström"]
+        pdf = build(Playbill(title=names[0], company=tuple(Person(name, "Crew", name) for name in names)))
+        text = " ".join(page_texts(pdf))
+        for name in [*names, names[0].upper()]:
+            with self.subTest(name=name):
+                self.assertIn(name, text)
 
     def test_letters_outside_the_fonts_print_as_their_base_letters(self):
-        pdf = build(Playbill(title="Lorem", company=tuple(Person(name, "Crew", name) for name in self.NAMES)))
+        names = {"Nguyễn Thị Trần": "Nguyen Thi Tran", "Ħal Għaxaq": "Hal Ghaxaq"}
+        pdf = build(Playbill(title="Lorem", company=tuple(Person(name, "Crew", name) for name in names)))
         text = " ".join(page_texts(pdf))
-        for name in ["Lukasz Nguyen-Dvorák", "Zazólc Gesla-Jazn", "Prílis Zlutoucký", "Tran Thi Dông"]:
-            self.assertIn(name, text)
+        for printed in names.values():
+            self.assertIn(printed, text)
 
     def test_a_title_in_greek_cyrillic_and_chinese_prints_a_mark_for_every_letter(self):
         title = "Ελληνικά Русский 中文"
@@ -169,9 +176,10 @@ class GlyphTests(SimpleTestCase):
             self.assertEqual({c for c in text if ord(c) not in PRINTABLE and not c.isspace()}, set())
 
     def test_printable(self):
-        self.assertEqual(printable("Łukasz Nguyễn-Dvořák"), "Lukasz Nguyen-Dvorák")
+        self.assertEqual(printable("Łukasz Nguyễn-Dvořák"), "Łukasz Nguyen-Dvořák")
+        self.assertEqual(printable("Ħal Għaxaq"), "Hal Ghaxaq")
         self.assertEqual(printable("中文 😀"), "?? ?")
-        self.assertEqual(printable("e\u0301 ﬁ ÿ"), "é fi y")
+        self.assertEqual(printable("e\u0301 ﬁ µ"), "é fi ?")
         self.assertEqual(printable("one\ttwo\r\nthree"), "one two \nthree")
 
 

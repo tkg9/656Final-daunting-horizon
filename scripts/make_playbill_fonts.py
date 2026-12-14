@@ -1,16 +1,17 @@
-"""Make the static TrueType cuts the playbill PDF embeds, from the brand's own WOFF2 files.
+"""Make the static TrueType cuts the playbill PDF embeds, from the brand's full source fonts.
 
-Purpose: a PDF needs static TrueType fonts. The brand ships Bricolage Grotesque as one
-variable WOFF2 and DM Mono as WOFF2, so this pins the variable font at the weight, width
-and optical size of each style the playbill board draws, and unpacks DM Mono.
-Inputs: visual-brand/fonts/BricolageGrotesque-Variable.woff2, DMMono-Regular.woff2,
-DMMono-Medium.woff2.
+Purpose: a PDF needs static TrueType fonts. The brand's source for Bricolage Grotesque is
+one variable font, so this pins it at the weight, width and optical size of each style the
+playbill board draws, and copies DM Mono as it is. The full sources are used, not the web
+fonts, because the web fonts are cut down to Western European letters.
+Inputs: visual-brand/tools/source-fonts/BricolageGrotesque[opsz,wdth,wght].ttf,
+DMMono-Regular.ttf, DMMono-Medium.ttf.
 Outputs (overwrites): visual-brand/fonts/pdf/*.ttf, one file per entry in CUTS and MONO.
-Needs fonttools and brotli for this script only (not in requirements.txt). Run from the
-repo root:
-    uv run --no-project --with fonttools --with brotli python scripts/make_playbill_fonts.py
+Needs fonttools for this script only (not in requirements.txt). Run from the repo root:
+    uv run --no-project --with fonttools python scripts/make_playbill_fonts.py
 """
 import math
+import shutil
 from pathlib import Path
 
 from fontTools.pens.recordingPen import DecomposingRecordingPen
@@ -19,9 +20,10 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
-FONTS = Path(__file__).resolve().parent.parent / "visual-brand" / "fonts"
-OUT = FONTS / "pdf"
-BRICOLAGE = FONTS / "BricolageGrotesque-Variable.woff2"
+BRAND = Path(__file__).resolve().parent.parent / "visual-brand"
+SOURCES = BRAND / "tools" / "source-fonts"
+OUT = BRAND / "fonts" / "pdf"
+BRICOLAGE = SOURCES / "BricolageGrotesque[opsz,wdth,wght].ttf"
 
 # name: (wght, wdth, opsz, slant). The browser draws the board with opsz equal to the
 # font size in px, and fakes italic by slanting the upright by a quarter of the height.
@@ -34,7 +36,7 @@ CUTS = {
     "Text": (400, 100, 12, 0),
     "Signature": (600, 100, 15, 0.25),
 }
-MONO = {"Regular": "DMMono-Regular.woff2", "Medium": "DMMono-Medium.woff2"}
+MONO = ["Regular", "Medium"]
 
 
 def set_names(font, family, style):
@@ -72,12 +74,9 @@ def main():
         if amount:
             slant(font, amount)
         set_names(font, "Bricolage Grotesque Playbill", style)
-        font.flavor = None
         font.save(OUT / f"BricolageGrotesque-{style}.ttf")
-    for style, source in MONO.items():
-        font = TTFont(FONTS / source)
-        font.flavor = None
-        font.save(OUT / f"DMMono-{style}.ttf")
+    for style in MONO:
+        shutil.copyfile(SOURCES / f"DMMono-{style}.ttf", OUT / f"DMMono-{style}.ttf")
 
 
 if __name__ == "__main__":

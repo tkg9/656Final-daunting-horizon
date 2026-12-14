@@ -458,9 +458,12 @@ they are made is in [`visual-brand/fonts/pdf/`](visual-brand/fonts/pdf/README.md
 masthead word is a drawing, not type: see Licences in
 [`visual-brand/README.md`](visual-brand/README.md).
 
-The brand fonts hold only Basic Latin and Latin-1 (about 210 characters in every cut). A
-letter outside them prints as its base letter (ł as l, ễ as e, ř as r), and a character
-with no base letter in the fonts (Greek, Cyrillic, Chinese, emoji) prints as `?`.
+The PDF's fonts are cut from the brand's full source fonts, so Latin letters with accents
+(Polish, Czech, Turkish, Romanian, the Nordic languages) print as typed: about 360
+characters are in every cut. A letter outside them prints as its base letter (the
+Vietnamese ễ as e, the Maltese ħ as h), and a character with no base letter in the fonts
+(Greek, Cyrillic, Chinese, emoji) prints as `?`, because the brand's typefaces have no
+such letters.
 
 The file is made in a fixed number of database queries, and the stored JPEGs are copied
 into it as they are, never decoded. Measured locally for 60 members with 600 by 600
