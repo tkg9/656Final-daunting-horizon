@@ -65,6 +65,9 @@ def _register_fonts():
             pdfmetrics.registerFont(TTFont(name, BRAND / "fonts" / "pdf" / f"{name}.ttf"))
 
 
+_register_fonts()
+
+
 @dataclass(frozen=True)
 class Person:
     name: str
@@ -623,8 +626,12 @@ def note_story(playbill):
     story.append(Rule(space_before=22, padding_after=20))
     note_style = style(TEXT, 13, 20)
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", playbill.note.strip()) if p.strip()]
-    for i, text in enumerate(paragraphs):
-        story.append(Text(text, ParagraphStyle(f"note-{i}", parent=note_style, spaceBefore=px(10) if i else 0)))
+    # Each typed line is its own Text, so a typed line break still starts a new line and the
+    # last-line re-break never works over a whole note at once.
+    for i, paragraph in enumerate(paragraphs):
+        lines = [line.strip() for line in paragraph.split("\n") if line.strip()]
+        for j, line in enumerate(lines):
+            story.append(Text(line, ParagraphStyle(f"note-{i}-{j}", parent=note_style, spaceBefore=px(10) if i and not j else 0)))
     if directors and paragraphs:
         story[-1].keepWithNext = True
         story.append(Text(join_names(p.name for p in directors), ParagraphStyle(
@@ -655,7 +662,6 @@ def company_story(playbill):
 
 
 def build(playbill):
-    _register_fonts()
     story = [NextPageTemplate("inner"), Cover(playbill)]
     sections = []
     if playbill.note.strip():
