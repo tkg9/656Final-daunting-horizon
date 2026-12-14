@@ -14,6 +14,7 @@ urlpatterns = [
     path("productions/<int:pk>/company/<int:membership_pk>/remove/", views.company_remove, name="company-remove"),
     path("productions/<int:pk>/info/", views.production_info, name="production-info"),
     path("productions/<int:pk>/info/edit/", views.production_info_edit, name="production-info-edit"),
+    path("productions/<int:pk>/info/director-note/", views.production_director_note, name="production-director-note"),
     path("productions/<int:pk>/info/poster/", views.production_poster_upload, name="production-poster-upload"),
     path("productions/<int:pk>/info/poster/remove/", views.production_poster_remove, name="production-poster-remove"),
     path("productions/<int:pk>/poster/", views.production_poster, name="production-poster"),

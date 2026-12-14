@@ -31,6 +31,8 @@ def clean_paragraphs(value):
 
 
 class Production(models.Model):
+    DIRECTOR_NOTE_MAX_LENGTH = 3000
+
     title = models.CharField(max_length=200)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -44,6 +46,7 @@ class Production(models.Model):
     poster_updated_at = models.DateTimeField(null=True, blank=True)
     info_updated_at = models.DateTimeField(null=True, blank=True)
     info_updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    director_note = models.TextField(max_length=DIRECTOR_NOTE_MAX_LENGTH, blank=True)
 
     def __str__(self):
         return self.title
@@ -54,7 +57,7 @@ class Production(models.Model):
 
     @property
     def has_info(self):
-        return any([self.tagline, self.synopsis, self.venue, self.opening_date, self.closing_date, self.ticket_url, self.has_poster])
+        return any([self.tagline, self.synopsis, self.venue, self.opening_date, self.closing_date, self.ticket_url, self.has_poster, self.director_note])
 
     def set_poster(self, jpeg_bytes, user):
         self.poster = jpeg_bytes

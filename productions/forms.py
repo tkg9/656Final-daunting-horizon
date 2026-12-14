@@ -31,6 +31,28 @@ class ProductionInfoForm(forms.ModelForm):
         return cleaned
 
 
+class DirectorNoteForm(forms.ModelForm):
+    LIMIT = Production.DIRECTOR_NOTE_MAX_LENGTH
+
+    # Declared so the limit applies to the cleaned text, not the raw post with its \r\n line ends.
+    director_note = forms.CharField(
+        label="Director's note",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 12, "maxlength": LIMIT}),
+        help_text=f"Plain text. Leave a blank line between paragraphs. Up to {LIMIT:,} characters.",
+    )
+
+    class Meta:
+        model = Production
+        fields = ["director_note"]
+
+    def clean_director_note(self):
+        note = clean_paragraphs(self.cleaned_data["director_note"])
+        if len(note) > self.LIMIT:
+            raise forms.ValidationError(f"Keep the director's note to {self.LIMIT:,} characters or fewer.")
+        return note
+
+
 class ScriptForm(forms.Form):
     script = forms.CharField(widget=forms.Textarea(attrs={"rows": 16}), max_length=500_000)
 

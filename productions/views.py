@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from . import script
 from .breakdown import add_to_tracker, draft_next_batch, saved_draft
 from .forms import (
-    AttendanceForm, CastForm, CharacterForm, CompanyInviteForm, CueForm, ItemFilterForm, ProductionForm,
+    AttendanceForm, CastForm, CharacterForm, CompanyInviteForm, CueForm, DirectorNoteForm, ItemFilterForm, ProductionForm,
     ProductionInfoForm, ProductionItemForm, RehearsalForm, ScriptFileForm, ScriptForm,
 )
 from .importers import MAX_UPLOAD_BYTES, UnreadableScript, extract_text
@@ -506,6 +506,19 @@ def production_info_edit(request, pk):
         messages.success(request, "Info saved.")
         return redirect("production-info", pk=pk)
     return render(request, "productions/info_edit.html", {"production": production, "membership": membership, "form": form})
+
+
+@login_required
+def production_director_note(request, pk):
+    production, membership = _membership(request, pk)
+    if membership.role != "director":
+        raise Http404
+    form = DirectorNoteForm(request.POST if request.method == "POST" else None, instance=production)
+    if request.method == "POST" and form.is_valid():
+        form.save(commit=False).save(update_fields=["director_note"])
+        messages.success(request, "Director's note saved.")
+        return redirect("production-info", pk=pk)
+    return render(request, "productions/director_note.html", {"production": production, "membership": membership, "form": form})
 
 
 @login_required

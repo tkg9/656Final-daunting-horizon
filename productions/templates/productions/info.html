@@ -3,7 +3,7 @@
 {% block workspace %}
 <h1>Info · {{ production.title }}</h1>
 {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
-{% if is_admin %}{% url 'production-info-edit' production.pk as edit_url %}<p class="actions">{% action edit_url "Edit info" "edit" %}</p>{% endif %}
+{% if is_admin %}{% url 'production-info-edit' production.pk as edit_url %}<p class="actions">{% action edit_url "Edit info" "edit" %}{% if membership.role == "director" %}{% url 'production-director-note' production.pk as note_url %}{% if production.director_note %}{% action note_url "Edit director's note" "edit" %}{% else %}{% action note_url "Write director's note" "edit" %}{% endif %}{% endif %}</p>{% endif %}
 {% if production.has_info %}
 <div class="info">
   {% if production.has_poster %}
@@ -22,6 +22,10 @@
     {% if production.synopsis %}
     <h2>Synopsis</h2>
     {{ production.synopsis|linebreaks }}
+    {% endif %}
+    {% if production.director_note %}
+    <h2>Director's note</h2>
+    {{ production.director_note|linebreaks }}
     {% endif %}
   </div>
 </div>
