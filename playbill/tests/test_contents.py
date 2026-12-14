@@ -103,8 +103,9 @@ class CoverTests(ContentTestCase):
         self.assertEqual(cover.replace(" ", ""), "STAGECRAFTVENUENAMELOREMIPSUMDOLOR")
 
     def test_a_long_title_shrinks_and_is_never_cut(self):
-        words = [f"Word{i}" for i in range(30)]
+        words = [f"Word{i}" for i in range(24)]
         self.production.title = " ".join(words) + " Supercalifragilisticexpialidocious"
+        self.assertLessEqual(len(self.production.title), self.production._meta.get_field("title").max_length)
         self.production.save()
         cover = self.texts()[0]
         for word in [*words, "Supercalifragilisticexpialidocious"]:
