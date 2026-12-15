@@ -407,25 +407,14 @@ def company_invite(request, pk):
     if request.method != "POST":
         return redirect("company", pk=pk)
     form = CompanyInviteForm(request.POST)
-    if form.is_valid() and form.invited_user is None:
-        invitation = invitations.hold(production, form.cleaned_data["email"], form.cleaned_data["role"], request.user)
-        if invitation:
-            result = invitations.send_invitation(invitation)
-            emailed = "They have been emailed to sign in with Google using that address." if result.sent else result.problem
-            messages.success(request, f"Invitation held for {invitation.email} as {invitation.get_role_display().lower()}. {emailed}")
-            return redirect("company", pk=pk)
-        form.add_error("email", "This address was emailed an invitation to this production in the last 24 hours.")
-    elif form.is_valid():
-        member, created = Membership.objects.get_or_create(
-            production=production, user=form.invited_user,
-            defaults={"role": form.cleaned_data["role"]},
+    if form.is_valid():
+        added, problem = invitations.invite(
+            production, form.cleaned_data["email"], form.invited_user, form.cleaned_data["role"], request.user,
         )
-        if created:
-            result = invitations.notify_added(member, request.user)
-            emailed = "They have been emailed to say so." if result.sent else result.problem
-            messages.success(request, f"Company member added. They can now open this production from My productions. {emailed}")
+        if added:
+            messages.success(request, added)
             return redirect("company", pk=pk)
-        form.add_error("email", "This account is already in the company. Its role has not been changed.")
+        form.add_error("email", problem)
     return _render_company(request, production, membership, form)
 
 
