@@ -52,17 +52,18 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
-    'playbill',
     'django.contrib.staticfiles',
+    # Shared apps, then one app per later story in story order, then the course A/B page.
+    'accounts',
+    'brand',
+    'productions',
+    'playbill',
+    'calendar_feed',
+    'conflicts',
+    'reports',
+    'notices',
     'showpage',
     'abtest',
-    'calendar_feed',
-    'productions',
-    'conflicts',
-    'accounts',
-    'reports',
-    'brand',
-    'notices',
 ]
 
 MIDDLEWARE = [
