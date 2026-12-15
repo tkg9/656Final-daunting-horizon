@@ -1,14 +1,7 @@
 from django.db import models
-from django.utils.dateformat import format as format_date
 
+from productions.dates import format_days
 from productions.models import Membership
-
-DAY_FORMAT = "M j, Y"
-
-
-def format_days(first_day, last_day):
-    first = format_date(first_day, DAY_FORMAT)
-    return first if last_day == first_day else f"{first} to {format_date(last_day, DAY_FORMAT)}"
 
 
 class Conflict(models.Model):

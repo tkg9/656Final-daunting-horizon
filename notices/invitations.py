@@ -8,6 +8,24 @@ from . import mail, wording
 from .models import INVITATION_LIFETIME, NOTICE_AGAIN_AFTER, REINVITE_AFTER, CompanyNotice, PendingInvitation
 
 
+def invite(production, email, user, role, invited_by):
+    """Add an active account to the company, or hold an invitation for an address with none, and email them.
+    Returns (message, "") on success, or ("", why) when nothing was added or held."""
+    if user is None:
+        invitation = hold(production, email, role, invited_by)
+        if invitation is None:
+            return "", "This address was emailed an invitation to this production in the last 24 hours."
+        result = send_invitation(invitation)
+        emailed = "They have been emailed to sign in with Google using that address." if result.sent else result.problem
+        return f"Invitation held for {invitation.email} as {invitation.get_role_display().lower()}. {emailed}", ""
+    member, created = Membership.objects.get_or_create(production=production, user=user, defaults={"role": role})
+    if not created:
+        return "", "This account is already in the company. Its role has not been changed."
+    result = notify_added(member, invited_by)
+    emailed = "They have been emailed to say so." if result.sent else result.problem
+    return f"Company member added. They can now open this production from My productions. {emailed}", ""
+
+
 def notify_added(membership, added_by):
     """Email an account that was just added to a company, at most once a day per address and production."""
     production, email = membership.production, membership.user.email.strip().lower()

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load production_dates %}
 {% block title %}{{ production.title }}{% endblock %}
 {% block head %}
   <meta name="description" content="{{ description }}">
@@ -21,7 +22,7 @@
       {% if production.venue %}<dt>Venue</dt><dd>{{ production.venue }}</dd>{% endif %}
       {% if production.opening_date or production.closing_date %}
       <dt>Dates</dt>
-      <dd>{% if production.opening_date and production.closing_date %}{% if production.opening_date == production.closing_date %}{{ production.opening_date|date:"M j, Y" }}{% else %}{{ production.opening_date|date:"M j, Y" }} to {{ production.closing_date|date:"M j, Y" }}{% endif %}{% elif production.opening_date %}Opens {{ production.opening_date|date:"M j, Y" }}{% else %}Closes {{ production.closing_date|date:"M j, Y" }}{% endif %}</dd>
+      <dd>{{ production|run_dates }}</dd>
       {% endif %}
       {% if production.ticket_url %}<dt>Tickets</dt><dd><a href="{{ production.ticket_url }}" rel="noopener noreferrer nofollow">{{ production.ticket_url }}</a></dd>{% endif %}
     </dl>

@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from productions.views import _admin, _membership
+from productions.access import admin_or_404, membership_or_404
 
 from . import mail, wording
 
@@ -14,7 +14,7 @@ CALL_RESULT = "notices-call-result"
 
 @login_required
 def email_call(request, pk, rehearsal_pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if not membership.can_edit:
         raise Http404
     if request.method != "POST":
@@ -49,7 +49,7 @@ def _email_call(user, production, rehearsal):
 
 @login_required
 def invitation_cancel(request, pk, invitation_pk):
-    production, membership = _admin(request, pk)
+    production, membership = admin_or_404(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     invitations = production.pending_invitations.live().filter(pk=invitation_pk)
