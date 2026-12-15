@@ -17,8 +17,8 @@ production's number, shown in the address bar after opening it from `/production
   playbill; only admins turn the public page on; each member sees only their own
   conflicts and calendar link.
 - **Code.** `productions/models.py` (`Membership.ROLES`, `ADMIN_ROLES`, `PROGRAM_ROLES`,
-  `can_edit`, `is_admin`, `sees_program`), `productions/views.py` (`_membership`,
-  `EDITORS`), `productions/part_views.py`, `productions/templates/productions/_workspace.html`.
+  `can_edit`, `is_admin`, `sees_program`), `productions/access.py` (`membership_or_404`,
+  `admin_or_404`), `productions/views.py` (`EDITORS`), `productions/part_views.py`, `productions/templates/productions/_workspace.html`.
 - **Tests.** `productions/tests/test_views.py`, `test_company.py`, `test_invites.py`,
   `test_info.py`, `test_attendance.py`, `test_cues.py`, `test_items.py`, `test_cast.py`,
   `test_rehearsal_scenes.py`, `test_my_part.py`, `test_program_book.py`,
