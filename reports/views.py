@@ -6,8 +6,8 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
+from productions.access import membership_or_404
 from productions.models import Membership
-from productions.views import _membership
 
 from .forms import RehearsalReportForm
 from .models import RehearsalReport
@@ -23,7 +23,7 @@ def _report_or_none(rehearsal):
 
 
 def _reader(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if not membership.sees_program:
         raise Http404
     return production, membership
@@ -66,7 +66,7 @@ def report(request, pk, rehearsal_pk):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def report_edit(request, pk, rehearsal_pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if not membership.can_edit:
         raise Http404
     rehearsals = production.rehearsals.all()

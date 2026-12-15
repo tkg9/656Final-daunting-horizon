@@ -7,13 +7,13 @@ from django.views.decorators.http import require_GET
 
 from .forms import ActorNoteForm
 from .models import ActorNote, Scene
-from .views import _membership
+from .access import membership_or_404
 
 
 @login_required
 @require_GET
 def my_part(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role != "actor":
         raise Http404
     scenes = list(Scene.objects.for_actor(membership).with_characters_of(membership))
@@ -33,7 +33,7 @@ def my_part(request, pk):
 
 
 def _director_production(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role != "director":
         raise Http404
     return production

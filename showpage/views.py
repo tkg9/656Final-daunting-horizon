@@ -8,8 +8,8 @@ from django.urls import reverse
 from django.utils.text import Truncator
 from django.views.decorators.http import require_safe
 
+from productions.access import admin_or_404
 from productions.models import Production
-from productions.views import _membership
 
 from .models import PublicPage, new_slug
 
@@ -20,11 +20,9 @@ SLUG_ATTEMPTS = 3
 
 
 def _has_public_info(production):
-    """Whether anything besides the title is public, read from PUBLIC_FIELDS only (not Production.has_info)."""
-    return production.has_poster or any([
-        production.tagline, production.synopsis, production.venue,
-        production.opening_date, production.closing_date, production.ticket_url,
-    ])
+    """Whether anything besides the title is public, read from PUBLIC_FIELDS only (not Production.has_info).
+    A poster counts through poster_updated_at, which is set only while there is one."""
+    return any(getattr(production, field) for field in PUBLIC_FIELDS if field != "title")
 
 
 def _shown(slug, fields):
@@ -76,9 +74,7 @@ def _ensure_page(production):
 
 @login_required
 def public_page_switch(request, pk):
-    production, membership = _membership(request, pk)
-    if not membership.is_admin:
-        raise Http404
+    production, membership = admin_or_404(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     is_on = request.POST.get("is_on") == "1"
