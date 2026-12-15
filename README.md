@@ -41,7 +41,7 @@ the actor a note, and checks My part (which must list only the first rehearsal),
 route and the Program page by role. The header of `scripts/site_smoke.py` lists every step.
 
 The test runner refuses network connections to other machines (`config/test_runner.py`), so a test that forgets to mock an outside service fails instead of calling it.
-Two tests need Postgres row locks (the daily model limit and the rehearsal create lock). On SQLite they are skipped, so a local run ends `OK (skipped=2)`; CI runs them on Postgres.
+Seven tests need Postgres locks (the daily model limit, the rehearsal create lock, three for adding conflicts, the first save of a rehearsal report and the site's daily email limit). On SQLite they are skipped, so a local run ends `OK (skipped=7)`; CI runs them on Postgres.
 
 ## Phone and desktop check (US-10)
 
@@ -165,79 +165,26 @@ production `DATABASE_URL` from the Render dashboard and paste it with `pbpaste`:
 
 After that, do not open `/bdcabb0` on production: every visit is stored.
 
-## Production workspace (US-10)
+## Company and admins (US-1 / issue #7)
 
-Inside a production, every page shares a section nav (Overview, My part, Info, Script, Cast,
-Rehearsals, Cue sheet, Items & tasks, Program, Company) from
-`productions/templates/productions/_workspace.html`: a left sidebar on desktop and a tab row
-at 700px and below. My part appears only for actors, Rehearsals only for directors and stage
-managers, and Program only for directors, executive producers and stage managers. The overview shows panels for scenes, company, upcoming
-rehearsals (editors only), the cue sheet and a production Info summary, under the Program entry checklist. The
-Script page shows the full scene text read-only to every member; only directors and
-stage managers see the import and edit forms. My productions is a card grid with a
-title search that needs JavaScript and otherwise shows every card.
+Directors and executive producers are a production's **admins**. Executive
+producer is a role with company powers only: it does not allow script, rehearsal
+or cue editing (those stay with directors and stage managers). Every member can open
+**Company** to see who is in the production; only admins see the controls.
 
-## Production info and poster (US-14)
+Admins can add someone by email with a role (email matching ignores case; an
+address with no active account becomes a pending invitation; ambiguous accounts
+are rejected; the person is emailed, see Email (US-21)), change any member's role
+with the role list and **Save**, and **Remove** a member through a confirmation page.
+Existing members keep their role if invited again. A production must always keep at least one admin: removing or demoting the
+last director or executive producer is refused, so an admin can change their own
+role or leave only while another admin remains. Removing a member deletes their
+membership, program entry (photo and bio) and the director's notes to them; their
+characters go back to "Not cast" and their items become unassigned. Rehearsal
+attendance and other records for that account are kept. Non-admins get a 404 on every change, and
+production roles do not grant Django admin privileges.
 
-**Info** (second in the production nav, readable by every member) holds the
-tagline, synopsis, venue, opening and closing dates, an optional ticket link
-(http or https) and a poster, with who last updated it and when. Admins use **Edit
-info** to change the details (closing date can't precede opening) and to upload,
-replace or remove the poster.
-
-- **Poster**: JPEG, PNG, WebP or GIF up to 48 MB (`POSTER_MAX_BYTES`). The server
-  applies EXIF orientation, flattens transparency to white, scales it down to fit
-  within 1200 by 1800 pixels (never enlarged, aspect ratio kept) and stores a
-  metadata-free JPEG in the database. The original is never kept. It is served only
-  to members of that production, as a private response with a version in the URL.
-- **Director's note** (US-17, issues #70 and #79): plain text of up to 3,000 characters, with
-  a blank line between paragraphs. Every member reads it on Info, after the
-  synopsis. Only a director can write or change it, with **Write director's note**
-  (or **Edit director's note**) on Info; every other role gets a 404 on that page.
-  Extra spaces and runs of blank lines are tidied when it is saved, and saving it
-  changes no other info and not the "last updated" line.
-
-Run `python manage.py migrate` to add the info, poster and director's note columns. `python manage.py seed`
-fills the Demo production's info once and leaves later edits alone.
-
-## Script import (US-12)
-
-On a production's script page, directors and stage managers can **Import file**
-(.txt, .fountain, .docx or .pdf, up to 5 MB) or **Choose from Google Drive** (a
-Google Doc, Word file, PDF or text file). The text appears in the script box to
-check before **Save script**; nothing is saved until then, and uploaded files are
-never stored. Scanned PDFs have no text to read.
-
-Google Drive uses the browser: Google's picker asks for access to the one chosen
-file (`drive.file` scope), the browser downloads it and submits it like a local
-upload, so the server never sees a Google token. The Drive button appears only when
-all three are set: `GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY` and `GOOGLE_APP_ID`.
-
-One-time Google Cloud setup, in the project that holds the OAuth client:
-
-1. APIs & Services > Library: enable **Google Drive API** and **Google Picker API**.
-2. Credentials > Create credentials > API key. Restrict it to the Google Picker API
-   and to HTTP referrers `https://stagecraft.stream/*` and
-   `https://daunting-horizon-staging.onrender.com/*`. This is `GOOGLE_API_KEY`.
-3. The project number (Cloud console home, Project info) is `GOOGLE_APP_ID`.
-4. Credentials > the OAuth client > Authorized JavaScript origins: add
-   `https://stagecraft.stream` and `https://daunting-horizon-staging.onrender.com`.
-5. OAuth consent screen > Data access: add the
-   `https://www.googleapis.com/auth/drive.file` scope.
-6. Branding: set the application home page to `https://stagecraft.stream`, the
-   privacy policy link to `https://stagecraft.stream/privacy/` and the terms of service
-   link to `https://stagecraft.stream/terms/`, and add `stagecraft.stream` under
-   Authorized domains. The console keeps **Publish app**
-   greyed out until these are saved. Leave the logo empty: a logo starts a Google review.
-7. Audience: press **Publish app**. While the status is Testing, only the listed test
-   users can sign in with Google or choose a Drive file. The app asks only for
-   `openid`, `email`, `profile` and `drive.file`, which Google classes as
-   non-sensitive, so publishing needs no review.
-
-The public **Privacy** page at `/privacy/` (`templates/privacy.html`) and **Terms** page at
-`/terms/` (`templates/terms.html`) are linked from the home page and the login page. Privacy
-says what the site keeps, what it does with Google and what it sends to the model. Keep it
-true when a feature starts to keep or send something new.
+Run `python manage.py migrate` to add the executive producer role.
 
 ## Script breakdown (US-3)
 
@@ -247,13 +194,14 @@ manager presses **Draft breakdown**, then **Continue** until every scene is draf
 press sends one batch of consecutive scenes, up to 12,000 characters of script, so no
 request waits on more than one model call; a scene longer than that goes alone, cut to
 12,000 characters. **Draft again** starts over from the first batch: once the model has given
-a usable reply for it, the whole draft is cleared and that batch is saved. If the model cannot
+a usable reply for it, the whole draft is cleared, every scene is linked again to the characters
+its text cues (as when the script is saved, see Casting), and that batch is saved. If the model cannot
 be used (no key, the daily limit, an error or an unusable reply), the saved draft is kept and
 the page says why. Other roles read the saved draft and get a 404 on every change.
 
 For each scene the draft lists the characters who speak and suggested props, costumes,
-set pieces and lighting, sound or set cues. The page also lists every character once, in
-order of first appearance. The model must reply with JSON; the reply is checked before
+set pieces and lighting, sound or set cues. The page also lists every character once: those in
+drafted scenes in order of first appearance, then the rest. The model must reply with JSON; the reply is checked before
 anything is saved (unknown scenes and wrong types dropped, names cut to 80 characters,
 suggestions to 200, at most 40 entries per list). On **Draft breakdown** or **Continue**,
 with no key, a failed or timed-out call, an unusable reply, or the daily limit reached, the
@@ -283,8 +231,8 @@ in the production with the company member who plays it, or "Not cast". Saving a 
 its speaking characters at once and links each to the scenes it speaks in
 (`breakdown.link_speakers`), by the cue rule in `productions/script.py` and with no model call,
 so the Cast page is filled before any breakdown is drafted. The scenes stay undrafted, and a
-later draft replaces each scene's list with its own. A name that is still in a replaced script
-keeps its actor. Rehearsal calls, My part and the calendar feed follow these links from the
+later draft replaces each scene's list with its own. A script replacement removes no character,
+so a name that is still in the new script keeps its actor. Rehearsal calls, My part and the calendar feed follow these links from the
 moment the script is saved, and drafting again relinks every scene first, so no scene loses its
 cast while a redraft is part done. Characters also come from the script breakdown, and a director can add one by name (spaces trimmed and collapsed,
 1 to 80 characters, unique in the production ignoring case) or remove one, which also takes it
@@ -302,38 +250,6 @@ When an actor is removed from the company, or an admin changes their role to any
 than actor, their characters go back to "Not cast". `python manage.py seed` casts
 `member@example.com` as the Demo production's first character when nobody there is cast yet.
 Run `python manage.py migrate` to add the casting column.
-
-## Rehearsal attendance (US-6)
-
-Directors and stage managers can open a production and select **Rehearsals and
-attendance**. A rehearsal has a title, a UTC start time and a call list; how scenes
-and **Also call** fill the call list is in the next section. Stage managers can mark each
-actor Present, Absent, or Not recorded and save corrections. Directors can view
-the saved record; every other role gets a 404 on the rehearsal pages. Records
-show the last recorder and timestamp. New rehearsals start with attendance
-unrecorded, so missing data is not counted as absence.
-
-Run `python manage.py migrate` before using this feature. Roles are assigned on the
-**Company** page.
-
-## Conflicts (US-19)
-
-Every member can open **Conflicts** (after Cast in the production nav) to give the days they
-cannot rehearse: a first day, a last day (the same day for a single day, never earlier) and an
-optional note of up to 200 characters. They see and remove only their own; a member can hold
-up to 50 conflicts in one production, and the server refuses the 51st with a message.
-Directors and stage managers also see every member's conflicts and notes on the same page,
-grouped by member. Removing someone else's conflict, or one from another production, answers
-404 for every role. Removing a member from the company removes their conflicts.
-
-The Rehearsals page warns about each upcoming rehearsal whose day, its date in the site's
-time zone (UTC), falls inside a conflict of someone on its call list, naming the rehearsal,
-the member and the conflict's days. A conflict never blocks scheduling: the rehearsal is
-saved as before, and the attendance page it opens on shows that rehearsal's clashes straight
-away (each rehearsal's attendance page lists only its own). The code is in the `conflicts`
-app; the warning is its `{% conflict_warnings production %}` tag, or
-`{% conflict_warnings production rehearsal %}` for one rehearsal. Run
-`python manage.py migrate` to create the conflicts table.
 
 ## Rehearsal scenes and call list (US-5)
 
@@ -364,39 +280,18 @@ soonest first, with their scenes.
 `python manage.py seed` adds one Demo production rehearsal a week ahead for scenes 1 and 2
 when the production has no rehearsal. Run `python manage.py migrate` to add the rehearsal scenes table.
 
-## Calendar feed (US-18)
+## Rehearsal attendance (US-6)
 
-Every member sees a **Calendar** section at the end of the production Overview, and actors
-also see it at the end of My part. It shows three buttons, **Add to Google Calendar**,
-**Add to Outlook (work or school)** and **Add to Outlook.com**, then the member's private link,
-`/calendar/rehearsals.ics?key=<token>`, and one line on subscribing to it from any other calendar
-app. Each button opens that service's own "add a calendar from a web address" page with the
-member's link filled in as a `webcal://` address, so one confirmation subscribes the calendar.
-The service then reads the link on its own schedule, which can take up to a day to show a change.
-StageCraft holds no Google or Microsoft sign-in for this and writes nothing to anyone's calendar.
-The button addresses are the ones those services accept today; neither publishes them as a
-supported interface, so the pasted link stays as the dependable route.
-The link works without signing in, because calendar apps cannot sign in, so the token is the
-only key: it is made with `secrets.token_urlsafe(32)` the first time the section is shown,
-stored in a `CalendarFeed` row tied to that one membership, and reads that member's calls in
-that production only. The token travels in the query string, not the path: the access log
-records each request's path without its query string, so an ordinary request never puts the
-key in the log. **Reset link** (a POST) gives the member a new token, returns them to the
-Overview or My part, and shows a one-time notice; the old link then answers 404. A missing key,
-or one that is not exactly 43 letters, digits, `-` and `_`, answers 404 before the database is
-read, as does a wrong key. Removing a member from the company deletes their feed, and an
-account that is not active gets no feed, so their old link answers 404 too.
+Directors and stage managers can open a production and select **Rehearsals and
+attendance**. A rehearsal has a title, a UTC start time and a call list; how scenes
+and **Also call** fill the call list is in the previous section. Stage managers can mark each
+actor Present, Absent, or Not recorded and save corrections. Directors can view
+the saved record; every other role gets a 404 on the rehearsal pages. Records
+show the last recorder and timestamp. New rehearsals start with attendance
+unrecorded, so missing data is not counted as absence.
 
-Directors, executive producers and stage managers get every rehearsal of the production;
-everyone else gets the rehearsals they have an attendance row for. Each rehearsal is one event
-with a UID that ends in `@stagecraft`, the same on every host name, its start time in UTC, the summary "production title: rehearsal title" and a
-description that lists its scenes and, for an actor, the characters they play in them. Rehearsals
-have no end time or place yet, so events have neither. The file names no member and no email.
-
-`calendar_feed/ics.py` writes the iCalendar text with the standard library: CRLF line ends,
-lines folded at 75 octets without splitting a character, and text escaped. The answer is
-`text/calendar; charset=utf-8` with `Cache-Control: private, max-age=300`, and it runs the same
-few queries however many rehearsals there are. Run `python manage.py migrate` to add the table.
+Run `python manage.py migrate` before using this feature. Roles are assigned on the
+**Company** page.
 
 ## My part and director notes (US-7)
 
@@ -443,33 +338,6 @@ On a printed My part the actor's own lines are bold and underlined (#73). Printe
 notes, scene links, cast and company names and Info facts in dark text (#75). Forms are not
 restyled for print.
 
-## Rehearsal report (US-20)
-
-On a rehearsal's attendance page, directors and stage managers select **Rehearsal
-report** (`/productions/<id>/rehearsals/<rehearsal id>/report/`). Each rehearsal has one
-report with optional parts: what was worked (up to 2,000 characters) and notes for props,
-costumes, set, lights and sound, and general notes (up to 1,000 each). Line breaks are
-kept and the limits count the text after it is cleaned, as for director notes. Directors
-and stage managers see **Write report**, then **Edit report**; the page shows who last
-saved it and when.
-
-The page shows the rehearsal's title, time and scenes, and its attendance as recorded
-now (present, absent, not recorded). Attendance is read from the attendance records,
-not copied into the report. Directors, executive producers and stage managers can read
-it; only directors and stage managers can write it. Actors, crew and non-members get a
-404, and so does a rehearsal from another production. **Print report** opens the
-browser's print dialog; printing hides navigation and buttons. The page runs the same
-number of queries however many actors were called.
-
-The same three roles see **Reports** in the section nav, after Rehearsals
-(`/productions/<id>/reports/`). It lists every rehearsal, newest first, with its time,
-whether a report has been written and when it was last saved, and links to each report.
-Executive producers cannot open the attendance page, so this list is their way in, and
-their report pages link back to it. The list runs the same number of queries however
-many rehearsals there are.
-
-The `reports` app holds the feature. Run `python manage.py migrate` to create its table.
-
 ## Script-line cues (US-8)
 
 Open a production's **Cue sheet**. Stage managers can add, edit, and delete
@@ -503,6 +371,91 @@ message naming it.
 
 Run `python manage.py migrate` to create the items table.
 
+## Production workspace (US-10)
+
+Inside a production, every page shares a section nav (Overview, My part, Info, Script, Cast,
+Conflicts, Rehearsals, Reports, Cue sheet, Items & tasks, Program, Company) from
+`productions/templates/productions/_workspace.html`: a left sidebar on desktop and a tab row
+at 700px and below. My part appears only for actors, Rehearsals only for directors and stage
+managers, and Reports and Program only for directors, executive producers and stage managers. The overview shows panels for scenes, company, upcoming
+rehearsals (editors only), the cue sheet and a production Info summary, under the Program entry checklist, and ends
+with the Calendar section (US-18). The
+Script page shows the full scene text read-only to every member; only directors and
+stage managers see the import and edit forms. My productions is a card grid with a
+title search that needs JavaScript and otherwise shows every card.
+
+## Brand and page parts (US-10)
+
+The `brand` app serves `visual-brand/` at `/static/brand/` and gives every template four tags
+without a `{% load %}`: `{% page_header %}`, `{% action %}`, `{% tape %}` and `{% icon %}`. How to
+build a page with them is in [docs/building-pages.md](docs/building-pages.md). An icon name that
+has no file in `visual-brand/icons/` stops the page with an error instead of showing nothing.
+Files under `/static/brand/` carry `Access-Control-Allow-Origin: *` (`brand/headers.py`), so other
+StageCraft front ends can load the fonts and icons.
+
+The tests in `brand/tests/` hold the rules for every page: each page template extends the base
+layout, partials are fragments, templates and `static/stagecraft/site.css` use tokens and no hex
+colours outside the print rules, every icon named exists, and the phone viewport and breakpoint
+are still there. No migration is needed.
+
+## Sign in with Google (US-11)
+
+The login page has **Sign in with Google** when `GOOGLE_CLIENT_ID` is set, and hides it otherwise.
+The `accounts` app runs Google's OAuth 2.0 authorization-code flow with the standard library. It
+asks for `openid`, `email` and `profile` only, checks a random `state` kept in the session, and
+trades the code for the person's details on the server with a 10 second timeout. A verified Google
+email signs in to the account with that email, ignoring case, and an account with no password is
+made when there is none. A pending invitation to that email joins its production at the same
+sign-in (see Email (US-21)).
+
+A cancelled sign-in, a wrong or expired `state`, an email Google has not verified, a disabled
+account or a Google that cannot be reached sends the person back to the login page with a
+message. A `next` address on another site is dropped. The server needs `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET`, and the Google client must list `https://<host>/auth/google/callback/` as
+an authorized redirect URI. The consent screen and publishing steps are in Script import (US-12).
+No migration is needed.
+
+## Script import (US-12)
+
+On a production's script page, directors and stage managers can **Import file**
+(.txt, .fountain, .docx or .pdf, up to 5 MB) or **Choose from Google Drive** (a
+Google Doc, Word file, PDF or text file). The text appears in the script box to
+check before **Save script**; nothing is saved until then, and uploaded files are
+never stored. Scanned PDFs have no text to read.
+
+Google Drive uses the browser: Google's picker asks for access to the one chosen
+file (`drive.file` scope), the browser downloads it and submits it like a local
+upload, so the server never sees a Google token. The Drive button appears only when
+all three are set: `GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY` and `GOOGLE_APP_ID`.
+
+One-time Google Cloud setup, in the project that holds the OAuth client:
+
+1. APIs & Services > Library: enable **Google Drive API** and **Google Picker API**.
+2. Credentials > Create credentials > API key. Restrict it to the Google Picker API
+   and to HTTP referrers `https://stagecraft.stream/*` and
+   `https://daunting-horizon-staging.onrender.com/*`. This is `GOOGLE_API_KEY`.
+3. The project number (Cloud console home, Project info) is `GOOGLE_APP_ID`.
+4. Credentials > the OAuth client > Authorized JavaScript origins: add
+   `https://stagecraft.stream` and `https://daunting-horizon-staging.onrender.com`.
+5. OAuth consent screen > Data access: add the
+   `https://www.googleapis.com/auth/drive.file` scope.
+6. Branding: set the application home page to `https://stagecraft.stream`, the
+   privacy policy link to `https://stagecraft.stream/privacy/` and the terms of service
+   link to `https://stagecraft.stream/terms/`, and add `stagecraft.stream` under
+   Authorized domains. The console keeps **Publish app**
+   greyed out until these are saved. Leave the logo empty: a logo starts a Google review.
+7. Audience: press **Publish app**. While the status is Testing, only the listed test
+   users can sign in with Google or choose a Drive file. The app asks only for
+   `openid`, `email`, `profile` and `drive.file`, which Google classes as
+   non-sensitive, so publishing needs no review.
+
+The public **Privacy** page at `/privacy/` (`templates/privacy.html`) and **Terms** page at
+`/terms/` (`templates/terms.html`) are linked from the home page and the login page. Privacy
+says what the site keeps (conflicts, rehearsal reports, invitations and the mail log among it),
+what it does with Google, what the public page and the playbill show, what goes to Resend when
+email is on, who can read a calendar link and what the Google and Outlook buttons hand over, and
+what it sends to the model. Keep it true when a feature starts to keep or send something new.
+
 ## Program entry (US-13)
 
 Every company member sees a **Program entry** checklist item on the production
@@ -525,6 +478,50 @@ any member's program photo (the data for a director-assembled program).
 
 Run `python manage.py migrate` to create the `ProgramEntry` table. Photos and posters
 need Pillow, which is in `requirements.txt`.
+
+## Production info and poster (US-14)
+
+**Info** (second in the production nav, readable by every member) holds the
+tagline, synopsis, venue, opening and closing dates, an optional ticket link
+(http or https) and a poster, with who last updated it and when. Admins use **Edit
+info** to change the details (closing date can't precede opening) and to upload,
+replace or remove the poster.
+
+- **Poster**: JPEG, PNG, WebP or GIF up to 48 MB (`POSTER_MAX_BYTES`). The server
+  applies EXIF orientation, flattens transparency to white, scales it down to fit
+  within 1200 by 1800 pixels (never enlarged, aspect ratio kept) and stores a
+  metadata-free JPEG in the database. The original is never kept. It is served only
+  to members of that production, as a private response with a version in the URL.
+- **Director's note** (US-17a, issue #79, printed in the playbill of US-17): plain text of up to 3,000 characters, with
+  a blank line between paragraphs. Every member reads it on Info, after the
+  synopsis. Only a director can write or change it, with **Write director's note**
+  (or **Edit director's note**) on Info; every other role gets a 404 on that page.
+  Extra spaces and runs of blank lines are tidied when it is saved, and saving it
+  changes no other info and not the "last updated" line.
+
+Run `python manage.py migrate` to add the info, poster and director's note columns. `python manage.py seed`
+fills the Demo production's info once and leaves later edits alone.
+
+## Program book (US-15)
+
+Directors, executive producers and stage managers see **Program** in the section
+nav, just before Company (`/productions/<id>/program/`). Actors, crew and
+non-members get a 404. The page lists every company member in the Company page's
+order with their name, role, program photo and bio, and marks each entry complete
+(a photo and a non-blank bio) or incomplete. The header says how many are complete,
+for example "7 of 12 complete".
+
+- **Filter**: **Show incomplete only** links to `?show=incomplete`; **Show everyone**
+  returns to the full list. No JavaScript.
+- **Photos** load from the existing private photo route, so only members of the
+  production can see them. The page reads whether a photo exists without loading the
+  photo bytes, so it runs the same number of queries for any company size.
+- **Read only**: opening the page creates no program entries. A member who has never
+  opened their entry shows as incomplete, with "No photo yet" and "No bio yet".
+- **Print**: the browser's print dialog (or Save as PDF) hides the site header,
+  section nav and filter link, and keeps each member's photo and bio together.
+
+No migration is needed.
 
 ## Playbill PDF (US-17)
 
@@ -572,73 +569,85 @@ and a 5.1 MB file.
 
 No migration is needed.
 
-## Program book (US-15)
+## Calendar feed (US-18)
 
-Directors, executive producers and stage managers see **Program** in the section
-nav, just before Company (`/productions/<id>/program/`). Actors, crew and
-non-members get a 404. The page lists every company member in the Company page's
-order with their name, role, program photo and bio, and marks each entry complete
-(a photo and a non-blank bio) or incomplete. The header says how many are complete,
-for example "7 of 12 complete".
+Every member sees a **Calendar** section at the end of the production Overview, and actors
+also see it at the end of My part. It shows three buttons, **Add to Google Calendar**,
+**Add to Outlook (work or school)** and **Add to Outlook.com**, then the member's private link,
+`/calendar/rehearsals.ics?key=<token>`, and one line on subscribing to it from any other calendar
+app. Each button opens that service's own "add a calendar from a web address" page with the
+member's link filled in as a `webcal://` address, so one confirmation subscribes the calendar.
+The service then reads the link on its own schedule, which can take up to a day to show a change.
+StageCraft holds no Google or Microsoft sign-in for this and writes nothing to anyone's calendar.
+The button addresses are the ones those services accept today; neither publishes them as a
+supported interface, so the pasted link stays as the dependable route.
+The link works without signing in, because calendar apps cannot sign in, so the token is the
+only key: it is made with `secrets.token_urlsafe(32)` the first time the section is shown,
+stored in a `CalendarFeed` row tied to that one membership, and reads that member's calls in
+that production only. The token travels in the query string, not the path: the access log
+records each request's path without its query string, so an ordinary request never puts the
+key in the log. **Reset link** (a POST) gives the member a new token, returns them to the
+Overview or My part, and shows a one-time notice; the old link then answers 404. A missing key,
+or one that is not exactly 43 letters, digits, `-` and `_`, answers 404 before the database is
+read, as does a wrong key. Removing a member from the company deletes their feed, and an
+account that is not active gets no feed, so their old link answers 404 too.
 
-- **Filter**: **Show incomplete only** links to `?show=incomplete`; **Show everyone**
-  returns to the full list. No JavaScript.
-- **Photos** load from the existing private photo route, so only members of the
-  production can see them. The page reads whether a photo exists without loading the
-  photo bytes, so it runs the same number of queries for any company size.
-- **Read only**: opening the page creates no program entries. A member who has never
-  opened their entry shows as incomplete, with "No photo yet" and "No bio yet".
-- **Print**: the browser's print dialog (or Save as PDF) hides the site header,
-  section nav and filter link, and keeps each member's photo and bio together.
+Directors, executive producers and stage managers get every rehearsal of the production;
+everyone else gets the rehearsals they have an attendance row for. Each rehearsal is one event
+with a UID that ends in `@stagecraft`, the same on every host name, its start time in UTC, the summary "production title: rehearsal title" and a
+description that lists its scenes and, for an actor, the characters they play in them. Rehearsals
+have no end time or place yet, so events have neither. The file names no member and no email.
 
-No migration is needed.
+`calendar_feed/ics.py` writes the iCalendar text with the standard library: CRLF line ends,
+lines folded at 75 octets without splitting a character, and text escaped. The answer is
+`text/calendar; charset=utf-8` with `Cache-Control: private, max-age=300`, and it runs the same
+few queries however many rehearsals there are. Run `python manage.py migrate` to add the table.
 
-## Public show page (US-22)
+## Conflicts (US-19)
 
-Directors and executive producers turn a production's **public page** on or off in
-the Public page section at the end of **Edit info**. It is off until someone turns it
-on. The first time it is turned on, the page gets an address at `/shows/<slug>/`: the
-title as a slug with a short random ending, for example `/shows/our-town-k3x9q2/`.
-The address never changes after that, so renaming the production or turning the page
-off and on again keeps a shared link working. While the page is on, the Info page
-shows every member the link.
+Every member can open **Conflicts** (after Cast in the production nav) to give the days they
+cannot rehearse: a first day, a last day (the same day for a single day, never earlier) and an
+optional note of up to 200 characters. They see and remove only their own; a member can hold
+up to 50 conflicts in one production, and the server refuses the 51st with a message.
+Directors and stage managers also see every member's conflicts and notes on the same page,
+grouped by member. Removing someone else's conflict, or one from another production, answers
+404 for every role. Removing a member from the company removes their conflicts.
 
-- **What it shows**: only the title, tagline, poster, venue, dates, ticket link and
-  synopsis, to anyone, with no sign-in, no JavaScript and no pop-up. It never shows member names,
-  emails, photos or bios, the script or anything else from the production. The ticket
-  link has `rel="noopener noreferrer nofollow"`.
-- **Off means off**: while the page is off, the page and its poster
-  (`/shows/<slug>/poster/`) answer 404 for everyone, members included. A wrong slug
-  answers 404. The public poster is cached for five minutes, so turning the page off
-  takes effect quickly; the members' poster route stays private.
-- **Link previews**: the page has a title, a description (the tagline, or the start
-  of the synopsis) and Open Graph title, description and image tags. The image is the
-  poster, or the StageCraft icon when there is none.
-- **Cost**: the page runs one query for a visitor (three when signed in) and never
-  loads the poster bytes.
+The Rehearsals page warns about each upcoming rehearsal whose day, its date in the site's
+time zone (UTC), falls inside a conflict of someone on its call list, naming the rehearsal,
+the member and the conflict's days. A conflict never blocks scheduling: the rehearsal is
+saved as before, and the attendance page it opens on shows that rehearsal's clashes straight
+away (each rehearsal's attendance page lists only its own). The code is in the `conflicts`
+app; the warning is its `{% conflict_warnings production %}` tag, or
+`{% conflict_warnings production rehearsal %}` for one rehearsal. Run
+`python manage.py migrate` to create the conflicts table.
 
-Run `python manage.py migrate` to create the `PublicPage` table (app `showpage`).
+## Rehearsal report (US-20)
 
-## Company and admins (US-1 / issue #7)
+On a rehearsal's attendance page, directors and stage managers select **Rehearsal
+report** (`/productions/<id>/rehearsals/<rehearsal id>/report/`). Each rehearsal has one
+report with optional parts: what was worked (up to 2,000 characters) and notes for props,
+costumes, set, lights and sound, and general notes (up to 1,000 each). Line breaks are
+kept and the limits count the text after it is cleaned, as for director notes. Directors
+and stage managers see **Write report**, then **Edit report**; the page shows who last
+saved it and when.
 
-Directors and executive producers are a production's **admins**. Executive
-producer is a role with company powers only: it does not allow script, rehearsal
-or cue editing (those stay with directors and stage managers). Every member can open
-**Company** to see who is in the production; only admins see the controls.
+The page shows the rehearsal's title, time and scenes, and its attendance as recorded
+now (present, absent, not recorded). Attendance is read from the attendance records,
+not copied into the report. Directors, executive producers and stage managers can read
+it; only directors and stage managers can write it. Actors, crew and non-members get a
+404, and so does a rehearsal from another production. **Print report** opens the
+browser's print dialog; printing hides navigation and buttons. The page runs the same
+number of queries however many actors were called.
 
-Admins can add someone by email with a role (email matching ignores case; an
-address with no active account becomes a pending invitation; ambiguous accounts
-are rejected; the person is emailed, see Email (US-21)), change any member's role
-with the role list and **Save**, and **Remove** a member through a confirmation page.
-Existing members keep their role if invited again. A production must always keep at least one admin: removing or demoting the
-last director or executive producer is refused, so an admin can change their own
-role or leave only while another admin remains. Removing a member deletes their
-membership, program entry (photo and bio) and the director's notes to them; their
-characters go back to "Not cast" and their items become unassigned. Rehearsal
-attendance and other records for that account are kept. Non-admins get a 404 on every change, and
-production roles do not grant Django admin privileges.
+The same three roles see **Reports** in the section nav, after Rehearsals
+(`/productions/<id>/reports/`). It lists every rehearsal, newest first, with its time,
+whether a report has been written and when it was last saved, and links to each report.
+Executive producers cannot open the attendance page, so this list is their way in, and
+their report pages link back to it. The list runs the same number of queries however
+many rehearsals there are.
 
-Run `python manage.py migrate` to add the executive producer role.
+The `reports` app holds the feature. Run `python manage.py migrate` to create its table.
 
 ## Email (US-21)
 
@@ -706,6 +715,32 @@ Google sign-in and the member's director, as do Django's other reset addresses
 Run `python manage.py migrate` to add the invitation, company notice and mail log tables. Before
 switching sending on, set up the Resend account, the sending subdomain's DNS records
 and the two variables on the hosted services.
+
+## Public show page (US-22)
+
+Directors and executive producers turn a production's **public page** on or off in
+the Public page section at the end of **Edit info**. It is off until someone turns it
+on. The first time it is turned on, the page gets an address at `/shows/<slug>/`: the
+title as a slug with a short random ending, for example `/shows/our-town-k3x9q2/`.
+The address never changes after that, so renaming the production or turning the page
+off and on again keeps a shared link working. While the page is on, the Info page
+shows every member the link.
+
+- **What it shows**: only the title, tagline, poster, venue, dates, ticket link and
+  synopsis, to anyone, with no sign-in, no JavaScript and no pop-up. It never shows member names,
+  emails, photos or bios, the script or anything else from the production. The ticket
+  link has `rel="noopener noreferrer nofollow"`.
+- **Off means off**: while the page is off, the page and its poster
+  (`/shows/<slug>/poster/`) answer 404 for everyone, members included. A wrong slug
+  answers 404. The public poster is cached for five minutes, so turning the page off
+  takes effect quickly; the members' poster route stays private.
+- **Link previews**: the page has a title, a description (the tagline, or the start
+  of the synopsis) and Open Graph title, description and image tags. The image is the
+  poster, or the StageCraft icon when there is none.
+- **Cost**: the page runs one query for a visitor (three when signed in) and never
+  loads the poster bytes.
+
+Run `python manage.py migrate` to create the `PublicPage` table (app `showpage`).
 
 ## Sample script
 
