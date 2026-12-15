@@ -8,8 +8,8 @@ from django.urls import reverse
 from django.utils.text import Truncator
 from django.views.decorators.http import require_safe
 
+from productions.access import admin_or_404
 from productions.models import Production
-from productions.views import _membership
 
 from .models import PublicPage, new_slug
 
@@ -76,9 +76,7 @@ def _ensure_page(production):
 
 @login_required
 def public_page_switch(request, pk):
-    production, membership = _membership(request, pk)
-    if not membership.is_admin:
-        raise Http404
+    production, membership = admin_or_404(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     is_on = request.POST.get("is_on") == "1"

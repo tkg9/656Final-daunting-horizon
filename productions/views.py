@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from notices import invitations, mail
 
 from . import script
+from .access import admin_or_404, membership_or_404
 from .breakdown import add_to_tracker, draft_next_batch, link_speakers, saved_draft
 from .forms import (
     AttendanceForm, CastForm, CharacterForm, CompanyInviteForm, CueForm, DirectorNoteForm, ItemFilterForm, ProductionForm,
@@ -28,21 +29,6 @@ from .program_photo import EXPORT_HINT, PhotoError, process_photo
 
 EDITORS = EDITOR_ROLES
 PROGRAM_ENTRY_MESSAGE = "program-entry"
-
-
-def _membership(request, pk):
-    production = get_object_or_404(Production.objects.defer("poster"), pk=pk)
-    membership = production.memberships.filter(user=request.user).first()
-    if membership is None:
-        raise Http404
-    return production, membership
-
-
-def _admin(request, pk):
-    production, membership = _membership(request, pk)
-    if not membership.is_admin:
-        raise Http404
-    return production, membership
 
 
 @login_required
@@ -73,7 +59,7 @@ def production_create(request):
 
 @login_required
 def production_detail(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     return render(request, "productions/detail.html", {
         "production": production,
         "membership": membership,
@@ -100,7 +86,7 @@ def _upcoming_rehearsals(production):
 
 @login_required
 def script_upload(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role not in EDITORS:
         if request.method != "GET":
             raise Http404
@@ -157,7 +143,7 @@ def _render_script(request, production, membership, form=None, upload_form=None,
 @login_required
 @require_http_methods(["GET", "POST"])
 def breakdown(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if request.method == "POST":
         if not membership.can_edit:
             raise Http404
@@ -190,7 +176,7 @@ def _breakdown_redirect(production, suggestion):
 @require_POST
 @transaction.atomic
 def breakdown_suggestion_remove(request, pk, suggestion_pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if not membership.can_edit:
         raise Http404
     suggestion = _locked_suggestion(production, suggestion_pk)
@@ -203,7 +189,7 @@ def breakdown_suggestion_remove(request, pk, suggestion_pk):
 @require_POST
 @transaction.atomic
 def breakdown_suggestion_track(request, pk, suggestion_pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role != "stage_manager":
         raise Http404
     suggestion = _locked_suggestion(production, suggestion_pk)
@@ -219,7 +205,7 @@ def breakdown_suggestion_track(request, pk, suggestion_pk):
 @login_required
 @require_GET
 def cast(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     return _render_cast(request, production, membership)
 
 
@@ -247,7 +233,7 @@ def _part(membership):
 def _director(request, pk):
     """Director check under the production lock the breakdown takes, so cast writes serialize with drafting."""
     get_object_or_404(Production.objects.select_for_update().only("pk"), pk=pk)
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role != "director":
         raise Http404
     return production, membership
@@ -307,7 +293,7 @@ def cast_actor(request, pk, character_pk):
 
 @login_required
 def rehearsal_list(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role not in EDITORS:
         raise Http404
     form = RehearsalForm(request.POST if request.method == "POST" else None, production=production)
@@ -332,7 +318,7 @@ def rehearsal_list(request, pk):
 
 @login_required
 def rehearsal_attendance(request, pk, rehearsal_pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role not in EDITORS:
         raise Http404
     rehearsal = get_object_or_404(production.rehearsals.with_scenes(), pk=rehearsal_pk)
@@ -370,7 +356,7 @@ def rehearsal_attendance(request, pk, rehearsal_pk):
 
 @login_required
 def cue_sheet(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     cues = Cue.objects.filter(line__scene__production=production).select_related("line__scene")
     return render(request, "productions/cue_sheet.html", {
         "production": production, "membership": membership, "cues": cues,
@@ -381,7 +367,7 @@ def cue_sheet(request, pk):
 @login_required
 @transaction.atomic
 def cue_edit(request, pk, cue_pk=None):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role != "stage_manager":
         raise Http404
     Production.objects.select_for_update().only("pk").get(pk=pk)
@@ -398,7 +384,7 @@ def cue_edit(request, pk, cue_pk=None):
 
 @login_required
 def company(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     return _render_company(request, production, membership)
 
 
@@ -417,7 +403,7 @@ def _render_company(request, production, membership, invite_form=None):
 
 @login_required
 def company_invite(request, pk):
-    production, membership = _admin(request, pk)
+    production, membership = admin_or_404(request, pk)
     if request.method != "POST":
         return redirect("company", pk=pk)
     form = CompanyInviteForm(request.POST)
@@ -446,7 +432,7 @@ def company_invite(request, pk):
 def _locked_admin(request, pk):
     """Admin check under a production lock, so concurrent changes can't leave a production without an admin."""
     get_object_or_404(Production.objects.select_for_update().only("pk"), pk=pk)
-    return _admin(request, pk)
+    return admin_or_404(request, pk)
 
 
 def _last_admin(production, target):
@@ -500,7 +486,7 @@ def company_remove(request, pk, membership_pk):
 
 @login_required
 def production_info(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     return render(request, "productions/info.html", {
         "production": production,
         "membership": membership,
@@ -511,7 +497,7 @@ def production_info(request, pk):
 
 @login_required
 def production_info_edit(request, pk):
-    production, membership = _admin(request, pk)
+    production, membership = admin_or_404(request, pk)
     form = ProductionInfoForm(request.POST if request.method == "POST" else None, instance=production)
     if request.method == "POST" and form.is_valid():
         info = form.save(commit=False)
@@ -525,7 +511,7 @@ def production_info_edit(request, pk):
 
 @login_required
 def production_director_note(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role != "director":
         raise Http404
     form = DirectorNoteForm(request.POST if request.method == "POST" else None, instance=production)
@@ -539,7 +525,7 @@ def production_director_note(request, pk):
 @login_required
 @require_POST
 def production_poster_upload(request, pk):
-    production, _ = _admin(request, pk)
+    production, _ = admin_or_404(request, pk)
     upload = request.FILES.get("poster")
     if upload is None:
         messages.error(request, "Choose a poster to upload.")
@@ -556,7 +542,7 @@ def production_poster_upload(request, pk):
 @login_required
 @require_POST
 def production_poster_remove(request, pk):
-    production, _ = _admin(request, pk)
+    production, _ = admin_or_404(request, pk)
     production.set_poster(None, request.user)
     messages.success(request, "Poster removed.")
     return redirect("production-info-edit", pk=pk)
@@ -564,7 +550,7 @@ def production_poster_remove(request, pk):
 
 @login_required
 def production_poster(request, pk):
-    production, _ = _membership(request, pk)
+    production, _ = membership_or_404(request, pk)
     if not production.has_poster:
         raise Http404
     response = HttpResponse(bytes(production.poster), content_type="image/jpeg")
@@ -580,7 +566,7 @@ def _program_entry_redirect(request, production, level, text):
 @login_required
 @require_POST
 def program_entry_bio(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     entry, _ = ProgramEntry.objects.get_or_create(membership=membership)
     bio = request.POST.get("bio", "").replace("\r\n", "\n")
     wants_json = request.headers.get("X-Requested-With") == "XMLHttpRequest"
@@ -599,7 +585,7 @@ def program_entry_bio(request, pk):
 @login_required
 @require_POST
 def program_entry_photo_upload(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     entry, _ = ProgramEntry.objects.get_or_create(membership=membership)
     upload = request.FILES.get("photo")
     if upload is None:
@@ -613,7 +599,7 @@ def program_entry_photo_upload(request, pk):
 
 @login_required
 def program_entry_photo(request, pk, membership_pk):
-    production, _ = _membership(request, pk)
+    production, _ = membership_or_404(request, pk)
     entry = get_object_or_404(ProgramEntry, membership__pk=membership_pk, membership__production=production)
     if not entry.has_photo:
         raise Http404
@@ -625,7 +611,7 @@ def program_entry_photo(request, pk, membership_pk):
 @login_required
 @require_GET
 def program_book(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if not membership.sees_program:
         raise Http404
     members = list(
@@ -656,7 +642,7 @@ def program_book(request, pk):
 @login_required
 @require_GET
 def item_list(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     form = ItemFilterForm(request.GET)
     items = production.items.select_related("responsible__user")
     if form.is_valid() and form.cleaned_data["kind"]:
@@ -668,7 +654,7 @@ def item_list(request, pk):
 
 
 def _stage_manager(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if membership.role != "stage_manager":
         raise Http404
     return production, membership

@@ -6,8 +6,8 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_safe
 
+from productions.access import membership_or_404
 from productions.models import Scene
-from productions.views import _membership
 
 from . import ics
 from .models import TOKEN_FORMAT, CalendarFeed, new_token
@@ -73,7 +73,7 @@ def reset_flag(production_pk):
 
 @login_required
 def reset(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     CalendarFeed.objects.update_or_create(membership=membership, defaults={"token": new_token(), "created_at": timezone.now()})

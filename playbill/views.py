@@ -6,7 +6,7 @@ from django.utils.http import content_disposition_header
 from django.utils.text import slugify
 from django.views.decorators.http import require_safe
 
-from productions.views import _membership
+from productions.access import membership_or_404
 
 from .pdf import Person, Playbill, build
 
@@ -72,7 +72,7 @@ def playbill_for(production):
 @login_required
 @require_safe
 def playbill_pdf(request, pk):
-    production, membership = _membership(request, pk)
+    production, membership = membership_or_404(request, pk)
     if not membership.sees_program:
         raise Http404
     response = HttpResponse(build(playbill_for(production)), content_type="application/pdf")
