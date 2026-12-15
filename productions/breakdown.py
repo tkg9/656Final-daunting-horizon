@@ -103,6 +103,7 @@ def draft_next_batch(production, user, restart=False):
         still_there = production.scenes.filter(pk__in=[s.pk for s in batch])
         if restart and still_there.exists():
             clear(production)
+            link_speakers(production)
         undrafted = set(still_there.filter(drafted_at__isnull=True).values_list("pk", flat=True))
         scenes = [scene for scene in batch if scene.pk in undrafted]
         drafts = {scene.number: replies.get(scene.number) or _from_rules(scene) for scene in scenes}
@@ -147,12 +148,15 @@ def draft_from_script(production):
 
 def link_speakers(production):
     """Link each scene to the characters its text cues, creating them. The scenes stay undrafted. Never calls the model."""
-    known = {c.name.lower(): c for c in production.characters.all()}
-    SceneLink.objects.bulk_create([
-        SceneLink(scene_id=scene.pk, character_id=character(production, name, known).pk)
-        for scene in production.scenes.all()
-        for name in _from_rules(scene).characters
-    ])
+    speakers = [(scene.pk, name) for scene in production.scenes.all() for name in _from_rules(scene).characters]
+    known = {c.name.lower() for c in production.characters.all()}
+    new = {}
+    for _, name in speakers:
+        if name.lower() not in known:
+            new.setdefault(name.lower(), name)
+    Character.objects.bulk_create([Character(production=production, name=name) for name in new.values()], ignore_conflicts=True)
+    by_name = {c.name.lower(): c.pk for c in production.characters.all()}
+    SceneLink.objects.bulk_create([SceneLink(scene_id=pk, character_id=by_name[name.lower()]) for pk, name in speakers])
 
 
 def _lock(production):

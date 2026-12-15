@@ -593,6 +593,29 @@ class SpeakersOnSaveTests(BreakdownPageTestCase):
         self.assertEqual(scene_links(), [(1, "EVE"), (1, "DORA")])
         self.assertEqual(Character.objects.get(name="DORA").actor, actor)
 
+    def test_linking_speakers_runs_the_same_queries_however_many_speakers(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from productions.breakdown import link_speakers
+        counts = []
+        for size, tag in ((3, "X"), (60, "Y")):
+            self.production.scenes.all().delete()
+            self.add_script("\n".join(f"SCENE {n}. Here.\nNAME{chr(65 + n % 26)}{chr(65 + n // 26)}{tag}: Hi." for n in range(size)))
+            with CaptureQueriesContext(connection) as queries:
+                link_speakers(self.production)
+            counts.append(len(queries.captured_queries))
+            self.assertEqual(Character.objects.filter(name__endswith=tag).count(), size)
+        self.assertEqual(counts[0], counts[1])
+
+    def test_drafting_again_keeps_the_speakers_of_scenes_not_yet_redrafted(self):
+        self.save("SCENE 1. Here.\nDORA: Hi.\nSCENE 2. There.\nEVE: Bye.")
+        self.draft()
+        with patch("productions.breakdown.next_batch", side_effect=lambda scenes: scenes[:1]), patch(URLOPEN, return_value=model_reply([{"number": 1, "characters": ["DORA"]}])), \
+                override_settings(OPENROUTER_API_KEY="test-key"):
+            self.as_role("director").post(self.url, {"action": "restart"})
+        self.assertEqual(scene_links(), [(1, "DORA"), (2, "EVE")])
+
     def test_a_script_with_no_cues_makes_no_characters(self):
         self.save("SCENE 1. Here.\nA quiet room. Nobody speaks.")
         self.assertFalse(Character.objects.exists())
