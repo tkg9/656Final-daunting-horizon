@@ -20,11 +20,9 @@ SLUG_ATTEMPTS = 3
 
 
 def _has_public_info(production):
-    """Whether anything besides the title is public, read from PUBLIC_FIELDS only (not Production.has_info)."""
-    return production.has_poster or any([
-        production.tagline, production.synopsis, production.venue,
-        production.opening_date, production.closing_date, production.ticket_url,
-    ])
+    """Whether anything besides the title is public, read from PUBLIC_FIELDS only (not Production.has_info).
+    A poster counts through poster_updated_at, which is set only while there is one."""
+    return any(getattr(production, field) for field in PUBLIC_FIELDS if field != "title")
 
 
 def _shown(slug, fields):
