@@ -284,7 +284,9 @@ its speaking characters at once and links each to the scenes it speaks in
 (`breakdown.link_speakers`), by the cue rule in `productions/script.py` and with no model call,
 so the Cast page is filled before any breakdown is drafted. The scenes stay undrafted, and a
 later draft replaces each scene's list with its own. A name that is still in a replaced script
-keeps its actor. Characters also come from the script breakdown, and a director can add one by name (spaces trimmed and collapsed,
+keeps its actor. Rehearsal calls, My part and the calendar feed follow these links from the
+moment the script is saved, and drafting again relinks every scene first, so no scene loses its
+cast while a redraft is part done. Characters also come from the script breakdown, and a director can add one by name (spaces trimmed and collapsed,
 1 to 80 characters, unique in the production ignoring case) or remove one, which also takes it
 off every scene's list of speaking characters.
 
